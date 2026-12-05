@@ -202,15 +202,19 @@ impl LauncherView {
             if let Err(error) = task.await {
                 eprintln!("cast: system action failed: {error}");
             }
-            let _ = this.update(cx, |this, cx| {
-                if this.is_visible {
-                    this.refresh_snapshot(true, cx);
-                } else {
-                    // Hidden (a command ran): read it all on the next show.
-                    this.last_costly_read = None;
-                }
-            });
+            let _ = this.update(cx, |this, cx| this.after_system_action(cx));
         })
         .detach();
+    }
+
+    /// Re-reads the real state after a system call (which also undoes an
+    /// optimistic flip that failed).
+    pub(super) fn after_system_action(&mut self, cx: &mut Context<Self>) {
+        if self.is_visible {
+            self.refresh_snapshot(true, cx);
+        } else {
+            // Hidden (a command ran): read it all on the next show.
+            self.last_costly_read = None;
+        }
     }
 }

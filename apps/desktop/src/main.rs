@@ -1,5 +1,6 @@
 mod app_icon_cache;
 mod app_launcher;
+mod command_hud_text;
 mod command_icons;
 mod font_picker;
 mod appearance_sliders;
@@ -22,6 +23,8 @@ mod memory_relief;
 mod macos_app_icon;
 #[cfg(target_os = "macos")]
 mod macos_glass_backdrop;
+#[cfg(target_os = "macos")]
+mod macos_hud_panel;
 #[cfg(target_os = "macos")]
 mod macos_native_window;
 mod result_detail_panel;

@@ -1,15 +1,22 @@
 //! Enter on a built-in command result. Commands that can't be undone (shut
 //! down, empty Trash…) only arm on the first Enter; a second, separate Enter
-//! within `ARM_TIMEOUT` runs them. System calls run off the main thread.
+//! within `ARM_TIMEOUT` runs them. System calls run off the main thread;
+//! when one finishes, a HUD says what happened ("Wi-Fi: On").
+
+use std::time::Duration;
 
 use cast_commands::CommandId;
 use gpui::{Context, KeyUpEvent, Window};
 
 use super::LauncherView;
 use super::home_actions::ARM_TIMEOUT;
+use crate::command_hud_text::{CommandOutcome, command_hud_text};
 
 /// A blocking call into `cast_system`.
-type SystemAction = fn() -> Result<(), String>;
+type SystemAction = fn() -> CommandOutcome;
+
+/// How long the HUD stays up.
+const HUD_DURATION: Duration = Duration::from_millis(1500);
 
 impl LauncherView {
     pub(super) fn run_command(&mut self, command: CommandId, window: &mut Window, cx: &mut Context<Self>) {
@@ -44,6 +51,7 @@ impl LauncherView {
                     eprintln!("cast: keep awake: {error}");
                 }
                 self.home_status.keep_awake_on = self.keep_awake.is_on();
+                self.show_command_hud(command, &Ok(Some(self.home_status.keep_awake_on)), cx);
             }
             _ => {}
         }
@@ -52,6 +60,7 @@ impl LauncherView {
         if !self.has_global_hotkey() {
             // Hiding quits in this mode, which could beat a background task:
             // run the action first (blocking is fine, the app is leaving).
+            // No HUD: it would leave with the app.
             if let Some(Err(error)) = action.map(|action| action()) {
                 eprintln!("cast: system action failed: {error}");
             }
@@ -61,9 +70,57 @@ impl LauncherView {
         // Like Raycast: the launcher gets out of the way, then the command runs.
         self.hide_launcher(window, cx);
         if let Some(action) = action {
-            self.run_system_action(action, cx);
+            self.run_command_action(command, action, cx);
         }
     }
+
+    fn run_command_action(&mut self, command: CommandId, action: SystemAction, cx: &mut Context<Self>) {
+        let task = cx.background_executor().spawn(async move { action() });
+        cx.spawn(async move |this, cx| {
+            let outcome = task.await;
+            if let Err(error) = &outcome {
+                eprintln!("cast: system action failed: {error}");
+            }
+            let _ = this.update(cx, |this, cx| {
+                this.after_system_action(cx);
+                this.show_command_hud(command, &outcome, cx);
+            });
+        })
+        .detach();
+    }
+
+    fn show_command_hud(&mut self, command: CommandId, outcome: &CommandOutcome, cx: &mut Context<Self>) {
+        if let Some(text) = command_hud_text(command, outcome, self.settings.language) {
+            self.show_hud(&text, cx);
+        }
+    }
+
+    /// Shows `text` for `HUD_DURATION`; a newer message replaces it and
+    /// restarts the clock (the old timer is dropped, i.e. cancelled).
+    #[cfg(target_os = "macos")]
+    fn show_hud(&mut self, text: &str, cx: &mut Context<Self>) {
+        if self.hud.is_none() {
+            match crate::macos_hud_panel::HudPanel::new() {
+                Ok(hud) => self.hud = Some(hud),
+                Err(error) => return eprintln!("cast: HUD: {error}"),
+            }
+        }
+        let theme = self.theme();
+        if let Some(hud) = &self.hud {
+            hud.show(text, theme.is_dark, theme.glass_tint);
+        }
+        self._hud_timer = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(HUD_DURATION).await;
+            let _ = this.update(cx, |this, _| {
+                if let Some(hud) = &this.hud {
+                    hud.hide();
+                }
+            });
+        }));
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    fn show_hud(&mut self, _text: &str, _cx: &mut Context<Self>) {}
 
     /// Root key-up listener: a release counts towards confirming.
     pub(super) fn on_key_released(&mut self, event: &KeyUpEvent) {
@@ -96,19 +153,20 @@ impl LauncherView {
 
 fn system_action(command: CommandId) -> Option<SystemAction> {
     Some(match command {
-        CommandId::LockScreen => cast_system::lock_screen,
-        CommandId::Sleep => cast_system::sleep_now,
-        CommandId::SleepDisplays => cast_system::sleep_displays,
-        CommandId::ScreenSaver => cast_system::start_screen_saver,
-        CommandId::Restart => cast_system::restart,
-        CommandId::ShutDown => cast_system::shut_down,
-        CommandId::LogOut => cast_system::log_out,
-        CommandId::EmptyTrash => cast_system::empty_trash,
-        CommandId::EjectDisks => cast_system::eject_all_disks,
-        CommandId::ToggleMute => cast_system::toggle_mute,
-        CommandId::ToggleDarkMode => || cast_system::toggle_dark_mode().map(drop),
-        CommandId::ToggleBluetooth => || cast_system::toggle_bluetooth().map(drop),
-        CommandId::ToggleWifi => || cast_system::toggle_wifi().map(drop),
+        CommandId::LockScreen => || cast_system::lock_screen().map(|()| None),
+        CommandId::Sleep => || cast_system::sleep_now().map(|()| None),
+        CommandId::SleepDisplays => || cast_system::sleep_displays().map(|()| None),
+        CommandId::ScreenSaver => || cast_system::start_screen_saver().map(|()| None),
+        CommandId::Restart => || cast_system::restart().map(|()| None),
+        CommandId::ShutDown => || cast_system::shut_down().map(|()| None),
+        CommandId::LogOut => || cast_system::log_out().map(|()| None),
+        CommandId::EmptyTrash => || cast_system::empty_trash().map(|()| None),
+        CommandId::EjectDisks => || cast_system::eject_all_disks().map(|()| None),
+        // The HUD reports the sound: on = not muted.
+        CommandId::ToggleMute => || cast_system::toggle_mute().map(|muted| muted.map(|muted| !muted)),
+        CommandId::ToggleDarkMode => || cast_system::toggle_dark_mode().map(Some),
+        CommandId::ToggleBluetooth => || cast_system::toggle_bluetooth().map(Some),
+        CommandId::ToggleWifi => || cast_system::toggle_wifi().map(Some),
         CommandId::ToggleKeepAwake | CommandId::OpenSettings | CommandId::QuitCast => return None,
     })
 }

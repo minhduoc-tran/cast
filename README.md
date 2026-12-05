@@ -16,6 +16,9 @@ Glass (macOS 26+). The architecture follows
   - restart, shut down, log out, empty Trash (press `Enter` twice to confirm)
   - eject all disks, toggle dark mode, Bluetooth, Wi-Fi, keep awake, mute
   - open cast's settings, quit cast
+
+  The launcher hides as a command runs; a HUD then shows the result
+  ("Wi-Fi: On", "Trash emptied", or what failed).
 - **Global hotkey.** `⌥ Space` by default; change it in Settings. `Esc`, opening
   an app or clicking away hides the launcher, and `⌘Q` quits.
 - **Home screen.** While the query is empty, a grid of tiles shows:

@@ -47,6 +47,38 @@ pub fn eject_all_disks() -> Result<(), String> {
     osascript(r#"tell application "Finder" to eject (every disk whose ejectable is true)"#)
 }
 
-pub fn toggle_mute() -> Result<(), String> {
-    osascript("set volume output muted not (output muted of (get volume settings))")
+/// Returns whether the output is muted now (`None` if the device can't say).
+pub fn toggle_mute() -> Result<Option<bool>, String> {
+    macos_only()?;
+    let muted = run(
+        "/usr/bin/osascript",
+        &[
+            "-e",
+            "set volume output muted not (output muted of (get volume settings))",
+            "-e",
+            "output muted of (get volume settings)",
+        ],
+    )?;
+    Ok(parse_apple_script_bool(&muted))
+}
+
+/// AppleScript prints booleans as "true" / "false" ("missing value" if unknown).
+fn parse_apple_script_bool(text: &str) -> Option<bool> {
+    match text.trim() {
+        "true" => Some(true),
+        "false" => Some(false),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn apple_script_booleans_parse() {
+        assert_eq!(parse_apple_script_bool("true\n"), Some(true));
+        assert_eq!(parse_apple_script_bool("false"), Some(false));
+        assert_eq!(parse_apple_script_bool("missing value"), None);
+    }
 }

@@ -58,6 +58,11 @@ pub struct LauncherView {
     armed_command: Option<CommandId>,
     enter_released_since_arm: bool,
     _disarm_timer: Option<Task<()>>,
+    /// The "Wi-Fi: On" pill after a command, made on first use, and the
+    /// timer that hides it.
+    #[cfg(target_os = "macos")]
+    hud: Option<crate::macos_hud_panel::HudPanel>,
+    _hud_timer: Option<Task<()>>,
     icon_cache: AppIconCache,
     /// `false` = bar only (empty query), `true` = bar + result panels.
     is_expanded: bool,
@@ -162,6 +167,9 @@ impl LauncherView {
             armed_command: None,
             enter_released_since_arm: false,
             _disarm_timer: None,
+            #[cfg(target_os = "macos")]
+            hud: None,
+            _hud_timer: None,
             icon_cache: AppIconCache::default(),
             is_expanded: false,
             settings,

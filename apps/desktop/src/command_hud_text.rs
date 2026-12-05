@@ -1,0 +1,83 @@
+//! What the HUD says after a command ran: the new state of a toggle
+//! ("Wi-Fi: On"), a done message ("Trash emptied"), or the failure. `None`
+//! means show nothing (lock, sleep, shut down: the screen goes away anyway).
+
+use cast_commands::CommandId;
+use cast_config::Language;
+
+use crate::home_strings::HomeStrings;
+use crate::ui_strings::UiStrings;
+
+/// `Ok(Some(on))`: a toggle's new state; `Ok(None)`: done, no state to tell.
+pub type CommandOutcome = Result<Option<bool>, String>;
+
+pub fn command_hud_text(command: CommandId, outcome: &CommandOutcome, language: Language) -> Option<String> {
+    let is_vietnamese = language == Language::Vi;
+    let name = UiStrings::for_language(language).command_text(command).name;
+    match outcome {
+        Err(_) => Some(format!("{}: {name}", if is_vietnamese { "Không chạy được" } else { "Couldn't run" })),
+        Ok(Some(on)) => toggle_subject(command, is_vietnamese).map(|subject| {
+            let home = HomeStrings::for_language(language);
+            format!("{subject}: {}", if *on { home.on } else { home.off })
+        }),
+        Ok(None) => done_text(command, is_vietnamese).or(is_toggle(command).then_some(name)).map(str::to_owned),
+    }
+}
+
+/// The thing a toggle switches, as the HUD names it. Mute reports the sound:
+/// "Sound: Off" reads better than "Mute: On".
+fn toggle_subject(command: CommandId, is_vietnamese: bool) -> Option<&'static str> {
+    Some(match (command, is_vietnamese) {
+        (CommandId::ToggleDarkMode, true) => "Chế độ tối",
+        (CommandId::ToggleDarkMode, false) => "Dark Mode",
+        (CommandId::ToggleBluetooth, _) => "Bluetooth",
+        (CommandId::ToggleWifi, _) => "Wi-Fi",
+        (CommandId::ToggleKeepAwake, true) => "Giữ thức",
+        (CommandId::ToggleKeepAwake, false) => "Keep Awake",
+        (CommandId::ToggleMute, true) => "Âm thanh",
+        (CommandId::ToggleMute, false) => "Sound",
+        _ => return None,
+    })
+}
+
+fn is_toggle(command: CommandId) -> bool {
+    toggle_subject(command, false).is_some()
+}
+
+fn done_text(command: CommandId, is_vietnamese: bool) -> Option<&'static str> {
+    Some(match (command, is_vietnamese) {
+        (CommandId::EmptyTrash, true) => "Đã dọn thùng rác",
+        (CommandId::EmptyTrash, false) => "Trash emptied",
+        (CommandId::EjectDisks, true) => "Đã tháo ổ đĩa",
+        (CommandId::EjectDisks, false) => "Disks ejected",
+        _ => return None,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn toggles_tell_their_new_state() {
+        assert_eq!(command_hud_text(CommandId::ToggleWifi, &Ok(Some(true)), Language::Vi).as_deref(), Some("Wi-Fi: Bật"));
+        assert_eq!(command_hud_text(CommandId::ToggleMute, &Ok(Some(false)), Language::En).as_deref(), Some("Sound: Off"));
+    }
+
+    #[test]
+    fn a_toggle_without_a_known_state_shows_its_name() {
+        assert_eq!(command_hud_text(CommandId::ToggleMute, &Ok(None), Language::Vi).as_deref(), Some("Bật/tắt tiếng"));
+    }
+
+    #[test]
+    fn one_shot_commands_say_done_or_nothing() {
+        assert_eq!(command_hud_text(CommandId::EmptyTrash, &Ok(None), Language::En).as_deref(), Some("Trash emptied"));
+        assert_eq!(command_hud_text(CommandId::LockScreen, &Ok(None), Language::En), None);
+    }
+
+    #[test]
+    fn failures_name_the_command() {
+        let failed = Err("osascript: no permission".to_owned());
+        assert_eq!(command_hud_text(CommandId::EjectDisks, &failed, Language::Vi).as_deref(), Some("Không chạy được: Tháo tất cả ổ đĩa"));
+    }
+}

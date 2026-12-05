@@ -17,7 +17,7 @@ use crate::macos_native_window::gpui_ns_view;
 
 const NS_WINDOW_BELOW: isize = -1;
 
-fn glass_effect_view_class() -> Option<&'static AnyClass> {
+pub(crate) fn glass_effect_view_class() -> Option<&'static AnyClass> {
     AnyClass::get(c"NSGlassEffectView")
 }
 
@@ -100,7 +100,7 @@ impl GlassCards {
 }
 
 /// Autoreleased `NSColor`, or `None` if AppKit's colour class is missing.
-fn srgb_color((red, green, blue, alpha): (f64, f64, f64, f64)) -> Option<*mut AnyObject> {
+pub(crate) fn srgb_color((red, green, blue, alpha): (f64, f64, f64, f64)) -> Option<*mut AnyObject> {
     let color_class = AnyClass::get(c"NSColor")?;
     // SAFETY: main thread; class method returning an autoreleased object.
     Some(unsafe { msg_send![color_class, colorWithSRGBRed: red, green: green, blue: blue, alpha: alpha] })
