@@ -1,0 +1,9 @@
+[package]
+name = "cast-engine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+cast-indexing = { version = "0.1.0", path = "../indexing" }
+cast-matching = { version = "0.1.0", path = "../matching" }

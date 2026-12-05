@@ -1,0 +1,124 @@
+//! Drawing the launcher: the search bar, then the result panels, the
+//! settings card or the home tiles, on a transparent root (only the cards
+//! are visible).
+
+use gpui::{Context, MouseButton, Window, div, prelude::*, px};
+use gpui_ce_elements::editable_text::actions::{Enter, Escape, NavDown, NavUp};
+
+use super::{LAUNCHER_KEY_CONTEXT, LauncherView, QuitLauncher, ToggleSettings};
+use crate::home_screen::{HomeScreenProps, render_home_screen};
+use crate::launcher_layout::LAUNCHER_PADDING;
+use crate::launcher_theme::LauncherTheme;
+use crate::result_detail_panel::render_result_detail_panel;
+use crate::result_list_panel::{render_result_list_panel, scroll_offset_to_show, visible_row_count};
+use crate::search_bar::{SearchBarProps, render_search_bar};
+use crate::settings_panel::{SettingsPanelProps, render_settings_panel};
+use crate::ui_strings::UiStrings;
+
+impl LauncherView {
+    fn render_result_panels(&mut self, theme: &LauncherTheme, strings: &'static UiStrings) -> impl IntoElement {
+        let visible_rows = visible_row_count(theme.font_size, theme.inner_gap);
+        // A bigger font can leave the selection below the (now shorter) list.
+        self.scroll_offset = scroll_offset_to_show(self.selected_index, self.scroll_offset, visible_rows);
+        // Only the rows on screen need icons; the selection is always one of them.
+        self.icon_cache.preload(self.results.iter().skip(self.scroll_offset).take(visible_rows));
+        let selected = self.results.get(self.selected_index);
+
+        div()
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .gap(px(theme.inner_gap))
+            .child(render_result_list_panel(
+                &self.results,
+                self.selected_index,
+                self.scroll_offset,
+                visible_rows,
+                &self.icon_cache,
+                theme,
+                strings,
+            ))
+            .child(render_result_detail_panel(selected, &self.icon_cache, theme, strings))
+    }
+}
+
+impl Render for LauncherView {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = self.theme();
+        let strings = UiStrings::for_language(self.settings.language);
+
+        let search_bar = render_search_bar(
+            SearchBarProps {
+                query_input: &self.query_input,
+                theme: &theme,
+                strings,
+                is_settings_open: self.is_settings_open,
+            },
+            cx.listener(|this, _, window, cx| this.toggle_settings(window, cx)),
+        )
+        .into_any_element();
+        let body = if self.is_settings_open {
+            let home = self.home_layout();
+            let props = SettingsPanelProps {
+                settings: &self.settings,
+                settings_path: self.settings_path.as_deref(),
+                tab: self.settings_tab,
+                is_recording_hotkey: self.recording_hotkey.is_some(),
+                dragging_slider: self.dragging_slider,
+                font_filter_input: &self.font_filter_input,
+                is_font_picker_open: self.is_font_picker_open,
+                font_match_count: self.font_matches.len(),
+                home: &home,
+                weather_city_input: &self.weather_city_input,
+                notice: self.settings_notice,
+                focus: &self.settings_focus,
+                theme: &theme,
+                strings,
+            };
+            Some(render_settings_panel(props, cx).into_any_element())
+        } else if self.is_expanded {
+            Some(self.render_result_panels(&theme, strings).into_any_element())
+        } else if self.is_home_enabled() {
+            let layout = self.home_layout().visible;
+            let props = HomeScreenProps {
+                layout: &layout,
+                status: &self.home_status,
+                theme: &theme,
+                language: self.settings.language,
+            };
+            Some(render_home_screen(props, cx).into_any_element())
+        } else {
+            None
+        };
+
+        // No background here: only the cards are visible (see launcher_layout).
+        div()
+            .key_context(LAUNCHER_KEY_CONTEXT)
+            .size_full()
+            .flex()
+            .flex_col()
+            .gap(px(theme.inner_gap))
+            .p(px(LAUNCHER_PADDING))
+            .text_color(theme.text_primary)
+            .when_some(theme.font_family.clone(), |root, family| root.font_family(family))
+            // The cards stop this, so it only fires on the transparent area around them.
+            .on_mouse_down(MouseButton::Left, cx.listener(|this, _, window, cx| this.hide_launcher(window, cx)))
+            .capture_action(cx.listener(|this, _: &NavUp, _, cx| {
+                this.move_selection(-1, cx);
+                cx.stop_propagation();
+            }))
+            .capture_action(cx.listener(|this, _: &NavDown, _, cx| {
+                this.move_selection(1, cx);
+                cx.stop_propagation();
+            }))
+            .capture_action(cx.listener(|this, _: &Escape, window, cx| {
+                this.dismiss(window, cx);
+                cx.stop_propagation();
+            }))
+            .on_action(cx.listener(|this, _: &Enter, window, cx| this.launch_selected(window, cx)))
+            .on_action(cx.listener(|this, _: &ToggleSettings, window, cx| this.toggle_settings(window, cx)))
+            .on_action(cx.listener(|_, _: &QuitLauncher, _, cx| cx.quit()))
+            .child(search_bar)
+            .children(body)
+    }
+}

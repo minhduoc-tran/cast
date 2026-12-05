@@ -1,0 +1,25 @@
+[package]
+name = "cast-desktop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+async-channel = "2"
+cast-config = { version = "0.1.0", path = "../../core/config" }
+cast-engine = { version = "0.1.0", path = "../../core/engine" }
+cast-home = { version = "0.1.0", path = "../../core/home" }
+cast-indexing = { version = "0.1.0", path = "../../core/indexing" }
+cast-lunar = { version = "0.1.0", path = "../../core/lunar" }
+cast-system = { version = "0.1.0", path = "../../core/system" }
+global-hotkey = "0.11"
+gpui = { version = "0.3.0", package = "gpui-ce" }
+gpui_ce_elements = "0.3.0"
+gpui_platform = { version = "0.3.0", package = "gpui_ce_platform" }
+image = { version = "0.25", default-features = false, features = ["png"] }
+libc = "0.2"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["NSGeometry", "NSString"] }
+raw-window-handle = "0.6"

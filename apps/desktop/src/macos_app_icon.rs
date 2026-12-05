@@ -1,0 +1,89 @@
+//! Real app icons on macOS: the same icon Finder shows (via NSWorkspace),
+//! rasterised to a small PNG that GPUI can decode and draw.
+
+use std::ffi::c_void;
+use std::path::Path;
+use std::ptr;
+
+use objc2::encode::{Encoding, RefEncode};
+use objc2::msg_send;
+use objc2::rc::autoreleasepool;
+use objc2::runtime::{AnyClass, AnyObject};
+use objc2_foundation::{NSPoint, NSRect, NSSize, NSString};
+
+/// Requested raster size in points; AppKit picks the closest icon representation
+/// (and doubles it on Retina), so rows and the detail header both stay sharp.
+const ICON_SIZE: f64 = 64.;
+const NS_BITMAP_IMAGE_FILE_TYPE_PNG: usize = 4;
+
+/// Opaque `CGImage`. Declared so objc2's debug-mode message verification sees
+/// the real `^{CGImage=}` encoding instead of an Objective-C object (`@`).
+#[repr(C)]
+struct CGImage {
+    _private: [u8; 0],
+}
+
+// SAFETY: matches CoreGraphics' `typedef struct CGImage *CGImageRef`.
+unsafe impl RefEncode for CGImage {
+    const ENCODING_REF: Encoding = Encoding::Pointer(&Encoding::Struct("CGImage", &[]));
+}
+
+/// PNG bytes of the icon for the bundle at `app_path`, or `None` if AppKit
+/// cannot produce one. Must run on the main thread (AppKit image drawing).
+pub fn load_app_icon_png(app_path: &Path) -> Option<Vec<u8>> {
+    let path = NSString::from_str(app_path.to_str()?);
+    // Drains the autoreleased NSImage/NSData right away instead of at the end
+    // of the run-loop turn, so loading many icons doesn't pile up memory.
+    autoreleasepool(|_| unsafe { icon_png_for_path(&path) })
+}
+
+/// SAFETY: main thread. Ownership: `iconForFile:`, `CGImageForProposedRect:`,
+/// `dictionary` and `representationUsingType:` return non-owned (autoreleased)
+/// objects; only the `alloc`/`init` bitmap rep is ours to release.
+unsafe fn icon_png_for_path(path: &NSString) -> Option<Vec<u8>> {
+    let workspace_class = AnyClass::get(c"NSWorkspace")?;
+    let bitmap_class = AnyClass::get(c"NSBitmapImageRep")?;
+    let dictionary_class = AnyClass::get(c"NSDictionary")?;
+
+    unsafe {
+        let workspace: *mut AnyObject = msg_send![workspace_class, sharedWorkspace];
+        let image: *mut AnyObject = msg_send![workspace, iconForFile: path];
+        if image.is_null() {
+            return None;
+        }
+
+        let mut rect = NSRect::new(NSPoint::new(0., 0.), NSSize::new(ICON_SIZE, ICON_SIZE));
+        let no_object: *mut AnyObject = ptr::null_mut();
+        let cg_image: *mut CGImage = msg_send![
+            image,
+            CGImageForProposedRect: &mut rect as *mut NSRect,
+            context: no_object,
+            hints: no_object
+        ];
+        if cg_image.is_null() {
+            return None;
+        }
+
+        let bitmap: *mut AnyObject = msg_send![bitmap_class, alloc];
+        let bitmap: *mut AnyObject = msg_send![bitmap, initWithCGImage: cg_image];
+        if bitmap.is_null() {
+            return None;
+        }
+        let no_properties: *mut AnyObject = msg_send![dictionary_class, dictionary];
+        let png_data: *mut AnyObject = msg_send![
+            bitmap,
+            representationUsingType: NS_BITMAP_IMAGE_FILE_TYPE_PNG,
+            properties: no_properties
+        ];
+
+        let png = if png_data.is_null() {
+            None
+        } else {
+            let bytes: *const c_void = msg_send![png_data, bytes];
+            let length: usize = msg_send![png_data, length];
+            Some(std::slice::from_raw_parts(bytes.cast::<u8>(), length).to_vec())
+        };
+        let _: () = msg_send![bitmap, release];
+        png
+    }
+}

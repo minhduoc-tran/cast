@@ -1,0 +1,136 @@
+mod app_icon_cache;
+mod app_launcher;
+mod font_picker;
+mod appearance_sliders;
+mod global_hotkey_registration;
+mod home_layout_resolution;
+mod home_screen;
+mod home_strings;
+mod home_tile_clock_weather;
+mod home_tile_icons;
+mod home_tile_views;
+mod hotkey_accelerator;
+mod keycap_hint;
+mod launcher_layout;
+mod launcher_theme;
+mod launcher_theme_presets;
+mod launcher_view;
+mod local_clock;
+#[cfg(target_os = "macos")]
+mod macos_app_icon;
+#[cfg(target_os = "macos")]
+mod macos_glass_backdrop;
+#[cfg(target_os = "macos")]
+mod macos_native_window;
+mod result_detail_panel;
+mod result_icon;
+mod result_list_panel;
+mod search_bar;
+mod settings_appearance_tab;
+mod settings_general_tab;
+mod settings_home_tab;
+mod settings_panel;
+mod settings_slider;
+mod ui_strings;
+
+use gpui::{App, Bounds, KeyBinding, QuitMode, WindowBounds, WindowHandle, WindowOptions, prelude::*, px, size};
+use gpui_ce_elements::editable_text::actions::{DEFAULT_INPUT_CONTEXT, default_bindings};
+
+use launcher_layout::{LAUNCHER_EXPANDED_HEIGHT, LAUNCHER_WIDTH};
+use launcher_view::{LAUNCHER_KEY_CONTEXT, LauncherView, QuitLauncher, ToggleSettings};
+
+fn main() {
+    gpui_platform::application()
+        .with_quit_mode(QuitMode::LastWindowClosed)
+        .run(|cx| {
+            // gpui_ce_macos 0.3.0 deadlocks if open_window runs inside this callback.
+            cx.spawn(async move |cx| cx.update(open_launcher_window))
+                .detach();
+        });
+}
+
+fn open_launcher_window(cx: &mut App) {
+    cx.bind_keys(default_bindings().as_keybindings(Some(DEFAULT_INPUT_CONTEXT)));
+    cx.bind_keys([
+        KeyBinding::new("cmd-,", ToggleSettings, Some(LAUNCHER_KEY_CONTEXT)),
+        KeyBinding::new("cmd-q", QuitLauncher, Some(LAUNCHER_KEY_CONTEXT)),
+    ]);
+
+    // Always full size: with an empty query only the bar is drawn and the rest
+    // of the transparent window shows nothing, so typing never resizes it.
+    let bounds = Bounds::centered(
+        None,
+        size(px(LAUNCHER_WIDTH), px(LAUNCHER_EXPANDED_HEIGHT)),
+        cx,
+    );
+
+    #[allow(unused_mut)]
+    let mut options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(bounds)),
+        titlebar: None,
+        is_resizable: false,
+        is_minimizable: false,
+        ..Default::default()
+    };
+    // No window background at all: only the cards (and their glass) are visible.
+    #[cfg(target_os = "macos")]
+    {
+        options.macos_window_background = gpui::MacosWindowBackground::Transparent;
+    }
+
+    let window_handle = match cx.open_window(options, |window, cx| {
+        cx.new(|cx| LauncherView::new(window, cx))
+    }) {
+        Ok(handle) => handle,
+        Err(error) => {
+            eprintln!("cast: failed to open launcher window: {error:?}");
+            cx.quit();
+            return;
+        }
+    };
+
+    #[cfg(target_os = "macos")]
+    let _ = window_handle.update(cx, |view, window, _| setup_native_window(view, window));
+
+    listen_for_hotkey(window_handle, cx);
+    // Activates the app *and* makes the window key (after the activation
+    // policy change above), so the first hotkey press already hides it.
+    let _ = window_handle.update(cx, |view, window, cx| view.show_launcher(window, cx));
+}
+
+/// Frameless window, glass under the cards, theme appearance, and no Dock
+/// icon once the global hotkey can bring the launcher back.
+#[cfg(target_os = "macos")]
+fn setup_native_window(view: &mut LauncherView, window: &mut gpui::Window) {
+    if let Err(error) = macos_native_window::make_borderless(window) {
+        eprintln!("cast: could not remove window frame: {error}");
+    }
+    if let Err(error) = macos_native_window::follow_active_space(window) {
+        eprintln!("cast: could not make the launcher follow the active Space: {error}");
+    }
+    // Older macOS (< 26) has no NSGlassEffectView: cards stay plain translucent.
+    if macos_glass_backdrop::is_liquid_glass_supported() {
+        let tint = view.theme().glass_tint;
+        match macos_glass_backdrop::GlassCards::install(window, tint) {
+            Ok(glass_cards) => view.attach_glass_cards(glass_cards),
+            Err(error) => eprintln!("cast: liquid glass unavailable: {error}"),
+        }
+    }
+    view.apply_native_theme(window);
+    if view.has_global_hotkey()
+        && let Err(error) = macos_native_window::use_accessory_activation_policy()
+    {
+        eprintln!("cast: could not hide the Dock icon: {error}");
+    }
+}
+
+/// Each press of the global hotkey shows or hides the launcher.
+fn listen_for_hotkey(window_handle: WindowHandle<LauncherView>, cx: &mut App) {
+    let presses = global_hotkey_registration::hotkey_presses();
+    cx.spawn(async move |cx| {
+        while presses.recv().await.is_ok() {
+            let _ = window_handle.update(cx, |view, window, cx| view.toggle_visibility(window, cx));
+        }
+    })
+    .detach();
+}

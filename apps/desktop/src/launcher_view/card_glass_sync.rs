@@ -1,0 +1,98 @@
+//! Keeps the native glass (AppKit) in step with the cards GPUI draws (Metal).
+//!
+//! The window never resizes: it is always full size and transparent, and only
+//! the visible cards are drawn. (Resizing per keystroke flashed squashed and
+//! stretched frames while typing fast.) Glass and cards are separate layers,
+//! so the order is chosen to never show *empty* glass: hide the panel glass
+//! right away, and show the new glass from a next-frame callback, which runs
+//! just before the frame that draws its cards (verified frame by frame in a
+//! screen recording: at worst a card shows one frame before its glass).
+
+use gpui::{Context, Window};
+
+use super::LauncherView;
+use crate::launcher_layout::{CardRect, CardSurface, LAUNCHER_EXPANDED_HEIGHT, LAUNCHER_WIDTH, card_rects, home_tile_rect};
+
+impl LauncherView {
+    pub(super) fn card_surface(&self) -> CardSurface {
+        if self.is_settings_open {
+            CardSurface::SettingsPanel
+        } else if self.is_expanded {
+            CardSurface::ResultPanels
+        } else if self.is_home_enabled() {
+            CardSurface::Home
+        } else {
+            CardSurface::BarOnly
+        }
+    }
+
+    /// The card rectangles of `surface`, search bar first (what the glass
+    /// pool lays out). Same geometry the GPUI layout uses.
+    pub(super) fn card_rects_for(&self, surface: CardSurface) -> Vec<CardRect> {
+        let gap = self.theme().inner_gap;
+        let rects = card_rects(LAUNCHER_WIDTH, LAUNCHER_EXPANDED_HEIGHT, gap);
+        let mut cards = vec![rects.search_bar];
+        match surface {
+            CardSurface::BarOnly => {}
+            CardSurface::ResultPanels => cards.extend(rects.panels.into_iter().flatten()),
+            CardSurface::SettingsPanel => cards.extend(rects.settings_panel),
+            CardSurface::Home => {
+                let layout = self.home_layout().visible;
+                cards.extend(layout.tiles.iter().map(|tile| {
+                    home_tile_rect(layout.columns, (tile.col, tile.row, tile.col_span, tile.row_span), LAUNCHER_WIDTH, gap)
+                }));
+            }
+        }
+        cards
+    }
+
+    /// Call after anything that may change [`LauncherView::card_surface`].
+    pub(super) fn sync_card_glass(&self, window: &mut Window, cx: &mut Context<Self>) {
+        #[cfg(target_os = "macos")]
+        {
+            let Some(glass_cards) = self.glass_cards.clone() else {
+                return;
+            };
+            glass_cards.layout(&self.card_rects_for(CardSurface::BarOnly));
+            let target = self.card_surface();
+            if target == CardSurface::BarOnly {
+                return;
+            }
+            let target_rects = self.card_rects_for(target);
+            let view = cx.weak_entity();
+            window.on_next_frame(move |_, cx| {
+                // Typing fast can change the surface again before this frame; re-check.
+                let still_wanted = view.upgrade().is_some_and(|view| view.read(cx).card_surface() == target);
+                if still_wanted {
+                    glass_cards.layout(&target_rects);
+                }
+            });
+        }
+        #[cfg(not(target_os = "macos"))]
+        let _ = (window, cx);
+    }
+
+    #[cfg(target_os = "macos")]
+    pub fn attach_glass_cards(&mut self, glass_cards: std::rc::Rc<crate::macos_glass_backdrop::GlassCards>) {
+        self.glass_cards = Some(glass_cards);
+    }
+
+    /// Window appearance (light/dark), glass tint and glass positions for the
+    /// current theme; call after any appearance change.
+    pub fn apply_native_theme(&self, window: &Window) {
+        #[cfg(target_os = "macos")]
+        {
+            let theme = self.theme();
+            if let Err(error) = crate::macos_native_window::set_window_appearance(window, theme.is_dark) {
+                eprintln!("cast: could not set window appearance: {error}");
+            }
+            if let Some(glass_cards) = &self.glass_cards {
+                glass_cards.set_tint(theme.glass_tint);
+                // The card gap (or the home layout) may have changed.
+                glass_cards.layout(&self.card_rects_for(self.card_surface()));
+            }
+        }
+        #[cfg(not(target_os = "macos"))]
+        let _ = window;
+    }
+}
