@@ -19,6 +19,10 @@ const MUTE: &[u8] = line_icon!(r#"<path d="M11 5L6 9H3v6h3l5 4V5zM22 9l-6 6M16 9
 const SLIDERS: &[u8] = line_icon!(
     r#"<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>"#
 );
+/// Also the clipboard rows' text glyph and the search bar icon in clipboard mode.
+pub const CLIPBOARD: &[u8] = line_icon!(
+    r#"<rect x="5" y="4" width="14" height="17" rx="2"/><rect x="9" y="2" width="6" height="4" rx="1"/><path d="M9 11h6M9 15h4"/>"#
+);
 const QUIT: &[u8] = line_icon!(r#"<circle cx="12" cy="12" r="9"/><path d="M15 9l-6 6M9 9l6 6"/>"#);
 
 const INDIGO: u32 = 0x5856d6;
@@ -47,6 +51,7 @@ pub fn command_icon(command: CommandId) -> (&'static [u8], u32) {
         CommandId::ToggleWifi => (WIFI, BLUE),
         CommandId::ToggleKeepAwake => (COFFEE, BROWN),
         CommandId::ToggleMute => (MUTE, TEAL),
+        CommandId::ClipboardHistory => (CLIPBOARD, INDIGO),
         CommandId::OpenSettings => (SLIDERS, GRAY),
         CommandId::QuitCast => (QUIT, GRAY),
     }

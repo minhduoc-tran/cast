@@ -4,6 +4,8 @@
 use gpui::{App, ClickEvent, Entity, FontWeight, MouseButton, Window, div, prelude::*, px, rgb_to_hsla, svg};
 use gpui_ce_elements::editable_text::{EditableTextState, text_input};
 
+use crate::clipboard_strings::ClipboardStrings;
+use crate::command_icons::CLIPBOARD;
 use crate::launcher_layout::{CARD_CORNER_RADIUS, SEARCH_BAR_HEIGHT};
 use crate::launcher_theme::LauncherTheme;
 use crate::ui_strings::UiStrings;
@@ -18,14 +20,21 @@ pub struct SearchBarProps<'a> {
     pub theme: &'a LauncherTheme,
     pub strings: &'static UiStrings,
     pub is_settings_open: bool,
+    pub is_clipboard_mode: bool,
 }
 
 pub fn render_search_bar(
     props: SearchBarProps<'_>,
     on_toggle_settings: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> impl IntoElement {
-    let SearchBarProps { query_input, theme, strings, is_settings_open } = props;
-    let leading_icon = if is_settings_open { SETTINGS_ICON_SVG } else { SEARCH_ICON_SVG };
+    let SearchBarProps { query_input, theme, strings, is_settings_open, is_clipboard_mode } = props;
+    let (leading_icon, placeholder) = if is_settings_open {
+        (SETTINGS_ICON_SVG, strings.search_placeholder)
+    } else if is_clipboard_mode {
+        (CLIPBOARD, ClipboardStrings::for_language(strings.language).placeholder)
+    } else {
+        (SEARCH_ICON_SVG, strings.search_placeholder)
+    };
 
     let middle = if is_settings_open {
         div()
@@ -37,7 +46,7 @@ pub fn render_search_bar(
     } else {
         text_input("query")
             .state(query_input.downgrade())
-            .placeholder(strings.search_placeholder)
+            .placeholder(placeholder)
             .placeholder_color(theme.text_muted)
             .caret_color(rgb_to_hsla(theme.accent))
             .flex_1()

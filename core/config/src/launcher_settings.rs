@@ -5,6 +5,8 @@ use serde::{Deserialize, Serialize};
 
 /// Option+Space: free by default on macOS (Spotlight owns Cmd+Space).
 pub const DEFAULT_HOTKEY: &str = "alt+space";
+/// Option+Command+V: opens straight into the clipboard history.
+pub const DEFAULT_CLIPBOARD_HOTKEY: &str = "alt+cmd+v";
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -12,6 +14,8 @@ pub struct LauncherSettings {
     /// Global shortcut that shows/hides the launcher, e.g. `"alt+space"`,
     /// `"cmd+shift+k"`: modifiers then one key, joined with `+`.
     pub hotkey: String,
+    /// Global shortcut that opens the clipboard history; empty = none.
+    pub clipboard_hotkey: String,
     pub language: Language,
     pub theme: ThemeId,
     /// Fine-tuning on top of `theme`. Tables come last: TOML tables follow values.
@@ -24,6 +28,7 @@ impl Default for LauncherSettings {
     fn default() -> Self {
         Self {
             hotkey: DEFAULT_HOTKEY.to_owned(),
+            clipboard_hotkey: DEFAULT_CLIPBOARD_HOTKEY.to_owned(),
             language: Language::default(),
             theme: ThemeId::default(),
             appearance: AppearanceOverrides::default(),
@@ -164,6 +169,7 @@ mod tests {
         let settings: LauncherSettings = toml::from_str("theme = \"light\"").unwrap();
         assert_eq!(settings.theme, ThemeId::Light);
         assert_eq!(settings.hotkey, DEFAULT_HOTKEY);
+        assert_eq!(settings.clipboard_hotkey, DEFAULT_CLIPBOARD_HOTKEY);
         assert_eq!(settings.language, Language::Vi);
     }
 
@@ -171,6 +177,7 @@ mod tests {
     fn round_trips_through_toml() {
         let settings = LauncherSettings {
             hotkey: "cmd+shift+k".into(),
+            clipboard_hotkey: String::new(),
             language: Language::En,
             theme: ThemeId::Aurora,
             appearance: AppearanceOverrides {

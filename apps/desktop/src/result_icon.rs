@@ -24,6 +24,11 @@ pub fn render_hit_icon(hit: &SearchHit, icons: &AppIconCache, size: f32) -> AnyE
 
 fn render_command_icon(command: CommandId, size: f32) -> impl IntoElement {
     let (glyph, color) = command_icon(command);
+    render_glyph_icon(glyph, color, size)
+}
+
+/// A white line glyph on a rounded square of `color` (the shape of an app icon).
+pub fn render_glyph_icon(glyph: &'static [u8], color: u32, size: f32) -> impl IntoElement {
     let glyph_size = (size * GLYPH_RATIO).round();
     div()
         .flex_none()
@@ -34,6 +39,15 @@ fn render_command_icon(command: CommandId, size: f32) -> impl IntoElement {
         .rounded(px(size * ICON_CORNER_RATIO))
         .bg(rgb(color))
         .child(svg().data(glyph).size(px(glyph_size)).text_color(rgb(0xffffff)))
+}
+
+/// An image thumbnail with the same rounded corners as the drawn icons.
+pub fn render_thumbnail_icon(image: std::sync::Arc<gpui::RenderImage>, size: f32) -> impl IntoElement {
+    img(image)
+        .flex_none()
+        .size(px(size))
+        .rounded(px(size * ICON_CORNER_RATIO))
+        .object_fit(gpui::ObjectFit::Cover)
 }
 
 /// Muted, readable-on-white colours; each app always gets the same one.

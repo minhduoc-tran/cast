@@ -1,0 +1,8 @@
+[package]
+name = "cast-clipboard"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+cast-matching = { version = "0.1.0", path = "../matching" }

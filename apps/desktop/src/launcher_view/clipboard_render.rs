@@ -1,0 +1,54 @@
+//! Drawing clipboard mode: the clip list beside the selected clip.
+
+use std::time::SystemTime;
+
+use gpui::{div, prelude::*, px};
+
+use super::LauncherView;
+use crate::clipboard_detail_panel::{ClipboardDetailProps, render_clipboard_detail_panel};
+use crate::clipboard_list_panel::{ClipboardListProps, render_clipboard_list_panel};
+use crate::clipboard_strings::ClipboardStrings;
+use crate::launcher_theme::LauncherTheme;
+use crate::result_list_panel::{scroll_offset_to_show, visible_row_count};
+use crate::ui_strings::UiStrings;
+
+impl LauncherView {
+    pub(super) fn render_clipboard_panels(&mut self, theme: &LauncherTheme, strings: &'static UiStrings) -> impl IntoElement {
+        let visible_rows = visible_row_count(theme.font_size, theme.inner_gap);
+        // A bigger font can leave the selection below the (now shorter) list.
+        self.scroll_offset = scroll_offset_to_show(self.selected_index, self.scroll_offset, visible_rows);
+        // Only the rows on screen need previews; the selection is always one of them.
+        let on_screen = self.clip_results.iter().skip(self.scroll_offset).take(visible_rows).copied();
+        self.clip_thumbnails.preload(on_screen, &self.clip_history);
+
+        let clip_strings = ClipboardStrings::for_language(self.settings.language);
+        let now = SystemTime::now();
+        let selected = self.clip_results.get(self.selected_index).and_then(|id| self.clip_history.get(*id));
+
+        div()
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .gap(px(theme.inner_gap))
+            .child(render_clipboard_list_panel(ClipboardListProps {
+                history: &self.clip_history,
+                results: &self.clip_results,
+                selected_index: self.selected_index,
+                scroll_offset: self.scroll_offset,
+                visible_rows,
+                thumbnails: &self.clip_thumbnails,
+                can_paste: self.has_global_hotkey(),
+                now,
+                theme,
+                strings,
+                clip_strings,
+            }))
+            .child(render_clipboard_detail_panel(ClipboardDetailProps {
+                selected,
+                thumbnails: &self.clip_thumbnails,
+                now,
+                theme,
+                clip_strings,
+            }))
+    }
+}

@@ -12,7 +12,7 @@ const HIDDEN_WINDOW_HEIGHT: f64 = 1.;
 impl LauncherView {
     /// Without a registered hotkey nothing could bring a hidden launcher back.
     pub fn has_global_hotkey(&self) -> bool {
-        self.hotkey.as_ref().is_some_and(|hotkey| hotkey.is_registered())
+        self.hotkey.as_ref().is_some_and(|hotkeys| hotkeys.is_any_registered())
     }
 
     /// Window activation changed. Losing focus hides the launcher, but only
@@ -56,8 +56,8 @@ impl LauncherView {
     /// then: icons (and their GPU textures) and the font list go, and freed
     /// heap pages go back to the OS. All of it reloads on demand.
     fn release_memory_while_hidden(&mut self, window: &mut Window) {
-        for icon in self.icon_cache.take_all() {
-            let _ = window.drop_image(icon);
+        for image in self.icon_cache.take_all().into_iter().chain(self.clip_thumbnails.take_all()) {
+            let _ = window.drop_image(image);
         }
         self.font_families = None;
         self.font_matches = Vec::new();
@@ -98,6 +98,7 @@ impl LauncherView {
         }
         // Closing settings also puts back a hotkey suspended for recording.
         self.close_settings(window, cx);
+        self.leave_clipboard_mode(cx);
         self.clear_query(cx);
         if !self.has_global_hotkey() {
             cx.quit();

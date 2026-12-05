@@ -1,0 +1,1 @@
+- [objc2 debug encoding checks](objc2-debug-encoding-checks.md) — debug builds panic on msg_send type mismatch / nil receiver; verify FFI types in reviews

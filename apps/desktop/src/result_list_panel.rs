@@ -4,7 +4,7 @@
 
 use cast_commands::CommandId;
 use cast_engine::SearchHit;
-use gpui::{MouseButton, div, prelude::*, px, svg};
+use gpui::{Div, MouseButton, div, prelude::*, px, svg};
 
 use crate::launcher_layout::{
     CARD_CORNER_RADIUS, LAUNCHER_EXPANDED_HEIGHT, LAUNCHER_PADDING, SEARCH_BAR_HEIGHT, result_panel_width,
@@ -73,6 +73,16 @@ pub fn render_result_list_panel(props: ResultListProps<'_>) -> impl IntoElement 
         _ => strings.hint_open,
     };
 
+    let hints = vec![
+        render_key_hint(&[KEY_UP, KEY_DOWN], strings.hint_select, theme),
+        render_key_hint(&[KEY_ENTER], enter_hint, theme),
+        render_key_hint(&[KEY_ESCAPE], strings.hint_close, theme),
+    ];
+    list_card(theme).child(rows).child(render_shortcut_footer(results.len(), hints, theme, strings))
+}
+
+/// The left card: fixed width, rounded and bordered.
+pub fn list_card(theme: &LauncherTheme) -> Div {
     div()
         .flex_none()
         .w(px(result_panel_width(theme.inner_gap)))
@@ -85,8 +95,6 @@ pub fn render_result_list_panel(props: ResultListProps<'_>) -> impl IntoElement 
         .bg(theme.panel_bg)
         // A click on the card is not a click "outside" (which hides the launcher).
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .child(rows)
-        .child(render_shortcut_footer(results.len(), enter_hint, theme, strings))
 }
 
 /// Smallest change to `current_offset` that keeps `selected_index` on screen.
@@ -101,9 +109,9 @@ pub fn scroll_offset_to_show(selected_index: usize, current_offset: usize, visib
 }
 
 /// Result count on the left (with a list glyph), keycap hints on the right.
-fn render_shortcut_footer(
+pub fn render_shortcut_footer(
     result_count: usize,
-    enter_hint: &'static str,
+    hints: Vec<Div>,
     theme: &LauncherTheme,
     strings: &'static UiStrings,
 ) -> impl IntoElement {
@@ -115,13 +123,7 @@ fn render_shortcut_footer(
         .gap(px(6.))
         .child(svg().data(LIST_ICON_SVG).flex_none().size(icon_size).text_color(theme.text_muted))
         .child(format!("{result_count} {}", strings.results_suffix));
-    let hints = div()
-        .flex()
-        .items_center()
-        .gap_3()
-        .child(render_key_hint(&[KEY_UP, KEY_DOWN], strings.hint_select, theme))
-        .child(render_key_hint(&[KEY_ENTER], enter_hint, theme))
-        .child(render_key_hint(&[KEY_ESCAPE], strings.hint_close, theme));
+    let hints = div().flex().items_center().gap_3().children(hints);
 
     div()
         .flex()

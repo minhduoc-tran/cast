@@ -4,6 +4,11 @@
 
 mod appearance_actions;
 mod card_glass_sync;
+mod clip_capture;
+#[cfg(target_os = "macos")]
+mod clip_paste;
+mod clipboard_actions;
+mod clipboard_render;
 mod command_actions;
 mod font_picker_actions;
 mod home_actions;
@@ -23,7 +28,8 @@ use gpui::{Context, Entity, FocusHandle, Focusable, SharedString, Subscription, 
 use gpui_ce_elements::editable_text::{EditableTextState, StringStorage, TextChanged};
 
 use crate::app_icon_cache::AppIconCache;
-use crate::global_hotkey_registration::LauncherHotkey;
+use crate::clip_thumbnail_cache::ClipThumbnailCache;
+use crate::global_hotkey_registration::{GlobalHotkeys, HotkeyTarget};
 use crate::home_screen::HomeStatus;
 use crate::appearance_sliders::AppearanceSlider;
 use crate::launcher_theme::LauncherTheme;
@@ -31,6 +37,7 @@ use crate::launcher_theme::LauncherTheme;
 use crate::macos_glass_backdrop::GlassCards;
 use crate::result_list_panel::visible_row_count;
 use crate::settings_panel::{SettingsNotice, SettingsTab};
+use cast_clipboard::{ClipId, ClipboardHistory};
 use cast_commands::CommandId;
 use cast_engine::{SearchEngine, SearchHit};
 
@@ -42,7 +49,21 @@ actions!(cast, [
     ToggleSettings,
     /// ⌘Q : quit for real (Esc and clicking away only hide the launcher).
     QuitLauncher,
+    /// ⌘Enter in the clipboard history: copy the clip without pasting.
+    CopyClip,
+    /// ⌃X in the clipboard history: forget the selected clip.
+    DeleteClip,
 ]);
+
+/// What the bar searches and the panels list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LauncherMode {
+    /// Apps and built-in commands.
+    Search,
+    /// The clipboard history. Opened by its hotkey, Esc hides the launcher;
+    /// opened from the command, Esc goes back to the search.
+    Clipboard { via_hotkey: bool },
+}
 
 pub struct LauncherView {
     query_input: Entity<EditableTextState>,
@@ -66,12 +87,23 @@ pub struct LauncherView {
     icon_cache: AppIconCache,
     /// `false` = bar only (empty query), `true` = bar + result panels.
     is_expanded: bool,
+    mode: LauncherMode,
+    /// Everything copied while cast runs (memory only), the clips matching
+    /// the query, and the decoded previews of image clips on screen.
+    clip_history: ClipboardHistory,
+    clip_results: Vec<ClipId>,
+    clip_thumbnails: ClipThumbnailCache,
+    /// The pasteboard's change count when last read (see `clipboard_actions`).
+    last_pasteboard_change: Option<isize>,
+    _clipboard_watch: Task<()>,
+    /// Waits for the previous app to come back, then types ⌘V.
+    _paste_task: Option<Task<()>>,
 
     settings: LauncherSettings,
     /// `None` when there is nowhere to save (no `$HOME`); changes still apply.
     settings_path: Option<PathBuf>,
     /// `None` if the OS refused to create the hotkey manager.
-    hotkey: Option<LauncherHotkey>,
+    hotkey: Option<GlobalHotkeys>,
     is_settings_open: bool,
     settings_tab: SettingsTab,
     /// The Appearance slider being dragged (previewed, saved on release).
@@ -117,6 +149,7 @@ pub struct LauncherView {
 
 /// The hotkey freed while the settings card waits for a new chord.
 struct RecordingHotkey {
+    target: HotkeyTarget,
     suspended: Option<global_hotkey::hotkey::HotKey>,
 }
 
@@ -124,7 +157,7 @@ impl LauncherView {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let query_input = cx.new(|cx| EditableTextState::new(StringStorage::default(), cx));
         let (settings, settings_path, file_notice) = settings_actions::load_startup_settings();
-        let (hotkey, hotkey_notice) = settings_actions::start_global_hotkey(&settings.hotkey);
+        let (hotkey, hotkey_notice) = settings_actions::start_global_hotkeys(&settings);
         let settings_notice = file_notice.or(hotkey_notice);
         let font_filter_input = cx.new(|cx| EditableTextState::new(StringStorage::default(), cx));
         let weather_city = settings.home.weather_city.clone().unwrap_or_default();
@@ -172,6 +205,13 @@ impl LauncherView {
             _hud_timer: None,
             icon_cache: AppIconCache::default(),
             is_expanded: false,
+            mode: LauncherMode::Search,
+            clip_history: ClipboardHistory::default(),
+            clip_results: Vec::new(),
+            clip_thumbnails: ClipThumbnailCache::default(),
+            last_pasteboard_change: None,
+            _clipboard_watch: Self::start_clipboard_watch(cx),
+            _paste_task: None,
             settings,
             settings_path,
             hotkey,

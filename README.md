@@ -19,8 +19,18 @@ Glass (macOS 26+). The architecture follows
 
   The launcher hides as a command runs; a HUD then shows the result
   ("Wi-Fi: On", "Trash emptied", or what failed).
-- **Global hotkey.** `⌥ Space` by default; change it in Settings. `Esc`, opening
-  an app or clicking away hides the launcher, and `⌘Q` quits.
+- **Clipboard history.** `⌥⌘V` (or the `Clipboard History` command) lists
+  what you copied, text and images, newest first; type to filter.
+  - `Enter` pastes the clip into the app you were in, `⌘Enter` only copies
+    it, `⌃X` forgets it.
+  - Pasting types `⌘V` for you, so macOS asks once to allow cast under
+    Privacy & Security → Accessibility.
+  - Kept in memory only (up to 100 texts and 20 images); quitting cast
+    clears it. Clips marked secret by password managers and file copies are
+    skipped.
+- **Global hotkeys.** `⌥ Space` opens the launcher, `⌥⌘V` the clipboard;
+  change either in Settings. `Esc`, opening an app or clicking away hides the
+  launcher, and `⌘Q` quits.
 - **Home screen.** While the query is empty, a grid of tiles shows:
   - a clock with the Vietnamese lunar date
   - Bluetooth, Wi-Fi, dark mode and keep-awake toggles
@@ -30,7 +40,7 @@ Glass (macOS 26+). The architecture follows
   Choose a built-in layout or draw your own, and hide tiles; the rest grow to
   fill the room.
 - **Settings (`⌘,`).**
-  - General: hotkey recorder, Vietnamese or English.
+  - General: launcher and clipboard hotkeys, Vietnamese or English.
   - Appearance: theme presets, plus sliders for card gap, tint, font and text
     colour.
   - Home: switch the home screen on or off, pick the layout and tiles, set the
@@ -46,6 +56,7 @@ core/indexing   scan installed .app bundles
 core/matching   fuzzy match scoring
 core/engine     search over the index and the commands
 core/commands   built-in command catalog (names, keywords)
+core/clipboard  clipboard history (in memory), search
 core/config     settings model + TOML file
 core/home       home tile catalog, layout presets, grid parser, reflow
 core/lunar      Vietnamese lunar calendar

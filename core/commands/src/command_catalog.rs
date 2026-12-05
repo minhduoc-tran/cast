@@ -16,7 +16,7 @@ const fn command(
     CommandSpec { id, en, vi, keywords, needs_confirmation }
 }
 
-pub const COMMANDS: [CommandSpec; 16] = [
+pub const COMMANDS: [CommandSpec; 17] = [
     command(
         CommandId::LockScreen,
         text("Lock Screen", "Lock the Mac right away."),
@@ -113,6 +113,13 @@ pub const COMMANDS: [CommandSpec; 16] = [
         text("Toggle Mute", "Mute or unmute the sound output."),
         text("Bật/tắt tiếng", "Tắt hoặc bật lại âm thanh."),
         &["mute", "sound", "volume", "âm thanh"],
+        false,
+    ),
+    command(
+        CommandId::ClipboardHistory,
+        text("Clipboard History", "Search what you copied, then paste it into the app in front."),
+        text("Lịch sử clipboard", "Tìm lại những gì đã copy rồi dán vào app đang dùng."),
+        &["clip", "paste", "copy", "dán", "sao chép", "bộ nhớ tạm"],
         false,
     ),
     command(

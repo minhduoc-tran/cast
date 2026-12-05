@@ -4,7 +4,7 @@
 use cast_commands::CommandId;
 use cast_engine::SearchHit;
 use cast_indexing::AppEntry;
-use gpui::{FontWeight, MouseButton, SharedString, div, prelude::*, px};
+use gpui::{AnyElement, FontWeight, MouseButton, SharedString, div, prelude::*, px};
 
 use crate::app_icon_cache::AppIconCache;
 use crate::launcher_layout::{CARD_CORNER_RADIUS, result_panel_width};
@@ -13,7 +13,7 @@ use crate::result_icon::render_hit_icon;
 use crate::ui_strings::UiStrings;
 
 /// 48pt next to the default 14pt text.
-fn detail_icon_size(theme: &LauncherTheme) -> f32 {
+pub fn detail_icon_size(theme: &LauncherTheme) -> f32 {
     (theme.font_size * 3.4).round()
 }
 const MISSING_VALUE: &str = "—";
@@ -28,20 +28,7 @@ pub struct ResultDetailProps<'a> {
 
 pub fn render_result_detail_panel(props: ResultDetailProps<'_>) -> impl IntoElement {
     let ResultDetailProps { selected, armed_command, icons, theme, strings } = props;
-    let panel = div()
-        .flex_none()
-        .w(px(result_panel_width(theme.inner_gap)))
-        .flex()
-        .flex_col()
-        .text_size(theme.text_body())
-        .gap_5()
-        .p_4()
-        .rounded(px(CARD_CORNER_RADIUS))
-        .border_1()
-        .border_color(theme.panel_border)
-        .bg(theme.panel_bg)
-        // A click on the card is not a click "outside" (which hides the launcher).
-        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());
+    let panel = detail_card(theme);
 
     let Some(hit) = selected else {
         return panel.child(div().text_color(theme.text_muted).child(strings.no_matching_app));
@@ -55,7 +42,26 @@ pub fn render_result_detail_panel(props: ResultDetailProps<'_>) -> impl IntoElem
             command_properties(*command, armed_command == Some(*command), theme, strings),
         ),
     };
-    panel.child(render_header(hit, name, badge, icons, theme)).child(properties)
+    let icon = render_hit_icon(hit, icons, detail_icon_size(theme));
+    panel.child(render_detail_header(icon, name, badge, theme)).child(properties)
+}
+
+/// The right card: fixed width, rounded and bordered, with roomy padding.
+pub fn detail_card(theme: &LauncherTheme) -> gpui::Div {
+    div()
+        .flex_none()
+        .w(px(result_panel_width(theme.inner_gap)))
+        .flex()
+        .flex_col()
+        .text_size(theme.text_body())
+        .gap_5()
+        .p_4()
+        .rounded(px(CARD_CORNER_RADIUS))
+        .border_1()
+        .border_color(theme.panel_border)
+        .bg(theme.panel_bg)
+        // A click on the card is not a click "outside" (which hides the launcher).
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
 }
 
 fn app_properties(app: &AppEntry, theme: &LauncherTheme, strings: &'static UiStrings) -> gpui::Div {
@@ -96,11 +102,11 @@ fn command_properties(
         })
 }
 
-fn render_header(
-    hit: &SearchHit,
+/// Big icon, then the name over a small kind badge.
+pub fn render_detail_header(
+    icon: AnyElement,
     name: SharedString,
     badge: &'static str,
-    icons: &AppIconCache,
     theme: &LauncherTheme,
 ) -> impl IntoElement {
     // A small tag under the name, not a button: 10pt caps on a tight line.
@@ -119,7 +125,7 @@ fn render_header(
         .flex()
         .items_center()
         .gap_3()
-        .child(render_hit_icon(hit, icons, detail_icon_size(theme)))
+        .child(icon)
         .child(
             div()
                 .min_w_0()
@@ -132,7 +138,7 @@ fn render_header(
         )
 }
 
-fn render_property_row(label: &'static str, value: SharedString, theme: &LauncherTheme) -> impl IntoElement {
+pub fn render_property_row(label: &'static str, value: SharedString, theme: &LauncherTheme) -> impl IntoElement {
     div()
         .flex()
         .justify_between()

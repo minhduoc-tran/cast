@@ -45,6 +45,10 @@ impl LauncherView {
                 cx.quit();
                 return;
             }
+            CommandId::ClipboardHistory => {
+                self.open_clipboard_history(false, window, cx);
+                return;
+            }
             CommandId::ToggleKeepAwake => {
                 let on = !self.keep_awake.is_on();
                 if let Err(error) = self.keep_awake.set(on) {
@@ -98,7 +102,7 @@ impl LauncherView {
     /// Shows `text` for `HUD_DURATION`; a newer message replaces it and
     /// restarts the clock (the old timer is dropped, i.e. cancelled).
     #[cfg(target_os = "macos")]
-    fn show_hud(&mut self, text: &str, cx: &mut Context<Self>) {
+    pub(super) fn show_hud(&mut self, text: &str, cx: &mut Context<Self>) {
         if self.hud.is_none() {
             match crate::macos_hud_panel::HudPanel::new() {
                 Ok(hud) => self.hud = Some(hud),
@@ -120,7 +124,7 @@ impl LauncherView {
     }
 
     #[cfg(not(target_os = "macos"))]
-    fn show_hud(&mut self, _text: &str, _cx: &mut Context<Self>) {}
+    pub(super) fn show_hud(&mut self, _text: &str, _cx: &mut Context<Self>) {}
 
     /// Root key-up listener: a release counts towards confirming.
     pub(super) fn on_key_released(&mut self, event: &KeyUpEvent) {
@@ -167,6 +171,8 @@ fn system_action(command: CommandId) -> Option<SystemAction> {
         CommandId::ToggleDarkMode => || cast_system::toggle_dark_mode().map(Some),
         CommandId::ToggleBluetooth => || cast_system::toggle_bluetooth().map(Some),
         CommandId::ToggleWifi => || cast_system::toggle_wifi().map(Some),
-        CommandId::ToggleKeepAwake | CommandId::OpenSettings | CommandId::QuitCast => return None,
+        CommandId::ToggleKeepAwake | CommandId::ClipboardHistory | CommandId::OpenSettings | CommandId::QuitCast => {
+            return None;
+        }
     })
 }

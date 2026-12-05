@@ -52,7 +52,7 @@ fn load_icon(_app_path: &Path) -> Option<Arc<RenderImage>> {
 
 /// GPUI draws `RenderImage` frames as BGRA, so red and blue are swapped
 /// after decoding the (RGBA) PNG.
-fn decode_png_to_render_image(png: &[u8]) -> Option<Arc<RenderImage>> {
+pub(crate) fn decode_png_to_render_image(png: &[u8]) -> Option<Arc<RenderImage>> {
     let mut pixels = image::load_from_memory_with_format(png, image::ImageFormat::Png)
         .ok()?
         .into_rgba8();

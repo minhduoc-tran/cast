@@ -791,6 +791,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "cast-clipboard"
+version = "0.1.0"
+dependencies = [
+ "cast-matching",
+]
+
+[[package]]
 name = "cast-commands"
 version = "0.1.0"
 
@@ -807,6 +814,7 @@ name = "cast-desktop"
 version = "0.1.0"
 dependencies = [
  "async-channel",
+ "cast-clipboard",
  "cast-commands",
  "cast-config",
  "cast-engine",

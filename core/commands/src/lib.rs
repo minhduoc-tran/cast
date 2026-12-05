@@ -22,6 +22,7 @@ pub enum CommandId {
     ToggleWifi,
     ToggleKeepAwake,
     ToggleMute,
+    ClipboardHistory,
     OpenSettings,
     QuitCast,
 }

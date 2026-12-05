@@ -7,7 +7,7 @@ mod launcher_settings;
 mod settings_file;
 
 pub use launcher_settings::{
-    AppearanceOverrides, CUSTOM_HOME_LAYOUT, DEFAULT_HOME_LAYOUT, DEFAULT_HOTKEY, HomeSettings, Language, LauncherSettings,
+    AppearanceOverrides, CUSTOM_HOME_LAYOUT, DEFAULT_CLIPBOARD_HOTKEY, DEFAULT_HOME_LAYOUT, DEFAULT_HOTKEY, HomeSettings, Language, LauncherSettings,
     ThemeId,
 };
 pub use settings_file::{

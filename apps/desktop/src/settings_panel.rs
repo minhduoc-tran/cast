@@ -3,6 +3,7 @@
 //! Every change applies at once and is saved; the logic lives in
 //! `launcher_view::settings_actions`.
 
+use crate::global_hotkey_registration::HotkeyTarget;
 use std::path::Path;
 
 use cast_config::LauncherSettings;
@@ -61,7 +62,8 @@ pub struct SettingsPanelProps<'a> {
     pub settings: &'a LauncherSettings,
     pub settings_path: Option<&'a Path>,
     pub tab: SettingsTab,
-    pub is_recording_hotkey: bool,
+    /// Which hotkey the recorder is waiting for, if any.
+    pub recording_hotkey: Option<HotkeyTarget>,
     pub dragging_slider: Option<AppearanceSlider>,
     pub font_filter_input: &'a Entity<EditableTextState>,
     pub is_font_picker_open: bool,

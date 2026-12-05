@@ -10,7 +10,7 @@ use cast_config::{
 use gpui::{Context, Focusable, Keystroke, Window};
 
 use super::{LauncherView, RecordingHotkey};
-use crate::global_hotkey_registration::LauncherHotkey;
+use crate::global_hotkey_registration::{GlobalHotkeys, HotkeyTarget};
 use crate::hotkey_accelerator::{HotkeyRejection, accelerator_from_keystroke};
 use crate::settings_panel::{SettingsNotice, SettingsTab};
 
@@ -38,23 +38,26 @@ pub(super) fn load_startup_settings() -> (LauncherSettings, Option<PathBuf>, Opt
     (settings, Some(path), notice)
 }
 
-/// Registers the configured hotkey. On failure the notice tells the user in
-/// the settings card why the hotkey does nothing.
-pub(super) fn start_global_hotkey(accelerator: &str) -> (Option<LauncherHotkey>, Option<SettingsNotice>) {
-    let mut hotkey = match LauncherHotkey::new() {
-        Ok(hotkey) => hotkey,
+/// Registers the configured hotkeys. On failure the notice tells the user in
+/// the settings card why a hotkey does nothing.
+pub(super) fn start_global_hotkeys(settings: &LauncherSettings) -> (Option<GlobalHotkeys>, Option<SettingsNotice>) {
+    let mut hotkeys = match GlobalHotkeys::new() {
+        Ok(hotkeys) => hotkeys,
         Err(error) => {
             eprintln!("cast: global hotkeys unavailable: {error}");
             return (None, Some(SettingsNotice::HotkeyUnavailable));
         }
     };
-    match hotkey.register(accelerator) {
-        Ok(()) => (Some(hotkey), None),
-        Err(error) => {
+    let mut notice = None;
+    for (target, accelerator) in
+        [(HotkeyTarget::Launcher, &settings.hotkey), (HotkeyTarget::Clipboard, &settings.clipboard_hotkey)]
+    {
+        if let Err(error) = hotkeys.register(target, accelerator) {
             eprintln!("cast: could not register hotkey {accelerator}: {error}");
-            (Some(hotkey), Some(SettingsNotice::HotkeyUnavailable))
+            notice = Some(SettingsNotice::HotkeyUnavailable);
         }
     }
+    (Some(hotkeys), notice)
 }
 
 /// Taps of a lone modifier also arrive as keystrokes ("shift", "alt", ...).
@@ -106,25 +109,26 @@ impl LauncherView {
         }
     }
 
-    /// Frees the current hotkey so pressing it reaches the recorder instead
-    /// of hiding the launcher. The next keystroke becomes the new hotkey.
-    pub(crate) fn start_hotkey_recording(&mut self, cx: &mut Context<Self>) {
-        let suspended = self.hotkey.as_mut().and_then(LauncherHotkey::suspend);
-        self.recording_hotkey = Some(RecordingHotkey { suspended });
+    /// Frees `target`'s hotkey so pressing it reaches the recorder instead
+    /// of toggling the launcher. The next keystroke becomes the new hotkey.
+    pub(crate) fn start_hotkey_recording(&mut self, target: HotkeyTarget, cx: &mut Context<Self>) {
+        let _ = self.stop_hotkey_recording();
+        let suspended = self.hotkey.as_mut().and_then(|hotkeys| hotkeys.suspend(target));
+        self.recording_hotkey = Some(RecordingHotkey { target, suspended });
         self.settings_notice = None;
         cx.notify();
     }
 
     /// Ends recording and puts the old hotkey back. `false` if that failed
-    /// (the notice is set; the next hide quits, as there's no hotkey left).
+    /// (the notice is set; the next hide may quit, with no hotkey left).
     fn stop_hotkey_recording(&mut self) -> bool {
         let Some(recording) = self.recording_hotkey.take() else {
             return true;
         };
-        if let (Some(hotkey), Some(suspended)) = (self.hotkey.as_mut(), recording.suspended)
-            && let Err(error) = hotkey.restore(suspended)
+        if let (Some(hotkeys), Some(suspended)) = (self.hotkey.as_mut(), recording.suspended)
+            && let Err(error) = hotkeys.restore(recording.target, suspended)
         {
-            eprintln!("cast: could not restore the launcher hotkey: {error}");
+            eprintln!("cast: could not restore a hotkey: {error}");
             self.settings_notice = Some(SettingsNotice::HotkeyUnavailable);
             return false;
         }
@@ -132,20 +136,29 @@ impl LauncherView {
     }
 
     fn record_hotkey(&mut self, keystroke: &Keystroke) {
-        let accelerator = match accelerator_from_keystroke(keystroke) {
-            Ok(accelerator) => accelerator,
-            // Keep recording: the user can try another chord right away.
-            Err(HotkeyRejection::NeedsModifier) => {
-                self.settings_notice = Some(SettingsNotice::HotkeyNeedsModifier);
-                return;
-            }
-            Err(HotkeyRejection::UnsupportedKey) => {
-                self.settings_notice = Some(SettingsNotice::HotkeyUnsupportedKey);
-                return;
-            }
-            Err(HotkeyRejection::Reserved) => {
-                self.settings_notice = Some(SettingsNotice::HotkeyReserved);
-                return;
+        let Some(target) = self.recording_hotkey.as_ref().map(|recording| recording.target) else {
+            return;
+        };
+        // Backspace turns the clipboard hotkey off (the launcher's must stay).
+        let is_bare_backspace = keystroke.key == "backspace" && !keystroke.modifiers.modified();
+        let accelerator = if target == HotkeyTarget::Clipboard && is_bare_backspace {
+            String::new()
+        } else {
+            match accelerator_from_keystroke(keystroke) {
+                Ok(accelerator) => accelerator,
+                // Keep recording: the user can try another chord right away.
+                Err(HotkeyRejection::NeedsModifier) => {
+                    self.settings_notice = Some(SettingsNotice::HotkeyNeedsModifier);
+                    return;
+                }
+                Err(HotkeyRejection::UnsupportedKey) => {
+                    self.settings_notice = Some(SettingsNotice::HotkeyUnsupportedKey);
+                    return;
+                }
+                Err(HotkeyRejection::Reserved) => {
+                    self.settings_notice = Some(SettingsNotice::HotkeyReserved);
+                    return;
+                }
             }
         };
 
@@ -153,10 +166,13 @@ impl LauncherView {
         if !self.stop_hotkey_recording() {
             return;
         }
-        let registered = self.hotkey.as_mut().map(|hotkey| hotkey.register(&accelerator));
+        let registered = self.hotkey.as_mut().map(|hotkeys| hotkeys.register(target, &accelerator));
         match registered {
             Some(Ok(())) => {
-                self.settings.hotkey = accelerator;
+                match target {
+                    HotkeyTarget::Launcher => self.settings.hotkey = accelerator,
+                    HotkeyTarget::Clipboard => self.settings.clipboard_hotkey = accelerator,
+                }
                 self.settings_notice = None;
                 self.persist_settings();
             }

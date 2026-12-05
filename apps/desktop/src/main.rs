@@ -1,5 +1,10 @@
 mod app_icon_cache;
 mod app_launcher;
+mod clip_image_processing;
+mod clip_thumbnail_cache;
+mod clipboard_detail_panel;
+mod clipboard_list_panel;
+mod clipboard_strings;
 mod command_hud_text;
 mod command_icons;
 mod font_picker;
@@ -27,6 +32,10 @@ mod macos_glass_backdrop;
 mod macos_hud_panel;
 #[cfg(target_os = "macos")]
 mod macos_native_window;
+#[cfg(target_os = "macos")]
+mod macos_paste_keystroke;
+#[cfg(target_os = "macos")]
+mod macos_pasteboard;
 mod result_detail_panel;
 mod result_icon;
 mod result_list_panel;
@@ -43,7 +52,7 @@ use gpui::{App, Bounds, KeyBinding, QuitMode, WindowBounds, WindowHandle, Window
 use gpui_ce_elements::editable_text::actions::{DEFAULT_INPUT_CONTEXT, default_bindings};
 
 use launcher_layout::{LAUNCHER_EXPANDED_HEIGHT, LAUNCHER_WIDTH};
-use launcher_view::{LAUNCHER_KEY_CONTEXT, LauncherView, QuitLauncher, ToggleSettings};
+use launcher_view::{CopyClip, DeleteClip, LAUNCHER_KEY_CONTEXT, LauncherView, QuitLauncher, ToggleSettings};
 
 fn main() {
     gpui_platform::application()
@@ -60,6 +69,8 @@ fn open_launcher_window(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new("cmd-,", ToggleSettings, Some(LAUNCHER_KEY_CONTEXT)),
         KeyBinding::new("cmd-q", QuitLauncher, Some(LAUNCHER_KEY_CONTEXT)),
+        KeyBinding::new("cmd-enter", CopyClip, Some(LAUNCHER_KEY_CONTEXT)),
+        KeyBinding::new("ctrl-x", DeleteClip, Some(LAUNCHER_KEY_CONTEXT)),
     ]);
 
     // Always full size: with an empty query only the bar is drawn and the rest
@@ -133,12 +144,12 @@ fn setup_native_window(view: &mut LauncherView, window: &mut gpui::Window) {
     }
 }
 
-/// Each press of the global hotkey shows or hides the launcher.
+/// Global hotkey presses: show/hide the launcher, or open the clipboard history.
 fn listen_for_hotkey(window_handle: WindowHandle<LauncherView>, cx: &mut App) {
     let presses = global_hotkey_registration::hotkey_presses();
     cx.spawn(async move |cx| {
-        while presses.recv().await.is_ok() {
-            let _ = window_handle.update(cx, |view, window, cx| view.toggle_visibility(window, cx));
+        while let Ok(id) = presses.recv().await {
+            let _ = window_handle.update(cx, |view, window, cx| view.on_global_hotkey(id, window, cx));
         }
     })
     .detach();

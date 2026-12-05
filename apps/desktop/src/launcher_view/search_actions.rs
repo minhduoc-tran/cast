@@ -4,7 +4,7 @@
 use cast_engine::SearchHit;
 use gpui::{Context, Window};
 
-use super::LauncherView;
+use super::{LauncherMode, LauncherView};
 use crate::app_launcher::open_application;
 use crate::result_list_panel::scroll_offset_to_show;
 use crate::ui_strings::command_language;
@@ -14,6 +14,9 @@ const SEARCH_RESULT_LIMIT: usize = 50;
 
 impl LauncherView {
     pub(super) fn on_query_changed(&mut self, query: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_clipboard_mode() {
+            return self.on_clip_query_changed(query, cx);
+        }
         let language = command_language(self.settings.language);
         self.results = self.engine.search(query, SEARCH_RESULT_LIMIT, language);
         self.selected_index = 0;
@@ -29,11 +32,12 @@ impl LauncherView {
     }
 
     pub(super) fn move_selection(&mut self, delta: isize, cx: &mut Context<Self>) {
-        if self.results.is_empty() {
+        let len = if self.is_clipboard_mode() { self.clip_results.len() } else { self.results.len() };
+        if len == 0 {
             return;
         }
         self.disarm_command();
-        let len = self.results.len() as isize;
+        let len = len as isize;
         self.selected_index = (self.selected_index as isize + delta).rem_euclid(len) as usize;
         self.scroll_offset = scroll_offset_to_show(self.selected_index, self.scroll_offset, self.visible_rows());
         cx.notify();
@@ -48,6 +52,9 @@ impl LauncherView {
             }
             return;
         }
+        if self.is_clipboard_mode() {
+            return self.use_selected_clip(true, window, cx);
+        }
         match self.results.get(self.selected_index) {
             Some(SearchHit::App(app)) => match open_application(&app.path) {
                 Ok(()) => self.hide_launcher(window, cx),
@@ -58,12 +65,15 @@ impl LauncherView {
         }
     }
 
-    /// Esc: first clears the query, then hides the launcher.
+    /// Esc: first clears the query, then leaves the clipboard history (if
+    /// opened from its command), then hides the launcher.
     pub(super) fn dismiss(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.query_input.read(cx).as_str().is_empty() {
-            self.hide_launcher(window, cx);
-        } else {
+        if !self.query_input.read(cx).as_str().is_empty() {
             self.clear_query(cx);
+        } else if self.mode == (LauncherMode::Clipboard { via_hotkey: false }) {
+            self.close_clipboard_history(window, cx);
+        } else {
+            self.hide_launcher(window, cx);
         }
     }
 

@@ -1,0 +1,92 @@
+//! Left panel in clipboard mode: one row per clip (a thumbnail or text
+//! glyph, the first line, how long ago), newest first, plus the shortcuts.
+
+use std::time::SystemTime;
+
+use cast_clipboard::{ClipContent, ClipEntry, ClipId, ClipboardHistory};
+use gpui::{AnyElement, FontWeight, SharedString, div, prelude::*};
+
+use crate::clip_thumbnail_cache::ClipThumbnailCache;
+use crate::clipboard_strings::ClipboardStrings;
+use crate::command_icons::CLIPBOARD;
+use crate::keycap_hint::{KEY_ENTER, render_key_hint};
+use crate::launcher_theme::LauncherTheme;
+use crate::result_icon::{render_glyph_icon, render_thumbnail_icon};
+use crate::result_list_panel::{list_card, render_shortcut_footer};
+use crate::result_row::row_icon_size;
+use crate::ui_strings::UiStrings;
+
+/// Background of the text-clip glyph.
+pub const TEXT_CLIP_COLOR: u32 = 0x6b7280;
+
+pub struct ClipboardListProps<'a> {
+    pub history: &'a ClipboardHistory,
+    pub results: &'a [ClipId],
+    pub selected_index: usize,
+    pub scroll_offset: usize,
+    pub visible_rows: usize,
+    pub thumbnails: &'a ClipThumbnailCache,
+    /// `false` when Enter can only copy (no hotkey: the app quits on hide).
+    pub can_paste: bool,
+    pub now: SystemTime,
+    pub theme: &'a LauncherTheme,
+    pub strings: &'static UiStrings,
+    pub clip_strings: &'static ClipboardStrings,
+}
+
+pub fn render_clipboard_list_panel(props: ClipboardListProps<'_>) -> impl IntoElement {
+    let ClipboardListProps { history, results, theme, clip_strings, .. } = props;
+    let rows = div().flex_1().min_h_0().flex().flex_col().gap_1().p_2();
+    let rows = if results.is_empty() {
+        let message = if history.is_empty() { clip_strings.empty } else { clip_strings.no_match };
+        rows.child(div().px_3().py_2().text_color(theme.text_muted).child(message))
+    } else {
+        let visible = results.iter().enumerate().skip(props.scroll_offset).take(props.visible_rows);
+        rows.children(visible.filter_map(|(index, id)| {
+            let entry = history.get(*id)?;
+            Some(render_clip_row(entry, index == props.selected_index, &props))
+        }))
+    };
+    let enter_hint = if props.can_paste { clip_strings.hint_paste } else { clip_strings.hint_copy };
+    let mut hints = vec![render_key_hint(&[KEY_ENTER], enter_hint, theme)];
+    if props.can_paste {
+        hints.push(render_key_hint(&["⌘", KEY_ENTER], clip_strings.hint_copy, theme));
+    }
+    hints.push(render_key_hint(&["⌃", "X"], clip_strings.hint_delete, theme));
+
+    list_card(theme).child(rows).child(render_shortcut_footer(results.len(), hints, theme, props.strings))
+}
+
+fn render_clip_row(entry: &ClipEntry, is_selected: bool, props: &ClipboardListProps<'_>) -> impl IntoElement {
+    let (theme, clip_strings) = (props.theme, props.clip_strings);
+    let icon_size = row_icon_size(theme.font_size);
+    let ago = props.now.duration_since(entry.copied_at).unwrap_or_default();
+
+    div()
+        .flex()
+        .items_center()
+        .gap_3()
+        .px_3()
+        .py_2()
+        .rounded_lg()
+        .when(is_selected, |row| row.bg(theme.row_selected_bg))
+        .child(render_clip_icon(entry, props.thumbnails, icon_size))
+        .child(div().flex_1().truncate().font_weight(FontWeight::MEDIUM).child(clip_title(entry, clip_strings)))
+        .child(div().flex_none().text_size(theme.text_small()).text_color(theme.text_muted).child(clip_strings.ago(ago)))
+}
+
+/// The first line of a text clip, or "Ảnh 1920×1080".
+pub fn clip_title(entry: &ClipEntry, clip_strings: &ClipboardStrings) -> SharedString {
+    match &entry.content {
+        ClipContent::Text(_) => entry.text_title().unwrap_or_default().into(),
+        ClipContent::Image(image) => clip_strings.image_title(image.width, image.height).into(),
+    }
+}
+
+/// An image clip's own thumbnail (once decoded), else the clipboard glyph.
+pub fn render_clip_icon(entry: &ClipEntry, thumbnails: &ClipThumbnailCache, size: f32) -> AnyElement {
+    match thumbnails.get(entry.id) {
+        Some(preview) => render_thumbnail_icon(preview, size).into_any_element(),
+        None => render_glyph_icon(CLIPBOARD, TEXT_CLIP_COLOR, size).into_any_element(),
+    }
+}

@@ -5,7 +5,7 @@
 use gpui::{Context, MouseButton, Window, div, prelude::*, px};
 use gpui_ce_elements::editable_text::actions::{Enter, Escape, NavDown, NavUp};
 
-use super::{LAUNCHER_KEY_CONTEXT, LauncherView, QuitLauncher, ToggleSettings};
+use super::{CopyClip, DeleteClip, LAUNCHER_KEY_CONTEXT, LauncherView, QuitLauncher, ToggleSettings};
 use crate::home_screen::{HomeScreenProps, render_home_screen};
 use crate::launcher_layout::LAUNCHER_PADDING;
 use crate::launcher_theme::LauncherTheme;
@@ -66,6 +66,7 @@ impl Render for LauncherView {
                 theme: &theme,
                 strings,
                 is_settings_open: self.is_settings_open,
+                is_clipboard_mode: self.is_clipboard_mode(),
             },
             cx.listener(|this, _, window, cx| this.toggle_settings(window, cx)),
         )
@@ -76,7 +77,7 @@ impl Render for LauncherView {
                 settings: &self.settings,
                 settings_path: self.settings_path.as_deref(),
                 tab: self.settings_tab,
-                is_recording_hotkey: self.recording_hotkey.is_some(),
+                recording_hotkey: self.recording_hotkey.as_ref().map(|recording| recording.target),
                 dragging_slider: self.dragging_slider,
                 font_filter_input: &self.font_filter_input,
                 is_font_picker_open: self.is_font_picker_open,
@@ -89,6 +90,8 @@ impl Render for LauncherView {
                 strings,
             };
             Some(render_settings_panel(props, cx).into_any_element())
+        } else if self.is_clipboard_mode() {
+            Some(self.render_clipboard_panels(&theme, strings).into_any_element())
         } else if self.is_expanded {
             Some(self.render_result_panels(&theme, strings).into_any_element())
         } else if self.is_home_enabled() {
@@ -132,6 +135,17 @@ impl Render for LauncherView {
             .on_key_up(cx.listener(|this, event, _, _| this.on_key_released(event)))
             .on_action(cx.listener(|this, _: &ToggleSettings, window, cx| this.toggle_settings(window, cx)))
             .on_action(cx.listener(|_, _: &QuitLauncher, _, cx| cx.quit()))
+            .on_action(cx.listener(|this, _: &CopyClip, window, cx| {
+                if this.is_clipboard_mode() && !this.is_settings_open {
+                    this.use_selected_clip(false, window, cx);
+                }
+            }))
+            .on_action(cx.listener(|this, _: &DeleteClip, _, cx| {
+                // The list is hidden under the settings card.
+                if !this.is_settings_open {
+                    this.delete_selected_clip(cx);
+                }
+            }))
             .child(search_bar)
             .children(body)
             .into_any_element()

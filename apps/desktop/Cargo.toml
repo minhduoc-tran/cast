@@ -6,6 +6,7 @@ license.workspace = true
 
 [dependencies]
 async-channel = "2"
+cast-clipboard = { version = "0.1.0", path = "../../core/clipboard" }
 cast-commands = { version = "0.1.0", path = "../../core/commands" }
 cast-config = { version = "0.1.0", path = "../../core/config" }
 cast-engine = { version = "0.1.0", path = "../../core/engine" }
@@ -17,7 +18,7 @@ global-hotkey = "0.11"
 gpui = { version = "0.3.0", package = "gpui-ce" }
 gpui_ce_elements = "0.3.0"
 gpui_platform = { version = "0.3.0", package = "gpui_ce_platform" }
-image = { version = "0.25", default-features = false, features = ["png"] }
+image = { version = "0.25", default-features = false, features = ["png", "tiff"] }
 libc = "0.2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
