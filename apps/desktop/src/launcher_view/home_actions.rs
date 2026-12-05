@@ -20,7 +20,7 @@ const REFRESH_INTERVAL: Duration = Duration::from_secs(3);
 const COSTLY_REFRESH_INTERVAL: Duration = Duration::from_secs(30);
 const WEATHER_MAX_AGE: Duration = Duration::from_secs(30 * 60);
 /// Shut down / restart must be pressed again within this to go ahead.
-const ARM_TIMEOUT: Duration = Duration::from_secs(3);
+pub(super) const ARM_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// The last weather request: for which city, and when.
 pub(super) struct WeatherFetch {
@@ -196,13 +196,20 @@ impl LauncherView {
 
     /// Runs a blocking system call off the main thread, then re-reads the
     /// real state (which also undoes the optimistic flip if it failed).
-    fn run_system_action(&mut self, action: impl FnOnce() -> Result<(), String> + Send + 'static, cx: &mut Context<Self>) {
+    pub(super) fn run_system_action(&mut self, action: impl FnOnce() -> Result<(), String> + Send + 'static, cx: &mut Context<Self>) {
         let task = cx.background_executor().spawn(async move { action() });
         cx.spawn(async move |this, cx| {
             if let Err(error) = task.await {
                 eprintln!("cast: system action failed: {error}");
             }
-            let _ = this.update(cx, |this, cx| this.refresh_snapshot(true, cx));
+            let _ = this.update(cx, |this, cx| {
+                if this.is_visible {
+                    this.refresh_snapshot(true, cx);
+                } else {
+                    // Hidden (a command ran): read it all on the next show.
+                    this.last_costly_read = None;
+                }
+            });
         })
         .detach();
     }

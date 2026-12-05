@@ -1,5 +1,6 @@
 mod app_icon_cache;
 mod app_launcher;
+mod command_icons;
 mod font_picker;
 mod appearance_sliders;
 mod global_hotkey_registration;
@@ -26,6 +27,7 @@ mod macos_native_window;
 mod result_detail_panel;
 mod result_icon;
 mod result_list_panel;
+mod result_row;
 mod search_bar;
 mod settings_appearance_tab;
 mod settings_general_tab;

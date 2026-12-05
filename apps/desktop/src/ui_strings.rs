@@ -2,23 +2,36 @@
 //! `UiStrings` constant here and a `Language` variant in `cast-config`; the
 //! compiler then points at every missing piece.
 
+use cast_commands::{CommandId, CommandLanguage, CommandText};
 use cast_config::{Language, ThemeId};
 
 pub struct UiStrings {
+    pub language: Language,
     pub search_placeholder: &'static str,
     /// Footer: "{count} {results_suffix}".
     pub results_suffix: &'static str,
     pub hint_select: &'static str,
     pub hint_open: &'static str,
+    /// Footer hint for Enter when a command is selected.
+    pub hint_run: &'static str,
     pub hint_close: &'static str,
     pub no_results: &'static str,
     pub no_matching_app: &'static str,
     pub row_kind_app: &'static str,
+    pub row_kind_command: &'static str,
+    /// On a command row armed by the first Enter.
+    pub confirm_again: &'static str,
+    pub badge_app: &'static str,
+    pub badge_command: &'static str,
     pub detail_kind: &'static str,
     pub detail_kind_application: &'static str,
     pub detail_path: &'static str,
     pub detail_version: &'static str,
     pub detail_bundle_id: &'static str,
+    pub detail_kind_command: &'static str,
+    pub detail_confirm: &'static str,
+    pub detail_confirm_twice: &'static str,
+    pub detail_confirm_none: &'static str,
 
     pub settings_title: &'static str,
     pub settings_back_hint: &'static str,
@@ -71,6 +84,11 @@ impl UiStrings {
         }
     }
 
+    /// A built-in command's name and description in this language.
+    pub fn command_text(&self, command: CommandId) -> &'static CommandText {
+        command.spec().text(command_language(self.language))
+    }
+
     pub fn theme_name(&self, theme: ThemeId) -> &'static str {
         match theme {
             ThemeId::Midnight => "Midnight",
@@ -81,20 +99,38 @@ impl UiStrings {
     }
 }
 
+/// The command catalog's name for a UI language.
+pub fn command_language(language: Language) -> CommandLanguage {
+    match language {
+        Language::Vi => CommandLanguage::Vi,
+        Language::En => CommandLanguage::En,
+    }
+}
+
 const VIETNAMESE: UiStrings = UiStrings {
-    search_placeholder: "Tìm ứng dụng…",
+    language: Language::Vi,
+    search_placeholder: "Tìm ứng dụng, lệnh…",
     results_suffix: "kết quả",
     hint_select: "Chọn",
     hint_open: "Mở",
+    hint_run: "Chạy",
     hint_close: "Đóng",
     no_results: "Không có kết quả",
-    no_matching_app: "Không có ứng dụng phù hợp",
+    no_matching_app: "Không có kết quả phù hợp",
     row_kind_app: "Ứng dụng",
+    row_kind_command: "Lệnh",
+    confirm_again: "Nhấn Enter lần nữa",
+    badge_app: "ỨNG DỤNG",
+    badge_command: "LỆNH",
     detail_kind: "Loại",
     detail_kind_application: "Ứng dụng",
     detail_path: "Đường dẫn",
     detail_version: "Phiên bản",
     detail_bundle_id: "Bundle ID",
+    detail_kind_command: "Lệnh hệ thống",
+    detail_confirm: "Xác nhận",
+    detail_confirm_twice: "Nhấn Enter hai lần",
+    detail_confirm_none: "Không cần",
 
     settings_title: "Cài đặt",
     settings_back_hint: "Quay lại",
@@ -140,19 +176,29 @@ const VIETNAMESE: UiStrings = UiStrings {
 };
 
 const ENGLISH: UiStrings = UiStrings {
-    search_placeholder: "Search apps…",
+    language: Language::En,
+    search_placeholder: "Search apps and commands…",
     results_suffix: "results",
     hint_select: "Select",
     hint_open: "Open",
+    hint_run: "Run",
     hint_close: "Close",
     no_results: "No results",
-    no_matching_app: "No matching app",
+    no_matching_app: "No matching result",
     row_kind_app: "App",
+    row_kind_command: "Command",
+    confirm_again: "Press Enter again",
+    badge_app: "APP",
+    badge_command: "COMMAND",
     detail_kind: "Kind",
     detail_kind_application: "Application",
     detail_path: "Path",
     detail_version: "Version",
     detail_bundle_id: "Bundle ID",
+    detail_kind_command: "System command",
+    detail_confirm: "Confirmation",
+    detail_confirm_twice: "Press Enter twice",
+    detail_confirm_none: "None",
 
     settings_title: "Settings",
     settings_back_hint: "Back",

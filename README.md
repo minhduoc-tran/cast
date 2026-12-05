@@ -8,7 +8,14 @@ Glass (macOS 26+). The architecture follows
 ## Features
 
 - **App search.** Indexes installed apps, shows real icons, ranks by match
-  quality, and opens the selection with `Enter`.
+  quality, and opens the selection with `Enter`. Vietnamese marks are
+  optional: `khoa` finds `Khoá màn hình`.
+- **Commands.** Built-in system commands rank alongside apps, by English or
+  Vietnamese name or a keyword (`reboot`, `caffeinate`):
+  - lock screen, sleep, sleep displays, screen saver
+  - restart, shut down, log out, empty Trash (press `Enter` twice to confirm)
+  - eject all disks, toggle dark mode, Bluetooth, Wi-Fi, keep awake, mute
+  - open cast's settings, quit cast
 - **Global hotkey.** `⌥ Space` by default; change it in Settings. `Esc`, opening
   an app or clicking away hides the launcher, and `⌘Q` quits.
 - **Home screen.** While the query is empty, a grid of tiles shows:
@@ -34,7 +41,8 @@ Glass (macOS 26+). The architecture follows
 ```
 core/indexing   scan installed .app bundles
 core/matching   fuzzy match scoring
-core/engine     search over the index
+core/engine     search over the index and the commands
+core/commands   built-in command catalog (names, keywords)
 core/config     settings model + TOML file
 core/home       home tile catalog, layout presets, grid parser, reflow
 core/lunar      Vietnamese lunar calendar

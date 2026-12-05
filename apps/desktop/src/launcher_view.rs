@@ -4,6 +4,7 @@
 
 mod appearance_actions;
 mod card_glass_sync;
+mod command_actions;
 mod font_picker_actions;
 mod home_actions;
 mod home_settings_actions;
@@ -30,8 +31,8 @@ use crate::launcher_theme::LauncherTheme;
 use crate::macos_glass_backdrop::GlassCards;
 use crate::result_list_panel::visible_row_count;
 use crate::settings_panel::{SettingsNotice, SettingsTab};
-use cast_engine::AppSearchEngine;
-use cast_indexing::AppEntry;
+use cast_commands::CommandId;
+use cast_engine::{SearchEngine, SearchHit};
 
 /// Key context of the launcher root, for the bindings in `main`.
 pub const LAUNCHER_KEY_CONTEXT: &str = "Launcher";
@@ -45,11 +46,18 @@ actions!(cast, [
 
 pub struct LauncherView {
     query_input: Entity<EditableTextState>,
-    engine: AppSearchEngine,
-    results: Vec<AppEntry>,
+    engine: SearchEngine,
+    /// Apps and built-in commands, best match first.
+    results: Vec<SearchHit>,
     selected_index: usize,
     /// Index of the first visible row in the result list.
     scroll_offset: usize,
+    /// A command that needs a second Enter to run (see `command_actions`),
+    /// whether Enter has been let go since it armed, and the timer that
+    /// disarms it.
+    armed_command: Option<CommandId>,
+    enter_released_since_arm: bool,
+    _disarm_timer: Option<Task<()>>,
     icon_cache: AppIconCache,
     /// `false` = bar only (empty query), `true` = bar + result panels.
     is_expanded: bool,
@@ -147,10 +155,13 @@ impl LauncherView {
         Self {
             query_input,
             // Synchronous scan (~60-120 ms for ~100 apps) before the first frame.
-            engine: AppSearchEngine::from_installed_apps(),
+            engine: SearchEngine::from_installed_apps(),
             results: Vec::new(),
             selected_index: 0,
             scroll_offset: 0,
+            armed_command: None,
+            enter_released_since_arm: false,
+            _disarm_timer: None,
             icon_cache: AppIconCache::default(),
             is_expanded: false,
             settings,

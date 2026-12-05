@@ -6,3 +6,4 @@ license.workspace = true
 
 [dependencies]
 cast-engine = { version = "0.1.0", path = "../core/engine" }
+cast-commands = { version = "0.1.0", path = "../core/commands" }

@@ -1,18 +1,23 @@
-//! Typing, moving the selection, opening the selected app, Esc.
+//! Typing, moving the selection, opening the selected app or running the
+//! selected command, Esc.
 
+use cast_engine::SearchHit;
 use gpui::{Context, Window};
 
 use super::LauncherView;
 use crate::app_launcher::open_application;
 use crate::result_list_panel::scroll_offset_to_show;
+use crate::ui_strings::command_language;
 
 /// More than fit on screen; the list scrolls through them with ↑↓.
 const SEARCH_RESULT_LIMIT: usize = 50;
 
 impl LauncherView {
     pub(super) fn on_query_changed(&mut self, query: &str, window: &mut Window, cx: &mut Context<Self>) {
-        self.results = self.engine.search(query, SEARCH_RESULT_LIMIT).into_iter().cloned().collect();
+        let language = command_language(self.settings.language);
+        self.results = self.engine.search(query, SEARCH_RESULT_LIMIT, language);
         self.selected_index = 0;
+        self.disarm_command();
         self.scroll_offset = 0;
 
         let should_expand = !query.trim().is_empty();
@@ -27,6 +32,7 @@ impl LauncherView {
         if self.results.is_empty() {
             return;
         }
+        self.disarm_command();
         let len = self.results.len() as isize;
         self.selected_index = (self.selected_index as isize + delta).rem_euclid(len) as usize;
         self.scroll_offset = scroll_offset_to_show(self.selected_index, self.scroll_offset, self.visible_rows());
@@ -42,12 +48,13 @@ impl LauncherView {
             }
             return;
         }
-        let Some(app) = self.results.get(self.selected_index) else {
-            return;
-        };
-        match open_application(&app.path) {
-            Ok(()) => self.hide_launcher(window, cx),
-            Err(error) => eprintln!("cast: could not open {}: {error}", app.path.display()),
+        match self.results.get(self.selected_index) {
+            Some(SearchHit::App(app)) => match open_application(&app.path) {
+                Ok(()) => self.hide_launcher(window, cx),
+                Err(error) => eprintln!("cast: could not open {}: {error}", app.path.display()),
+            },
+            Some(&SearchHit::Command(command)) => self.run_command(command, window, cx),
+            None => {}
         }
     }
 

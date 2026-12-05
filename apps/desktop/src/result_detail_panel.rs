@@ -1,13 +1,15 @@
 //! Right panel: large icon, name, kind badge and a key/value table for the
-//! currently selected app.
+//! selected result (an app's path and version, or what a command does).
 
+use cast_commands::CommandId;
+use cast_engine::SearchHit;
 use cast_indexing::AppEntry;
 use gpui::{FontWeight, MouseButton, SharedString, div, prelude::*, px};
 
+use crate::app_icon_cache::AppIconCache;
 use crate::launcher_layout::{CARD_CORNER_RADIUS, result_panel_width};
 use crate::launcher_theme::LauncherTheme;
-use crate::app_icon_cache::AppIconCache;
-use crate::result_icon::render_app_icon;
+use crate::result_icon::render_hit_icon;
 use crate::ui_strings::UiStrings;
 
 /// 48pt next to the default 14pt text.
@@ -16,12 +18,16 @@ fn detail_icon_size(theme: &LauncherTheme) -> f32 {
 }
 const MISSING_VALUE: &str = "—";
 
-pub fn render_result_detail_panel(
-    selected: Option<&AppEntry>,
-    icons: &AppIconCache,
-    theme: &LauncherTheme,
-    strings: &'static UiStrings,
-) -> impl IntoElement {
+pub struct ResultDetailProps<'a> {
+    pub selected: Option<&'a SearchHit>,
+    pub armed_command: Option<CommandId>,
+    pub icons: &'a AppIconCache,
+    pub theme: &'a LauncherTheme,
+    pub strings: &'static UiStrings,
+}
+
+pub fn render_result_detail_panel(props: ResultDetailProps<'_>) -> impl IntoElement {
+    let ResultDetailProps { selected, armed_command, icons, theme, strings } = props;
     let panel = div()
         .flex_none()
         .w(px(result_panel_width(theme.inner_gap)))
@@ -37,24 +43,66 @@ pub fn render_result_detail_panel(
         // A click on the card is not a click "outside" (which hides the launcher).
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());
 
-    let Some(app) = selected else {
+    let Some(hit) = selected else {
         return panel.child(div().text_color(theme.text_muted).child(strings.no_matching_app));
     };
 
-    let optional = |value: &Option<String>| value.clone().unwrap_or_else(|| MISSING_VALUE.to_owned());
-    panel.child(render_header(app, icons, theme)).child(
-        div()
-            .flex()
-            .flex_col()
-            .gap_3()
-            .child(render_property_row(strings.detail_kind, strings.detail_kind_application.into(), theme))
-            .child(render_property_row(strings.detail_path, app.path.display().to_string().into(), theme))
-            .child(render_property_row(strings.detail_version, optional(&app.version).into(), theme))
-            .child(render_property_row(strings.detail_bundle_id, optional(&app.bundle_id).into(), theme)),
-    )
+    let (name, badge, properties) = match hit {
+        SearchHit::App(app) => (app.name.clone().into(), strings.badge_app, app_properties(app, theme, strings)),
+        SearchHit::Command(command) => (
+            strings.command_text(*command).name.into(),
+            strings.badge_command,
+            command_properties(*command, armed_command == Some(*command), theme, strings),
+        ),
+    };
+    panel.child(render_header(hit, name, badge, icons, theme)).child(properties)
 }
 
-fn render_header(app: &AppEntry, icons: &AppIconCache, theme: &LauncherTheme) -> impl IntoElement {
+fn app_properties(app: &AppEntry, theme: &LauncherTheme, strings: &'static UiStrings) -> gpui::Div {
+    let optional = |value: &Option<String>| value.clone().unwrap_or_else(|| MISSING_VALUE.to_owned());
+    div()
+        .flex()
+        .flex_col()
+        .gap_3()
+        .child(render_property_row(strings.detail_kind, strings.detail_kind_application.into(), theme))
+        .child(render_property_row(strings.detail_path, app.path.display().to_string().into(), theme))
+        .child(render_property_row(strings.detail_version, optional(&app.version).into(), theme))
+        .child(render_property_row(strings.detail_bundle_id, optional(&app.bundle_id).into(), theme))
+}
+
+/// What the command does, then its kind and whether it asks to confirm.
+fn command_properties(
+    command: CommandId,
+    is_armed: bool,
+    theme: &LauncherTheme,
+    strings: &'static UiStrings,
+) -> gpui::Div {
+    let confirm = if command.spec().needs_confirmation { strings.detail_confirm_twice } else { strings.detail_confirm_none };
+    div()
+        .flex()
+        .flex_col()
+        .gap_3()
+        .child(div().text_size(theme.text_small()).child(strings.command_text(command).description))
+        .child(render_property_row(strings.detail_kind, strings.detail_kind_command.into(), theme))
+        .child(render_property_row(strings.detail_confirm, confirm.into(), theme))
+        .when(is_armed, |rows| {
+            rows.child(
+                div()
+                    .text_size(theme.text_small())
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(theme.danger)
+                    .child(strings.confirm_again),
+            )
+        })
+}
+
+fn render_header(
+    hit: &SearchHit,
+    name: SharedString,
+    badge: &'static str,
+    icons: &AppIconCache,
+    theme: &LauncherTheme,
+) -> impl IntoElement {
     // A small tag under the name, not a button: 10pt caps on a tight line.
     let kind_badge = div()
         .px(px(6.))
@@ -65,13 +113,13 @@ fn render_header(app: &AppEntry, icons: &AppIconCache, theme: &LauncherTheme) ->
         .line_height(theme.text_tiny() + px(4.))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(theme.accent)
-        .child("APP");
+        .child(badge);
 
     div()
         .flex()
         .items_center()
         .gap_3()
-        .child(render_app_icon(app, icons, detail_icon_size(theme)))
+        .child(render_hit_icon(hit, icons, detail_icon_size(theme)))
         .child(
             div()
                 .min_w_0()
@@ -79,7 +127,7 @@ fn render_header(app: &AppEntry, icons: &AppIconCache, theme: &LauncherTheme) ->
                 .flex_col()
                 .items_start()
                 .gap_1()
-                .child(div().text_size(theme.text_large() - px(2.)).font_weight(FontWeight::SEMIBOLD).truncate().child(app.name.clone()))
+                .child(div().text_size(theme.text_large() - px(2.)).font_weight(FontWeight::SEMIBOLD).truncate().child(name))
                 .child(kind_badge),
         )
 }

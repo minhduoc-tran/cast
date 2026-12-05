@@ -6,6 +6,7 @@ license.workspace = true
 
 [dependencies]
 async-channel = "2"
+cast-commands = { version = "0.1.0", path = "../../core/commands" }
 cast-config = { version = "0.1.0", path = "../../core/config" }
 cast-engine = { version = "0.1.0", path = "../../core/engine" }
 cast-home = { version = "0.1.0", path = "../../core/home" }

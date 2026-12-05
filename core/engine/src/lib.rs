@@ -1,14 +1,37 @@
-//! Search engine: holds the indexed apps and answers queries with ranked results.
-//! The UI only calls `search`; it never filters or ranks on its own.
+//! Search engine: holds the indexed apps and the built-in commands, and
+//! answers queries with one ranked list of both. The UI only calls `search`;
+//! it never filters or ranks on its own.
 
+use cast_commands::{COMMANDS, CommandId, CommandLanguage, CommandSpec};
 use cast_indexing::AppEntry;
-use cast_matching::match_score;
+use cast_matching::{SCORE_WORD_PREFIX, match_score};
 
-pub struct AppSearchEngine {
+/// A hit on a keyword or on the name in the other UI language is a weaker
+/// signal than a hit on the name shown: it counts as at most a word-prefix
+/// match, minus this. So "settings" still opens System Settings, and an
+/// English query like "man" doesn't put "Khoá màn hình" first.
+const SECONDARY_PENALTY: u32 = 50;
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum SearchHit {
+    App(AppEntry),
+    Command(CommandId),
+}
+
+impl SearchHit {
+    pub fn as_app(&self) -> Option<&AppEntry> {
+        match self {
+            Self::App(app) => Some(app),
+            Self::Command(_) => None,
+        }
+    }
+}
+
+pub struct SearchEngine {
     apps: Vec<AppEntry>,
 }
 
-impl AppSearchEngine {
+impl SearchEngine {
     pub fn new(apps: Vec<AppEntry>) -> Self {
         Self { apps }
     }
@@ -24,21 +47,58 @@ impl AppSearchEngine {
 
     /// Best matches first, at most `limit`. Ties go to the shorter name, then
     /// alphabetical, so "Notes" ranks above "Notes Helper" for "no".
-    pub fn search(&self, query: &str, limit: usize) -> Vec<&AppEntry> {
-        let mut scored: Vec<(u32, &AppEntry)> = self
-            .apps
-            .iter()
-            .filter_map(|app| match_score(query, &app.name).map(|score| (score, app)))
-            .collect();
+    /// On equal scores an app beats a command: an installed app is the more
+    /// specific thing to have typed. `language` is the UI's, whose command
+    /// names count fully (see `SECONDARY_PENALTY`).
+    pub fn search(&self, query: &str, limit: usize, language: CommandLanguage) -> Vec<SearchHit> {
+        let apps = self.apps.iter().filter_map(|app| {
+            match_score(query, &app.name).map(|score| (score, app.name.as_str(), Candidate::App(app)))
+        });
+        let commands = COMMANDS.iter().filter_map(|spec| {
+            command_score(query, spec, language)
+                .map(|score| (score, spec.text(language).name, Candidate::Command(spec.id)))
+        });
+        let mut scored: Vec<(u32, &str, Candidate<'_>)> = apps.chain(commands).collect();
 
-        scored.sort_by(|(score_a, app_a), (score_b, app_b)| {
+        scored.sort_by(|(score_a, name_a, candidate_a), (score_b, name_b, candidate_b)| {
             score_b
                 .cmp(score_a)
-                .then_with(|| app_a.name.len().cmp(&app_b.name.len()))
-                .then_with(|| app_a.name.to_lowercase().cmp(&app_b.name.to_lowercase()))
+                .then_with(|| candidate_a.is_command().cmp(&candidate_b.is_command()))
+                .then_with(|| name_a.len().cmp(&name_b.len()))
+                .then_with(|| name_a.to_lowercase().cmp(&name_b.to_lowercase()))
         });
-        scored.into_iter().take(limit).map(|(_, app)| app).collect()
+        scored
+            .into_iter()
+            .take(limit)
+            .map(|(_, _, candidate)| match candidate {
+                Candidate::App(app) => SearchHit::App(app.clone()),
+                Candidate::Command(id) => SearchHit::Command(id),
+            })
+            .collect()
     }
+}
+
+/// Borrowed while ranking; only the `limit` winners get cloned.
+enum Candidate<'a> {
+    App(&'a AppEntry),
+    Command(CommandId),
+}
+
+impl Candidate<'_> {
+    fn is_command(&self) -> bool {
+        matches!(self, Self::Command(_))
+    }
+}
+
+/// Best of: the shown name at full score, or the other language's name or a
+/// keyword at a reduced one.
+fn command_score(query: &str, spec: &CommandSpec, language: CommandLanguage) -> Option<u32> {
+    let shown = match_score(query, spec.text(language).name);
+    let secondary = std::iter::once(spec.other_name(language))
+        .chain(spec.keywords.iter().copied())
+        .filter_map(|text| match_score(query, text))
+        .map(|score| score.min(SCORE_WORD_PREFIX) - SECONDARY_PENALTY);
+    shown.into_iter().chain(secondary).max()
 }
 
 #[cfg(test)]
@@ -56,32 +116,75 @@ mod tests {
         }
     }
 
-    fn names(engine: &AppSearchEngine, query: &str) -> Vec<String> {
-        engine.search(query, 10).into_iter().map(|app| app.name.clone()).collect()
+    /// Apps by name, commands by their English name (English UI).
+    fn names(engine: &SearchEngine, query: &str) -> Vec<String> {
+        names_in(engine, query, CommandLanguage::En)
+    }
+
+    fn names_in(engine: &SearchEngine, query: &str, language: CommandLanguage) -> Vec<String> {
+        engine
+            .search(query, 10, language)
+            .into_iter()
+            .map(|hit| match hit {
+                SearchHit::App(app) => app.name,
+                SearchHit::Command(id) => id.spec().en.name.to_owned(),
+            })
+            .collect()
     }
 
     #[test]
     fn better_match_tier_ranks_first() {
-        let engine = AppSearchEngine::new(vec![app("Visual Studio Code"), app("Codex"), app("Xcode")]);
+        let engine = SearchEngine::new(vec![app("Visual Studio Code"), app("Codex"), app("Xcode")]);
         // prefix "Codex" > word-prefix "...Code" > substring "Xcode"
         assert_eq!(names(&engine, "code"), vec!["Codex", "Visual Studio Code", "Xcode"]);
     }
 
     #[test]
     fn ties_prefer_shorter_names() {
-        let engine = AppSearchEngine::new(vec![app("Notes Helper"), app("Notes")]);
+        let engine = SearchEngine::new(vec![app("Notes Helper"), app("Notes")]);
         assert_eq!(names(&engine, "no"), vec!["Notes", "Notes Helper"]);
     }
 
     #[test]
     fn limit_caps_the_result_count() {
-        let engine = AppSearchEngine::new(vec![app("Safari"), app("Safe Exam"), app("Safety")]);
-        assert_eq!(engine.search("saf", 2).len(), 2);
+        let engine = SearchEngine::new(vec![app("Safari"), app("Safe Exam"), app("Safety")]);
+        assert_eq!(engine.search("saf", 2, CommandLanguage::En).len(), 2);
+    }
+
+    #[test]
+    fn commands_rank_alongside_apps() {
+        let engine = SearchEngine::new(vec![app("Clock")]);
+        assert_eq!(names(&engine, "lock"), ["Lock Screen", "Clock"]);
+    }
+
+    #[test]
+    fn apps_win_ties_with_commands() {
+        let engine = SearchEngine::new(vec![app("System Settings")]);
+        assert_eq!(names(&engine, "settings")[..2], ["System Settings", "cast Settings"]);
+    }
+
+    #[test]
+    fn vietnamese_ui_matches_names_without_marks() {
+        let engine = SearchEngine::new(Vec::new());
+        assert_eq!(names_in(&engine, "khoa", CommandLanguage::Vi)[0], "Lock Screen");
+        assert_eq!(names_in(&engine, "tat may", CommandLanguage::Vi)[0], "Shut Down");
+    }
+
+    #[test]
+    fn the_other_language_and_keywords_rank_below_apps() {
+        let engine = SearchEngine::new(vec![app("Battery Toolkit"), app("Caffeinated")]);
+        // Still found: English UI, Vietnamese name; Vietnamese UI, English name.
+        assert_eq!(names_in(&engine, "khoa", CommandLanguage::En), ["Lock Screen"]);
+        assert_eq!(names_in(&engine, "lock", CommandLanguage::Vi), ["Lock Screen"]);
+        // But below an app that matches as well: "bat" is "Bật/tắt…" in Vietnamese.
+        assert_eq!(names(&engine, "bat")[0], "Battery Toolkit");
+        assert_eq!(names(&engine, "caffeinate"), ["Caffeinated", "Toggle Keep Awake"]);
+        assert_eq!(names(&engine, "reboot"), ["Restart"]);
     }
 
     #[test]
     fn empty_query_returns_nothing() {
-        let engine = AppSearchEngine::new(vec![app("Safari")]);
-        assert!(engine.search("", 10).is_empty());
+        let engine = SearchEngine::new(vec![app("Safari")]);
+        assert!(engine.search("", 10, CommandLanguage::En).is_empty());
     }
 }

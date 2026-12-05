@@ -1,10 +1,40 @@
-//! App icons: the real icon from the bundle when available, otherwise a
-//! coloured rounded square with the name's first letter.
+//! Result icons. Apps: the real icon from the bundle when available,
+//! otherwise a coloured rounded square with the name's first letter.
+//! Commands: their glyph on a coloured rounded square.
 
+use cast_commands::CommandId;
+use cast_engine::SearchHit;
 use cast_indexing::AppEntry;
-use gpui::{AnyElement, FontWeight, div, img, prelude::*, px, rgb};
+use gpui::{AnyElement, FontWeight, div, img, prelude::*, px, rgb, svg};
 
 use crate::app_icon_cache::AppIconCache;
+use crate::command_icons::command_icon;
+
+/// Corner radius of the drawn (non-bundle) icons, relative to their size.
+const ICON_CORNER_RATIO: f32 = 0.24;
+/// A command glyph fills this much of its square.
+const GLYPH_RATIO: f32 = 0.58;
+
+pub fn render_hit_icon(hit: &SearchHit, icons: &AppIconCache, size: f32) -> AnyElement {
+    match hit {
+        SearchHit::App(app) => render_app_icon(app, icons, size),
+        SearchHit::Command(command) => render_command_icon(*command, size).into_any_element(),
+    }
+}
+
+fn render_command_icon(command: CommandId, size: f32) -> impl IntoElement {
+    let (glyph, color) = command_icon(command);
+    let glyph_size = (size * GLYPH_RATIO).round();
+    div()
+        .flex_none()
+        .size(px(size))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(size * ICON_CORNER_RATIO))
+        .bg(rgb(color))
+        .child(svg().data(glyph).size(px(glyph_size)).text_color(rgb(0xffffff)))
+}
 
 /// Muted, readable-on-white colours; each app always gets the same one.
 const ICON_COLORS: [u32; 8] = [
@@ -12,7 +42,7 @@ const ICON_COLORS: [u32; 8] = [
 ];
 
 /// Expects `icons.preload` to have run for `app` this frame.
-pub fn render_app_icon(app: &AppEntry, icons: &AppIconCache, size: f32) -> AnyElement {
+fn render_app_icon(app: &AppEntry, icons: &AppIconCache, size: f32) -> AnyElement {
     match icons.get(&app.path) {
         Some(icon) => img(icon).flex_none().w(px(size)).h(px(size)).into_any_element(),
         None => render_letter_icon(&app.name, size).into_any_element(),
@@ -33,7 +63,7 @@ fn render_letter_icon(name: &str, size: f32) -> impl IntoElement {
         .flex()
         .items_center()
         .justify_center()
-        .rounded(px(size * 0.24))
+        .rounded(px(size * ICON_CORNER_RATIO))
         .bg(rgb(icon_color_for(name)))
         .text_color(rgb(0xffffff))
         .text_size(px(size * 0.5))

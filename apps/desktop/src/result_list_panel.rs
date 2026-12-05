@@ -2,8 +2,9 @@
 //! Only `visible_row_count` rows fit (fewer with bigger text); the window of
 //! visible rows follows the selection (see `scroll_offset_to_show`).
 
-use cast_indexing::AppEntry;
-use gpui::{FontWeight, MouseButton, div, prelude::*, px, svg};
+use cast_commands::CommandId;
+use cast_engine::SearchHit;
+use gpui::{MouseButton, div, prelude::*, px, svg};
 
 use crate::launcher_layout::{
     CARD_CORNER_RADIUS, LAUNCHER_EXPANDED_HEIGHT, LAUNCHER_PADDING, SEARCH_BAR_HEIGHT, result_panel_width,
@@ -11,7 +12,7 @@ use crate::launcher_layout::{
 use crate::launcher_theme::LauncherTheme;
 use crate::app_icon_cache::AppIconCache;
 use crate::keycap_hint::{KEY_DOWN, KEY_ENTER, KEY_ESCAPE, KEY_UP, render_key_hint};
-use crate::result_icon::render_app_icon;
+use crate::result_row::{ResultRowProps, render_result_row, row_icon_size};
 use crate::ui_strings::UiStrings;
 
 /// Three bullet lines: "a list of results".
@@ -25,11 +26,6 @@ const LIST_PADDING: f32 = 8.;
 const FOOTER_PADDING_Y: f32 = 8.;
 const CARD_BORDERS: f32 = 2.;
 
-/// Icons track the text size: 22pt next to the default 14pt names.
-fn row_icon_size(font_size: f32) -> f32 {
-    (font_size * 1.6).round()
-}
-
 /// How many rows fit above the footer for this text size and card gap.
 pub fn visible_row_count(font_size: f32, inner_gap: f32) -> usize {
     let row = (font_size * LINE_HEIGHT).max(row_icon_size(font_size)) + 2. * ROW_PADDING_Y;
@@ -41,23 +37,40 @@ pub fn visible_row_count(font_size: f32, inner_gap: f32) -> usize {
     (((available + ROW_GAP) / (row + ROW_GAP)).floor() as usize).max(1)
 }
 
-pub fn render_result_list_panel(
-    results: &[AppEntry],
-    selected_index: usize,
-    scroll_offset: usize,
-    visible_rows: usize,
-    icons: &AppIconCache,
-    theme: &LauncherTheme,
-    strings: &'static UiStrings,
-) -> impl IntoElement {
+pub struct ResultListProps<'a> {
+    pub results: &'a [SearchHit],
+    pub selected_index: usize,
+    pub scroll_offset: usize,
+    pub visible_rows: usize,
+    pub armed_command: Option<CommandId>,
+    pub icons: &'a AppIconCache,
+    pub theme: &'a LauncherTheme,
+    pub strings: &'static UiStrings,
+}
+
+pub fn render_result_list_panel(props: ResultListProps<'_>) -> impl IntoElement {
+    let ResultListProps { results, selected_index, scroll_offset, visible_rows, armed_command, icons, theme, strings } =
+        props;
     let rows = div().flex_1().min_h_0().flex().flex_col().gap_1().p_2();
     let rows = if results.is_empty() {
         rows.child(div().px_3().py_2().text_color(theme.text_muted).child(strings.no_results))
     } else {
         let visible = results.iter().enumerate().skip(scroll_offset).take(visible_rows);
-        rows.children(
-            visible.map(|(index, app)| render_result_row(app, index == selected_index, icons, theme, strings)),
-        )
+        rows.children(visible.map(|(index, hit)| {
+            render_result_row(ResultRowProps {
+                hit,
+                is_selected: index == selected_index,
+                armed_command,
+                icons,
+                theme,
+                strings,
+            })
+        }))
+    };
+    // Enter opens an app but runs a command.
+    let enter_hint = match results.get(selected_index) {
+        Some(SearchHit::Command(_)) => strings.hint_run,
+        _ => strings.hint_open,
     };
 
     div()
@@ -73,7 +86,7 @@ pub fn render_result_list_panel(
         // A click on the card is not a click "outside" (which hides the launcher).
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .child(rows)
-        .child(render_shortcut_footer(results.len(), theme, strings))
+        .child(render_shortcut_footer(results.len(), enter_hint, theme, strings))
 }
 
 /// Smallest change to `current_offset` that keeps `selected_index` on screen.
@@ -87,34 +100,13 @@ pub fn scroll_offset_to_show(selected_index: usize, current_offset: usize, visib
     }
 }
 
-fn render_result_row(
-    app: &AppEntry,
-    is_selected: bool,
-    icons: &AppIconCache,
+/// Result count on the left (with a list glyph), keycap hints on the right.
+fn render_shortcut_footer(
+    result_count: usize,
+    enter_hint: &'static str,
     theme: &LauncherTheme,
     strings: &'static UiStrings,
 ) -> impl IntoElement {
-    div()
-        .flex()
-        .items_center()
-        .gap_3()
-        .px_3()
-        .py_2()
-        .rounded_lg()
-        .when(is_selected, |row| row.bg(theme.row_selected_bg))
-        .child(render_app_icon(app, icons, row_icon_size(theme.font_size)))
-        .child(
-            div()
-                .flex_1()
-                .truncate()
-                .font_weight(FontWeight::MEDIUM)
-                .child(app.name.clone()),
-        )
-        .child(div().flex_none().text_size(theme.text_small()).text_color(theme.text_muted).child(strings.row_kind_app))
-}
-
-/// Result count on the left (with a list glyph), keycap hints on the right.
-fn render_shortcut_footer(result_count: usize, theme: &LauncherTheme, strings: &'static UiStrings) -> impl IntoElement {
     let icon_size = theme.text_small();
     let count = div()
         .flex_none()
@@ -128,7 +120,7 @@ fn render_shortcut_footer(result_count: usize, theme: &LauncherTheme, strings: &
         .items_center()
         .gap_3()
         .child(render_key_hint(&[KEY_UP, KEY_DOWN], strings.hint_select, theme))
-        .child(render_key_hint(&[KEY_ENTER], strings.hint_open, theme))
+        .child(render_key_hint(&[KEY_ENTER], enter_hint, theme))
         .child(render_key_hint(&[KEY_ESCAPE], strings.hint_close, theme));
 
     div()

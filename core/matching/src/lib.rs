@@ -3,6 +3,9 @@
 //! Tiers, best first (case-insensitive):
 //! exact > prefix > start of a later word > initials ("vsc" → Visual Studio Code)
 //! > substring anywhere.
+//!
+//! Vietnamese tone and vowel marks are ignored on both sides, so "khoa"
+//! finds "Khoá màn hình" (people often type without them).
 
 pub const SCORE_EXACT: u32 = 1000;
 pub const SCORE_PREFIX: u32 = 800;
@@ -11,11 +14,11 @@ pub const SCORE_INITIALS: u32 = 500;
 pub const SCORE_SUBSTRING: u32 = 300;
 
 pub fn match_score(query: &str, name: &str) -> Option<u32> {
-    let query = query.trim().to_lowercase();
+    let query = fold(query.trim());
     if query.is_empty() {
         return None;
     }
-    let name = name.to_lowercase();
+    let name = fold(name);
 
     if name == query {
         Some(SCORE_EXACT)
@@ -32,9 +35,35 @@ pub fn match_score(query: &str, name: &str) -> Option<u32> {
     }
 }
 
+/// Vowels carrying Vietnamese marks, grouped by the plain letter they fold to.
+const MARKED_VOWELS: [(&str, char); 6] = [
+    ("àáạảãâầấậẩẫăằắặẳẵ", 'a'),
+    ("èéẹẻẽêềếệểễ", 'e'),
+    ("ìíịỉĩ", 'i'),
+    ("òóọỏõôồốộổỗơờớợởỡ", 'o'),
+    ("ùúụủũưừứựửữ", 'u'),
+    ("ỳýỵỷỹ", 'y'),
+];
+
+/// Combining accents, for text in decomposed form (e.g. "a" + U+0301).
+const COMBINING_MARKS: std::ops::RangeInclusive<char> = '\u{300}'..='\u{36f}';
+
+/// Lowercase without Vietnamese marks: "Khoá Đồng" → "khoa dong".
+pub fn fold(text: &str) -> String {
+    text.chars()
+        .flat_map(char::to_lowercase)
+        .filter_map(|c| match c {
+            'đ' => Some('d'),
+            c if c.is_ascii() => Some(c),
+            c if COMBINING_MARKS.contains(&c) => None,
+            c => Some(MARKED_VOWELS.iter().find(|(marked, _)| marked.contains(c)).map_or(c, |&(_, plain)| plain)),
+        })
+        .collect()
+}
+
 /// Words split on spaces and common separators: "Visual Studio Code", "zoom.us".
 fn words(name: &str) -> impl Iterator<Item = &str> {
-    name.split([' ', '-', '_', '.']).filter(|word| !word.is_empty())
+    name.split([' ', '-', '_', '.', '/']).filter(|word| !word.is_empty())
 }
 
 fn initials(name: &str) -> String {
@@ -76,6 +105,16 @@ mod tests {
     #[test]
     fn unrelated_query_does_not_match() {
         assert_eq!(match_score("xyz", "Safari"), None);
+    }
+
+    #[test]
+    fn vietnamese_marks_are_ignored_both_ways() {
+        assert_eq!(fold("Khoá Màn Hình Đồng Hồ"), "khoa man hinh dong ho");
+        assert_eq!(match_score("khoa", "Khoá màn hình"), Some(SCORE_PREFIX));
+        assert_eq!(match_score("tắt", "Tat may"), Some(SCORE_PREFIX));
+        assert_eq!(match_score("kmh", "Khoá màn hình"), Some(SCORE_INITIALS));
+        // Decomposed: "a" followed by a combining acute accent.
+        assert_eq!(fold("Khoa\u{301}"), "khoa");
     }
 
     #[test]

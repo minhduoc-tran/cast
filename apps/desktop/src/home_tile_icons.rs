@@ -17,6 +17,8 @@ macro_rules! line_icon {
         .as_bytes()
     };
 }
+/// Shared with `command_icons`.
+pub(crate) use line_icon;
 
 pub const CLOCK: &[u8] = line_icon!(r#"<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>"#);
 pub const BLUETOOTH: &[u8] = line_icon!(r#"<path d="M7 7l10 10-5 5V2l5 5L7 17"/>"#);

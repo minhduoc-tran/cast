@@ -9,8 +9,8 @@ use super::{LAUNCHER_KEY_CONTEXT, LauncherView, QuitLauncher, ToggleSettings};
 use crate::home_screen::{HomeScreenProps, render_home_screen};
 use crate::launcher_layout::LAUNCHER_PADDING;
 use crate::launcher_theme::LauncherTheme;
-use crate::result_detail_panel::render_result_detail_panel;
-use crate::result_list_panel::{render_result_list_panel, scroll_offset_to_show, visible_row_count};
+use crate::result_detail_panel::{ResultDetailProps, render_result_detail_panel};
+use crate::result_list_panel::{ResultListProps, render_result_list_panel, scroll_offset_to_show, visible_row_count};
 use crate::search_bar::{SearchBarProps, render_search_bar};
 use crate::settings_panel::{SettingsPanelProps, render_settings_panel};
 use crate::ui_strings::UiStrings;
@@ -21,7 +21,8 @@ impl LauncherView {
         // A bigger font can leave the selection below the (now shorter) list.
         self.scroll_offset = scroll_offset_to_show(self.selected_index, self.scroll_offset, visible_rows);
         // Only the rows on screen need icons; the selection is always one of them.
-        self.icon_cache.preload(self.results.iter().skip(self.scroll_offset).take(visible_rows));
+        let visible_apps = self.results.iter().skip(self.scroll_offset).take(visible_rows);
+        self.icon_cache.preload(visible_apps.filter_map(|hit| hit.as_app()));
         let selected = self.results.get(self.selected_index);
 
         div()
@@ -29,16 +30,23 @@ impl LauncherView {
             .min_h_0()
             .flex()
             .gap(px(theme.inner_gap))
-            .child(render_result_list_panel(
-                &self.results,
-                self.selected_index,
-                self.scroll_offset,
+            .child(render_result_list_panel(ResultListProps {
+                results: &self.results,
+                selected_index: self.selected_index,
+                scroll_offset: self.scroll_offset,
                 visible_rows,
-                &self.icon_cache,
+                armed_command: self.armed_command,
+                icons: &self.icon_cache,
                 theme,
                 strings,
-            ))
-            .child(render_result_detail_panel(selected, &self.icon_cache, theme, strings))
+            }))
+            .child(render_result_detail_panel(ResultDetailProps {
+                selected,
+                armed_command: self.armed_command,
+                icons: &self.icon_cache,
+                theme,
+                strings,
+            }))
     }
 }
 
@@ -121,6 +129,7 @@ impl Render for LauncherView {
                 cx.stop_propagation();
             }))
             .on_action(cx.listener(|this, _: &Enter, window, cx| this.launch_selected(window, cx)))
+            .on_key_up(cx.listener(|this, event, _, _| this.on_key_released(event)))
             .on_action(cx.listener(|this, _: &ToggleSettings, window, cx| this.toggle_settings(window, cx)))
             .on_action(cx.listener(|_, _: &QuitLauncher, _, cx| cx.quit()))
             .child(search_bar)
