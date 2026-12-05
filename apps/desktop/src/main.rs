@@ -16,6 +16,7 @@ mod launcher_theme;
 mod launcher_theme_presets;
 mod launcher_view;
 mod local_clock;
+mod memory_relief;
 #[cfg(target_os = "macos")]
 mod macos_app_icon;
 #[cfg(target_os = "macos")]
@@ -104,6 +105,9 @@ fn open_launcher_window(cx: &mut App) {
 fn setup_native_window(view: &mut LauncherView, window: &mut gpui::Window) {
     if let Err(error) = macos_native_window::make_borderless(window) {
         eprintln!("cast: could not remove window frame: {error}");
+    }
+    if let Err(error) = macos_native_window::limit_drawable_count(window) {
+        eprintln!("cast: could not limit drawables: {error}");
     }
     if let Err(error) = macos_native_window::follow_active_space(window) {
         eprintln!("cast: could not make the launcher follow the active Space: {error}");

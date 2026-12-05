@@ -44,6 +44,11 @@ impl LauncherView {
 
 impl Render for LauncherView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // Hidden: draw nothing, so the frame left on screen is empty (see
+        // `hide_launcher`, which shrinks the window right after).
+        if !self.is_visible {
+            return div().into_any_element();
+        }
         let theme = self.theme();
         let strings = UiStrings::for_language(self.settings.language);
 
@@ -120,5 +125,6 @@ impl Render for LauncherView {
             .on_action(cx.listener(|_, _: &QuitLauncher, _, cx| cx.quit()))
             .child(search_bar)
             .children(body)
+            .into_any_element()
     }
 }

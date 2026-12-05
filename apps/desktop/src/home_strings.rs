@@ -25,7 +25,7 @@ pub struct HomeStrings {
     pub low: &'static str,
     weekdays: [&'static str; 7],
     months: [&'static str; 12],
-    titles: [&'static str; 11],
+    titles: [&'static str; 12],
     weather_kinds: [&'static str; 8],
     language: Language,
 }
@@ -82,6 +82,7 @@ const VIETNAMESE: HomeStrings = HomeStrings {
     titles: [
         "Đồng hồ", "Bluetooth", "Wi-Fi", "Giao diện", "Giữ thức", "Pin", "Ổ đĩa", "RAM", "Thời tiết", "Khởi động lại",
         "Tắt máy",
+        "Khoá máy",
     ],
     weather_kinds: ["Trời quang", "Ít mây", "Nhiều mây", "Sương mù", "Mưa phùn", "Mưa", "Tuyết", "Dông"],
     language: Language::Vi,
@@ -109,6 +110,7 @@ const ENGLISH: HomeStrings = HomeStrings {
     months: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
     titles: [
         "Clock", "Bluetooth", "Wi-Fi", "Theme", "Keep awake", "Battery", "Disk", "RAM", "Weather", "Restart", "Shut down",
+        "Lock",
     ],
     weather_kinds: ["Clear", "Partly cloudy", "Cloudy", "Fog", "Drizzle", "Rain", "Snow", "Thunderstorm"],
     language: Language::En,

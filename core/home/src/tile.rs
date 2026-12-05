@@ -14,11 +14,12 @@ pub enum TileId {
     Weather,
     Restart,
     Shutdown,
+    Lock,
 }
 
 impl TileId {
     /// All tiles, in catalog order.
-    pub const ALL: [TileId; 11] = [
+    pub const ALL: [TileId; 12] = [
         TileId::Clock,
         TileId::Bluetooth,
         TileId::Wifi,
@@ -30,6 +31,7 @@ impl TileId {
         TileId::Weather,
         TileId::Restart,
         TileId::Shutdown,
+        TileId::Lock,
     ];
 
     /// Config/drawing name of the tile.
@@ -46,6 +48,7 @@ impl TileId {
             TileId::Weather => "weather",
             TileId::Restart => "restart",
             TileId::Shutdown => "shutdown",
+            TileId::Lock => "lock",
         }
     }
 

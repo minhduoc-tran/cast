@@ -52,7 +52,13 @@ pub struct HomeScreenProps<'a> {
 pub fn is_pressable(tile: TileId) -> bool {
     matches!(
         tile,
-        TileId::Bluetooth | TileId::Wifi | TileId::Theme | TileId::KeepAwake | TileId::Restart | TileId::Shutdown
+        TileId::Bluetooth
+            | TileId::Wifi
+            | TileId::Theme
+            | TileId::KeepAwake
+            | TileId::Restart
+            | TileId::Shutdown
+            | TileId::Lock
     )
 }
 

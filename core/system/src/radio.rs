@@ -29,9 +29,15 @@ pub(crate) fn parse_airport_power(text: &str) -> Option<bool> {
     }
 }
 
+/// Hardware ports don't change while we run: look the device up once.
 fn wifi_device() -> Result<String, String> {
-    let out = run(NETWORKSETUP, &["-listallhardwareports"])?;
-    parse_wifi_device(&out).ok_or_else(|| "no Wi-Fi device found".to_string())
+    static DEVICE: std::sync::OnceLock<Result<String, String>> = std::sync::OnceLock::new();
+    DEVICE
+        .get_or_init(|| {
+            let out = run(NETWORKSETUP, &["-listallhardwareports"])?;
+            parse_wifi_device(&out).ok_or_else(|| "no Wi-Fi device found".to_string())
+        })
+        .clone()
 }
 
 pub(crate) fn read_wifi() -> Option<bool> {
@@ -49,14 +55,61 @@ pub(crate) fn parse_interface_style(stdout: &str) -> bool {
     stdout.trim().eq_ignore_ascii_case("dark")
 }
 
+/// The global `AppleInterfaceStyle` preference, read in-process through
+/// CoreFoundation (what `defaults read -g AppleInterfaceStyle` prints, minus
+/// the process spawn). Missing key = light.
+#[cfg(target_os = "macos")]
 pub(crate) fn read_dark_mode() -> Option<bool> {
-    if !cfg!(target_os = "macos") {
-        return None;
+    preferences::global_string("AppleInterfaceStyle").map_or(Some(false), |style| Some(parse_interface_style(&style)))
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn read_dark_mode() -> Option<bool> {
+    None
+}
+
+#[cfg(target_os = "macos")]
+mod preferences {
+    use std::ffi::{CStr, CString, c_char, c_void};
+
+    type CFTypeRef = *const c_void;
+    const UTF8: u32 = 0x0800_0100; // kCFStringEncodingUTF8
+
+    #[link(name = "CoreFoundation", kind = "framework")]
+    unsafe extern "C" {
+        static kCFPreferencesAnyApplication: CFTypeRef;
+        fn CFStringCreateWithCString(allocator: CFTypeRef, text: *const c_char, encoding: u32) -> CFTypeRef;
+        fn CFPreferencesCopyAppValue(key: CFTypeRef, application: CFTypeRef) -> CFTypeRef;
+        fn CFGetTypeID(value: CFTypeRef) -> usize;
+        fn CFStringGetTypeID() -> usize;
+        fn CFStringGetCString(string: CFTypeRef, buffer: *mut c_char, size: isize, encoding: u32) -> u8;
+        fn CFRelease(value: CFTypeRef);
     }
-    Some(match run("/usr/bin/defaults", &["read", "-g", "AppleInterfaceStyle"]) {
-        Ok(out) => parse_interface_style(&out),
-        Err(_) => false,
-    })
+
+    /// A string value from the global preferences domain.
+    pub fn global_string(key: &str) -> Option<String> {
+        let key = CString::new(key).ok()?;
+        // SAFETY: CF "Create"/"Copy" results are owned and released below;
+        // the value is type-checked before being read as a string, and the
+        // buffer is NUL-terminated by CFStringGetCString on success.
+        unsafe {
+            let cf_key = CFStringCreateWithCString(std::ptr::null(), key.as_ptr(), UTF8);
+            if cf_key.is_null() {
+                return None;
+            }
+            let value = CFPreferencesCopyAppValue(cf_key, kCFPreferencesAnyApplication);
+            CFRelease(cf_key);
+            if value.is_null() {
+                return None;
+            }
+            let mut buffer = [0 as c_char; 64];
+            let text = (CFGetTypeID(value) == CFStringGetTypeID()
+                && CFStringGetCString(value, buffer.as_mut_ptr(), buffer.len() as isize, UTF8) != 0)
+                .then(|| CStr::from_ptr(buffer.as_ptr()).to_string_lossy().into_owned());
+            CFRelease(value);
+            text
+        }
+    }
 }
 
 pub fn set_dark_mode(on: bool) -> Result<(), String> {

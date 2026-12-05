@@ -4,7 +4,7 @@
 
 use objc2::msg_send;
 use objc2::runtime::{AnyClass, AnyObject, Bool};
-use objc2_foundation::NSString;
+use objc2_foundation::{NSPoint, NSRect, NSSize, NSString};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
 /// The NSView GPUI renders into (its Metal-backed view).
@@ -56,6 +56,52 @@ pub fn follow_active_space(window: &gpui::Window) -> Result<(), String> {
     Ok(())
 }
 
+/// GPUI asks for triple buffering (3 drawables). Each drawable of this
+/// 760×500 window is ~6 MB at 2×, and a launcher redraws far too rarely to
+/// need the third, so cap it at 2 (the minimum Core Animation allows).
+pub fn limit_drawable_count(window: &gpui::Window) -> Result<(), String> {
+    const MAX_DRAWABLES: usize = 2;
+    let view = gpui_ns_view(window)?;
+    // SAFETY: main thread; GPUI's view is layer-backed by a CAMetalLayer, and
+    // we check the selector before sending it.
+    unsafe {
+        let layer: *mut AnyObject = msg_send![view, layer];
+        if layer.is_null() {
+            return Err("GPUI view has no layer".into());
+        }
+        let responds: Bool = msg_send![layer, respondsToSelector: objc2::sel!(setMaximumDrawableCount:)];
+        if !responds.as_bool() {
+            return Err("layer is not a CAMetalLayer".into());
+        }
+        let _: () = msg_send![layer, setMaximumDrawableCount: MAX_DRAWABLES];
+    }
+    Ok(())
+}
+
+/// Shrinks the window to `height` points while keeping its top edge where it
+/// is, and returns the frame to put back with [`restore_window_frame`].
+pub fn shrink_window_keeping_top(window: &gpui::Window, height: f64) -> Result<NSRect, String> {
+    let ns_window = gpui_ns_window(window)?;
+    // SAFETY: main thread; `ns_window` is GPUI's live NSWindow. AppKit frames
+    // are bottom-left based, so keeping the top means raising the origin.
+    unsafe {
+        let frame: NSRect = msg_send![ns_window, frame];
+        let top = frame.origin.y + frame.size.height;
+        let shrunk = NSRect::new(NSPoint::new(frame.origin.x, top - height), NSSize::new(frame.size.width, height));
+        let _: () = msg_send![ns_window, setFrame: shrunk, display: Bool::NO];
+        Ok(frame)
+    }
+}
+
+pub fn restore_window_frame(window: &gpui::Window, frame: NSRect) -> Result<(), String> {
+    let ns_window = gpui_ns_window(window)?;
+    // SAFETY: main thread; `ns_window` is GPUI's live NSWindow.
+    unsafe {
+        let _: () = msg_send![ns_window, setFrame: frame, display: Bool::NO];
+    }
+    Ok(())
+}
+
 /// No Dock icon and no menu bar, like other launchers: the app lives behind
 /// its global hotkey. Only call this once that hotkey is registered, or the
 /// hidden launcher could not be brought back. (Not gpui's
@@ -97,4 +143,5 @@ pub fn make_borderless(window: &gpui::Window) -> Result<(), String> {
     }
     Ok(())
 }
+
 

@@ -80,6 +80,9 @@ pub struct LauncherView {
     is_visible: bool,
     /// Whether the window has had focus since it was last shown.
     has_been_active_since_show: bool,
+    /// The window's real frame while it is shrunk away for being hidden.
+    #[cfg(target_os = "macos")]
+    full_window_frame: Option<objc2_foundation::NSRect>,
     /// Native glass under each card.
     #[cfg(target_os = "macos")]
     glass_cards: Option<Rc<GlassCards>>,
@@ -88,6 +91,9 @@ pub struct LauncherView {
     home_status: HomeStatus,
     home_snapshot_in_flight: bool,
     home_snapshot_loaded: bool,
+    last_costly_read: Option<std::time::Instant>,
+    /// The minute the clock tile last drew, to redraw once per minute.
+    shown_clock_minute: Option<u32>,
     weather_fetch: Option<home_actions::WeatherFetch>,
     keep_awake: KeepAwake,
     /// Settings → Home → weather city.
@@ -163,10 +169,14 @@ impl LauncherView {
             is_visible: true,
             has_been_active_since_show: false,
             #[cfg(target_os = "macos")]
+            full_window_frame: None,
+            #[cfg(target_os = "macos")]
             glass_cards: None,
             home_status: HomeStatus::default(),
             home_snapshot_in_flight: false,
             home_snapshot_loaded: false,
+            last_costly_read: None,
+            shown_clock_minute: None,
             weather_fetch: None,
             keep_awake: KeepAwake::new(),
             weather_city_input,

@@ -36,7 +36,9 @@ pub fn render_tile_content(
             render_info(icons::MEMORY, strings.title(TileId::Ram), used, detail.filter(|_| is_tall), theme, strings)
         }
         TileId::Weather => render_weather(&status.weather, is_tall, theme, strings),
-        TileId::Restart | TileId::Shutdown => render_action(placed.id, status.armed == Some(placed.id), theme, strings),
+        TileId::Restart | TileId::Shutdown | TileId::Lock => {
+            render_action(placed.id, status.armed == Some(placed.id), theme, strings)
+        }
     }
     .into_any_element()
 }
@@ -161,7 +163,8 @@ fn render_action(tile: TileId, is_armed: bool, theme: &LauncherTheme, strings: &
         .items_center()
         .justify_center()
         .gap_1()
-        .child(icon(icons::tile_icon(tile), theme.danger))
+        // Power actions are red; locking is harmless, so it takes the accent.
+        .child(icon(icons::tile_icon(tile), if tile == TileId::Lock { theme.accent } else { theme.danger }))
         .child(title_text(label, theme).text_color(if is_armed { theme.danger } else { theme.text_primary }))
 }
 

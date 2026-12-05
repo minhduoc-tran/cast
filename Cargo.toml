@@ -8,3 +8,9 @@ members = ["core/*", "cli", "apps/desktop"]
 version = "0.1.0"
 edition = "2024"
 license = "MIT"
+
+# Small, fast release binary: whole-program optimisation, no debug symbols.
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

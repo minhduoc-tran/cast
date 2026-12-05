@@ -18,14 +18,20 @@ pub struct SystemSnapshot {
 
 /// Reads everything; each field is independently None on failure.
 pub fn read_system_snapshot() -> SystemSnapshot {
-    SystemSnapshot {
-        bluetooth_on: read_bluetooth(),
-        wifi_on: read_wifi(),
-        dark_mode: read_dark_mode(),
-        battery: read_battery(),
-        disk: read_disk(),
-        memory: read_memory(),
-    }
+    refresh_system_snapshot(&SystemSnapshot::default(), true)
+}
+
+/// Cheap refresh for frequent polling. Disk, memory and dark mode are read
+/// in-process every time (microseconds). Bluetooth (an IOBluetooth round
+/// trip), Wi-Fi and battery (each spawns a helper process) are re-read only
+/// with `include_costly`, otherwise carried over from `previous`.
+pub fn refresh_system_snapshot(previous: &SystemSnapshot, include_costly: bool) -> SystemSnapshot {
+    let (bluetooth_on, wifi_on, battery) = if include_costly {
+        (read_bluetooth(), read_wifi(), read_battery())
+    } else {
+        (previous.bluetooth_on, previous.wifi_on, previous.battery)
+    };
+    SystemSnapshot { bluetooth_on, wifi_on, dark_mode: read_dark_mode(), battery, disk: read_disk(), memory: read_memory() }
 }
 
 #[cfg(all(test, target_os = "macos"))]

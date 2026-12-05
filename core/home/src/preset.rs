@@ -12,12 +12,12 @@ pub enum LayoutPreset {
 
 const CLASSIC: &str = "\
 clock clock bluetooth disk     ram weather
-clock clock theme     shutdown ram weather
+clock clock theme     lock     ram weather
 ";
 
 const SYSTEM: &str = "\
 clock clock bluetooth  wifi theme battery
-clock clock keep-awake disk ram   shutdown
+clock clock keep-awake disk ram   lock
 ";
 
 const COMPACT: &str = "\
@@ -93,7 +93,7 @@ mod tests {
         assert_eq!(find(&l, TileId::Ram), (4, 0, 1, 2));
         assert_eq!(find(&l, TileId::Weather), (5, 0, 1, 2));
         assert_eq!(find(&l, TileId::Bluetooth), (2, 0, 1, 1));
-        assert_eq!(find(&l, TileId::Shutdown), (3, 1, 1, 1));
+        assert_eq!(find(&l, TileId::Lock), (3, 1, 1, 1));
     }
 
     #[test]

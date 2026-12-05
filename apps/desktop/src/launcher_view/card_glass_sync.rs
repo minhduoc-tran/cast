@@ -46,6 +46,14 @@ impl LauncherView {
         cards
     }
 
+    /// No glass at all (while hidden).
+    pub(super) fn hide_all_glass(&self) {
+        #[cfg(target_os = "macos")]
+        if let Some(glass_cards) = &self.glass_cards {
+            glass_cards.layout(&[]);
+        }
+    }
+
     /// Call after anything that may change [`LauncherView::card_surface`].
     pub(super) fn sync_card_glass(&self, window: &mut Window, cx: &mut Context<Self>) {
         #[cfg(target_os = "macos")]

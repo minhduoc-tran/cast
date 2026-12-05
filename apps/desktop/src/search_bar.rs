@@ -40,7 +40,6 @@ pub fn render_search_bar(
             .placeholder(strings.search_placeholder)
             .placeholder_color(theme.text_muted)
             .caret_color(rgb_to_hsla(theme.accent))
-            .caret_blink_interval_500ms()
             .flex_1()
             .min_h_auto()
             .max_h_auto()

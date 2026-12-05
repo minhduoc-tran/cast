@@ -40,6 +40,8 @@ pub const MEMORY: &[u8] = line_icon!(
 );
 pub const POWER: &[u8] = line_icon!(r#"<path d="M12 2v10M18.4 6.6a9 9 0 1 1-12.8 0"/>"#);
 pub const RESTART: &[u8] = line_icon!(r#"<path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/>"#);
+pub const LOCK: &[u8] =
+    line_icon!(r#"<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/>"#);
 pub const DROPLET: &[u8] = line_icon!(r#"<path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/>"#);
 
 const CLOUD: &[u8] = line_icon!(r#"<path d="M17.5 19H8a5 5 0 1 1 1-9.9A6 6 0 0 1 20 11.5a3.75 3.75 0 0 1-2.5 7.5z"/>"#);
@@ -87,5 +89,6 @@ pub fn tile_icon(tile: TileId) -> &'static [u8] {
         TileId::Weather => PARTLY_CLOUDY,
         TileId::Restart => RESTART,
         TileId::Shutdown => POWER,
+        TileId::Lock => LOCK,
     }
 }

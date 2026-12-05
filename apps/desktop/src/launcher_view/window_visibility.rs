@@ -6,6 +6,9 @@ use gpui::{Context, Focusable, Window};
 
 use super::LauncherView;
 
+/// The window's height while hidden (see `hide_launcher`).
+const HIDDEN_WINDOW_HEIGHT: f64 = 1.;
+
 impl LauncherView {
     /// Without a registered hotkey nothing could bring a hidden launcher back.
     pub fn has_global_hotkey(&self) -> bool {
@@ -26,6 +29,42 @@ impl LauncherView {
         }
     }
 
+    fn shrink_window_while_hidden(&mut self, window: &mut Window) {
+        #[cfg(target_os = "macos")]
+        if self.full_window_frame.is_none() {
+            match crate::macos_native_window::shrink_window_keeping_top(window, HIDDEN_WINDOW_HEIGHT) {
+                Ok(frame) => self.full_window_frame = Some(frame),
+                Err(error) => eprintln!("cast: could not shrink the hidden window: {error}"),
+            }
+        }
+        #[cfg(not(target_os = "macos"))]
+        let _ = window;
+    }
+
+    fn restore_window_size(&mut self, window: &mut Window) {
+        #[cfg(target_os = "macos")]
+        if let Some(frame) = self.full_window_frame.take()
+            && let Err(error) = crate::macos_native_window::restore_window_frame(window, frame)
+        {
+            eprintln!("cast: could not restore the window: {error}");
+        }
+        #[cfg(not(target_os = "macos"))]
+        let _ = window;
+    }
+
+    /// Hidden is the launcher's usual state, so it holds as little as it can
+    /// then: icons (and their GPU textures) and the font list go, and freed
+    /// heap pages go back to the OS. All of it reloads on demand.
+    fn release_memory_while_hidden(&mut self, window: &mut Window) {
+        for icon in self.icon_cache.take_all() {
+            let _ = window.drop_image(icon);
+        }
+        self.font_families = None;
+        self.font_matches = Vec::new();
+        self.results = Vec::new();
+        crate::memory_relief::return_freed_heap_pages();
+    }
+
     /// The global hotkey: hide if in front, otherwise bring to front.
     pub fn toggle_visibility(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.is_visible && window.is_window_active() {
@@ -36,12 +75,19 @@ impl LauncherView {
     }
 
     pub fn show_launcher(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // Back to full size before anything is drawn (see `hide_launcher`).
+        self.restore_window_size(window);
         self.is_visible = true;
         self.has_been_active_since_show = false;
         cx.activate(true);
         window.activate();
         window.focus(&self.query_input.focus_handle(cx), cx);
         cx.notify();
+        // Glass only once the cards it sits under have been drawn.
+        let view = cx.weak_entity();
+        window.on_next_frame(move |window, cx| {
+            let _ = view.update(cx, |view, cx| view.sync_card_glass(window, cx));
+        });
     }
 
     /// Resets to an empty bar, then hides the whole app, which hands focus
@@ -58,16 +104,24 @@ impl LauncherView {
             return;
         }
         self.is_visible = false;
+        self.hide_all_glass();
         cx.notify();
 
-        // Hide only once the empty bar is on screen, so the next show doesn't
-        // flash the old results. Next-frame callbacks run *before* that frame
-        // is drawn, so the bar is drawn in frame N and we hide at N+1.
+        // While hidden the window is drawn empty, then shrunk to 1pt tall:
+        // its frame buffers scale with its size (~18 MB at full size), and the
+        // launcher spends most of its life hidden. Because the last frame on
+        // screen is empty, re-growing it on show can't flash stale content.
+        // Next-frame callbacks run *before* that frame is drawn, so the empty
+        // frame is drawn in frame N and we shrink and hide at N+1.
         let view = cx.weak_entity();
         window.on_next_frame(move |window, _| {
-            window.on_next_frame(move |_, cx| {
+            window.on_next_frame(move |window, cx| {
                 let still_hidden = view.upgrade().is_some_and(|view| !view.read(cx).is_visible);
                 if still_hidden {
+                    let _ = view.update(cx, |view, _| {
+                        view.release_memory_while_hidden(window);
+                        view.shrink_window_while_hidden(window);
+                    });
                     cx.hide();
                 }
             });

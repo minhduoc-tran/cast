@@ -15,7 +15,7 @@ Glass (macOS 26+). The architecture follows
   - a clock with the Vietnamese lunar date
   - Bluetooth, Wi-Fi, dark mode and keep-awake toggles
   - battery, disk, RAM and weather (Open-Meteo)
-  - restart and shut down (press twice to confirm)
+  - lock screen, plus restart and shut down (press twice to confirm)
 
   Choose a built-in layout or draw your own, and hide tiles; the rest grow to
   fill the room.
@@ -70,4 +70,4 @@ clock clock theme     disk    ram     weather
 ```
 
 Tile names: `clock`, `bluetooth`, `wifi`, `theme`, `keep-awake`, `battery`,
-`disk`, `ram`, `weather`, `restart`, `shutdown`.
+`disk`, `ram`, `weather`, `lock`, `restart`, `shutdown`.

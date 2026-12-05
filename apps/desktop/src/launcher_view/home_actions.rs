@@ -12,8 +12,12 @@ use crate::home_layout_resolution::{ResolvedHome, resolve_home_layout};
 use crate::home_screen::WeatherState;
 use crate::launcher_layout::CardSurface;
 
-/// How often the tiles (clock, battery, toggles…) refresh while shown.
+/// How often the cheap readings (disk, memory, dark mode, the clock) refresh
+/// while the tiles are shown. A tick only redraws if something changed.
 const REFRESH_INTERVAL: Duration = Duration::from_secs(3);
+/// Bluetooth, Wi-Fi and battery cost an IOBluetooth round trip or a helper
+/// process each, so they're re-read this rarely (and right after a press).
+const COSTLY_REFRESH_INTERVAL: Duration = Duration::from_secs(30);
 const WEATHER_MAX_AGE: Duration = Duration::from_secs(30 * 60);
 /// Shut down / restart must be pressed again within this to go ahead.
 const ARM_TIMEOUT: Duration = Duration::from_secs(3);
@@ -53,26 +57,41 @@ impl LauncherView {
         if !is_first_tick && !(self.is_visible && self.card_surface() == CardSurface::Home) {
             return;
         }
-        self.refresh_snapshot(cx);
+        let costly_due = self.last_costly_read.is_none_or(|at| at.elapsed() >= COSTLY_REFRESH_INTERVAL);
+        self.refresh_snapshot(costly_due, cx);
         self.refresh_weather(cx);
-        // The clock moves even when nothing else did.
-        cx.notify();
+        // Redraw for the clock only when the minute it shows has changed.
+        let minute = crate::local_clock::local_now().minute;
+        if self.shown_clock_minute != Some(minute) {
+            self.shown_clock_minute = Some(minute);
+            cx.notify();
+        }
     }
 
-    fn refresh_snapshot(&mut self, cx: &mut Context<Self>) {
+    fn refresh_snapshot(&mut self, include_costly: bool, cx: &mut Context<Self>) {
         if self.home_snapshot_in_flight {
             return;
         }
         self.home_snapshot_in_flight = true;
-        let read = cx.background_executor().spawn(async { cast_system::read_system_snapshot() });
+        if include_costly {
+            self.last_costly_read = Some(Instant::now());
+        }
+        let previous = self.home_status.snapshot.clone();
+        let read = cx
+            .background_executor()
+            .spawn(async move { cast_system::refresh_system_snapshot(&previous, include_costly) });
         cx.spawn(async move |this, cx| {
             let snapshot = read.await;
             let _ = this.update(cx, |this, cx| {
-                this.home_status.snapshot = snapshot;
-                this.home_status.keep_awake_on = this.keep_awake.is_on();
                 this.home_snapshot_in_flight = false;
                 this.home_snapshot_loaded = true;
-                cx.notify();
+                let keep_awake_on = this.keep_awake.is_on();
+                // Most ticks change nothing: skip the redraw then.
+                if this.home_status.snapshot != snapshot || this.home_status.keep_awake_on != keep_awake_on {
+                    this.home_status.snapshot = snapshot;
+                    this.home_status.keep_awake_on = keep_awake_on;
+                    cx.notify();
+                }
             });
         })
         .detach();
@@ -118,7 +137,7 @@ impl LauncherView {
         .detach();
     }
 
-    pub(crate) fn press_home_tile(&mut self, tile: TileId, _window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn press_home_tile(&mut self, tile: TileId, window: &mut Window, cx: &mut Context<Self>) {
         let snapshot = &mut self.home_status.snapshot;
         match tile {
             TileId::Bluetooth => {
@@ -144,6 +163,11 @@ impl LauncherView {
                 self.home_status.keep_awake_on = self.keep_awake.is_on();
             }
             TileId::Restart | TileId::Shutdown => self.press_power_tile(tile, cx),
+            // One press: locking loses nothing, and you unlock right back.
+            TileId::Lock => {
+                self.hide_launcher(window, cx);
+                self.run_system_action(cast_system::lock_screen, cx);
+            }
             _ => {}
         }
         cx.notify();
@@ -178,7 +202,7 @@ impl LauncherView {
             if let Err(error) = task.await {
                 eprintln!("cast: system action failed: {error}");
             }
-            let _ = this.update(cx, |this, cx| this.refresh_snapshot(cx));
+            let _ = this.update(cx, |this, cx| this.refresh_snapshot(true, cx));
         })
         .detach();
     }

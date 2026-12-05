@@ -31,6 +31,12 @@ impl AppIconCache {
     pub fn get(&self, app_path: &Path) -> Option<Arc<RenderImage>> {
         self.icons.get(app_path).cloned().flatten()
     }
+
+    /// Empties the cache, handing back the images so their GPU textures can
+    /// be dropped too. Icons reload on demand (a few ms each).
+    pub fn take_all(&mut self) -> Vec<Arc<RenderImage>> {
+        self.icons.drain().filter_map(|(_, icon)| icon).collect()
+    }
 }
 
 #[cfg(target_os = "macos")]
