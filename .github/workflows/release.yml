@@ -1,6 +1,6 @@
 # Push a tag `v<version>` (the version in Cargo.toml) to build Cast.app on an
 # Apple Silicon runner and publish it as a GitHub release. The Homebrew tap
-# (minhduoc-tran/homebrew-cast) picks the new release up on its own schedule.
+# (minhduoc-tran/homebrew-tap) picks the new release up on its own schedule.
 name: Release
 
 on:

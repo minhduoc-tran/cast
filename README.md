@@ -39,7 +39,7 @@ Raycast.
 ## Install
 
 ```bash
-brew install --cask minhduoc-tran/cast/cast
+brew install --cask minhduoc-tran/tap/cast
 ```
 
 Apple Silicon only. Or build it yourself: `scripts/bundle-macos-app.sh --install`
