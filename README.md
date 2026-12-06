@@ -36,7 +36,17 @@ Raycast.
 | `Esc` | Back / hide |
 | `⌘Q` | Quit |
 
-## Run
+## Install
+
+```bash
+brew install --cask minhduoc-tran/cast/cast
+```
+
+Apple Silicon only. Or build it yourself: `scripts/bundle-macos-app.sh --install`
+puts `Cast.app` in `/Applications`. For paste (clipboard, emoji, calculator),
+allow Cast under Privacy & Security → Accessibility.
+
+## Run from source
 
 ```bash
 cargo run -p cast-desktop             # debug
