@@ -24,7 +24,7 @@ impl LauncherView {
             // Becoming active by any route (hotkey, Finder, `open -a`) counts as shown.
             self.is_visible = true;
             self.has_been_active_since_show = true;
-        } else if self.has_been_active_since_show {
+        } else if self.has_been_active_since_show && !cfg!(feature = "scroll-bench") {
             self.hide_launcher(window, cx);
         }
     }
@@ -99,6 +99,7 @@ impl LauncherView {
         // Closing settings also puts back a hotkey suspended for recording.
         self.close_settings(window, cx);
         self.leave_clipboard_mode(cx);
+        self.leave_emoji_mode(cx);
         self.clear_query(cx);
         if !self.has_global_hotkey() {
             cx.quit();

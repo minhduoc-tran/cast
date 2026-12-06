@@ -15,7 +15,7 @@ Glass (macOS 26+). The architecture follows
   - lock screen, sleep, sleep displays, screen saver
   - restart, shut down, log out, empty Trash (press `Enter` twice to confirm)
   - eject all disks, toggle dark mode, Bluetooth, Wi-Fi, keep awake, mute
-  - open cast's settings, quit cast
+  - search emoji, open cast's settings, quit cast
 
   The launcher hides as a command runs; a HUD then shows the result
   ("Wi-Fi: On", "Trash emptied", or what failed).
@@ -28,6 +28,13 @@ Glass (macOS 26+). The architecture follows
   - Kept in memory only (up to 100 texts and 20 images); quitting cast
     clears it. Clips marked secret by password managers and file copies are
     skipped.
+- **Emoji picker.** The `Search Emoji` command shows every emoji in a grid
+  by group, with the ones you picked lately on top.
+  - Search by English or Vietnamese name and keywords, marks optional
+    ("tim", "cờ việt nam", ":joy:"), from the Unicode CLDR annotations.
+  - Arrow keys move through the grid. `Enter` or a click pastes the emoji into
+    the app you were in, and `⌘Enter` only copies it.
+  - Recently used emojis are kept in memory only.
 - **Global hotkeys.** `⌥ Space` opens the launcher, `⌥⌘V` the clipboard;
   change either in Settings. `Esc`, opening an app or clicking away hides the
   launcher, and `⌘Q` quits.
@@ -57,6 +64,7 @@ core/matching   fuzzy match scoring
 core/engine     search over the index and the commands
 core/commands   built-in command catalog (names, keywords)
 core/clipboard  clipboard history (in memory), search
+core/emoji      emoji catalog, EN/VI keyword search, recent emojis
 core/config     settings model + TOML file
 core/home       home tile catalog, layout presets, grid parser, reflow
 core/lunar      Vietnamese lunar calendar
@@ -75,6 +83,23 @@ cargo test --workspace
 
 Requires macOS. Liquid Glass needs macOS 26; older versions fall back to
 translucent cards.
+
+### Scroll benchmark
+
+Measures scrolling the emoji grid with gpui's frame profiler. It sends one
+synthetic trackpad event per frame, then prints:
+- frame intervals
+- `Window::draw` times, for rows drawn the first time and drawn again
+- CPU per frame
+
+```bash
+cargo build --release -p cast-desktop --features scroll-bench
+CAST_BENCH_SCROLL=run1 CAST_BENCH_STEP=8 ./target/release/cast-desktop
+```
+
+`CAST_BENCH_STEP` sets the pixels scrolled per frame. `CAST_BENCH_WARM` sets
+how many emojis are pre-rasterized per frame; `0` turns that off. Set a
+scratch `CAST_CONFIG_PATH` so your own settings stay untouched.
 
 ### Custom home layout
 

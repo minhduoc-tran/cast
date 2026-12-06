@@ -4,11 +4,16 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[features]
+# Emoji grid scroll benchmark (gpui frame profiler), see the README.
+scroll-bench = ["gpui/profiler", "dep:hdrhistogram"]
+
 [dependencies]
 async-channel = "2"
 cast-clipboard = { version = "0.1.0", path = "../../core/clipboard" }
 cast-commands = { version = "0.1.0", path = "../../core/commands" }
 cast-config = { version = "0.1.0", path = "../../core/config" }
+cast-emoji = { version = "0.1.0", path = "../../core/emoji" }
 cast-engine = { version = "0.1.0", path = "../../core/engine" }
 cast-home = { version = "0.1.0", path = "../../core/home" }
 cast-indexing = { version = "0.1.0", path = "../../core/indexing" }
@@ -18,6 +23,7 @@ global-hotkey = "0.11"
 gpui = { version = "0.3.0", package = "gpui-ce" }
 gpui_ce_elements = "0.3.0"
 gpui_platform = { version = "0.3.0", package = "gpui_ce_platform" }
+hdrhistogram = { version = "7", optional = true }
 image = { version = "0.25", default-features = false, features = ["png", "tiff"] }
 libc = "0.2"
 

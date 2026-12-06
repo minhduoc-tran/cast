@@ -15,8 +15,8 @@ use crate::launcher_layout::{CardRect, CardSurface, LAUNCHER_EXPANDED_HEIGHT, LA
 
 impl LauncherView {
     pub(super) fn card_surface(&self) -> CardSurface {
-        if self.is_settings_open {
-            CardSurface::SettingsPanel
+        if self.is_settings_open || self.is_emoji_mode() {
+            CardSurface::FullPanel
         } else if self.is_expanded {
             CardSurface::ResultPanels
         } else if self.is_home_enabled() {
@@ -35,7 +35,7 @@ impl LauncherView {
         match surface {
             CardSurface::BarOnly => {}
             CardSurface::ResultPanels => cards.extend(rects.panels.into_iter().flatten()),
-            CardSurface::SettingsPanel => cards.extend(rects.settings_panel),
+            CardSurface::FullPanel => cards.extend(rects.settings_panel),
             CardSurface::Home => {
                 let layout = self.home_layout().visible;
                 cards.extend(layout.tiles.iter().map(|tile| {

@@ -23,6 +23,9 @@ const SLIDERS: &[u8] = line_icon!(
 pub const CLIPBOARD: &[u8] = line_icon!(
     r#"<rect x="5" y="4" width="14" height="17" rx="2"/><rect x="9" y="2" width="6" height="4" rx="1"/><path d="M9 11h6M9 15h4"/>"#
 );
+/// A smiling face: the emoji picker (command icon and search bar glyph).
+pub const SMILEY: &[u8] =
+    line_icon!(r#"<circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 2 4 2 4-2 4-2M9 9.5h.01M15 9.5h.01"/>"#);
 const QUIT: &[u8] = line_icon!(r#"<circle cx="12" cy="12" r="9"/><path d="M15 9l-6 6M9 9l6 6"/>"#);
 
 const INDIGO: u32 = 0x5856d6;
@@ -33,6 +36,7 @@ const ORANGE: u32 = 0xe8833a;
 const RED: u32 = 0xe5484d;
 const GRAY: u32 = 0x6b7280;
 const BROWN: u32 = 0xa16207;
+const YELLOW: u32 = 0xe0a91b;
 
 /// Glyph and background colour of a command's icon.
 pub fn command_icon(command: CommandId) -> (&'static [u8], u32) {
@@ -52,6 +56,7 @@ pub fn command_icon(command: CommandId) -> (&'static [u8], u32) {
         CommandId::ToggleKeepAwake => (COFFEE, BROWN),
         CommandId::ToggleMute => (MUTE, TEAL),
         CommandId::ClipboardHistory => (CLIPBOARD, INDIGO),
+        CommandId::SearchEmoji => (SMILEY, YELLOW),
         CommandId::OpenSettings => (SLIDERS, GRAY),
         CommandId::QuitCast => (QUIT, GRAY),
     }

@@ -35,8 +35,8 @@ pub enum CardSurface {
     BarOnly,
     /// Results list + detail panel.
     ResultPanels,
-    /// One full-width settings card.
-    SettingsPanel,
+    /// One full-width card: the settings or the emoji picker.
+    FullPanel,
     /// Empty query with the home screen on: the tile grid.
     Home,
 }

@@ -39,6 +39,7 @@ impl LauncherView {
     pub(super) fn open_clipboard_history(&mut self, via_hotkey: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.close_settings(window, cx);
         self.disarm_command();
+        self.leave_emoji_mode(cx);
         self.read_pasteboard(cx);
         self.mode = LauncherMode::Clipboard { via_hotkey };
         self.clear_query(cx);
@@ -138,6 +139,31 @@ impl LauncherView {
             return;
         }
         self.clip_history.promote(id, SystemTime::now());
+        self.paste_or_announce_copy(paste, window, cx);
+    }
+
+    /// Once the pasteboard holds what was picked (a clip, an emoji): hide,
+    /// then type ⌘V into the app in front (`paste`) or just say "Copied".
+    /// Enter (`paste`) or ⌘Enter on an emoji: put `text` on the
+    /// pasteboard, hide, then type ⌘V into the app in front when pasting.
+    /// `false` if the pasteboard refused the write.
+    pub(super) fn put_text_then_paste(
+        &mut self,
+        text: &str,
+        paste: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        // A copy made in the last moments would be overwritten unrecorded.
+        self.read_pasteboard(cx);
+        if !self.put_text_on_pasteboard(text) {
+            return false;
+        }
+        self.paste_or_announce_copy(paste, window, cx);
+        true
+    }
+
+    pub(super) fn paste_or_announce_copy(&mut self, paste: bool, window: &mut Window, cx: &mut Context<Self>) {
         let strings = ClipboardStrings::for_language(self.settings.language);
         // Without a hotkey, hiding quits: nothing would be left to paste.
         let paste = paste && self.has_global_hotkey();

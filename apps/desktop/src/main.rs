@@ -7,6 +7,9 @@ mod clipboard_list_panel;
 mod clipboard_strings;
 mod command_hud_text;
 mod command_icons;
+mod emoji_grid_layout;
+mod emoji_grid_panel;
+mod emoji_strings;
 mod font_picker;
 mod appearance_sliders;
 mod global_hotkey_registration;
@@ -52,7 +55,7 @@ use gpui::{App, Bounds, KeyBinding, QuitMode, WindowBounds, WindowHandle, Window
 use gpui_ce_elements::editable_text::actions::{DEFAULT_INPUT_CONTEXT, default_bindings};
 
 use launcher_layout::{LAUNCHER_EXPANDED_HEIGHT, LAUNCHER_WIDTH};
-use launcher_view::{CopyClip, DeleteClip, LAUNCHER_KEY_CONTEXT, LauncherView, QuitLauncher, ToggleSettings};
+use launcher_view::{CopyWithoutPasting, DeleteClip, LAUNCHER_KEY_CONTEXT, LauncherView, QuitLauncher, ToggleSettings};
 
 fn main() {
     gpui_platform::application()
@@ -69,7 +72,7 @@ fn open_launcher_window(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new("cmd-,", ToggleSettings, Some(LAUNCHER_KEY_CONTEXT)),
         KeyBinding::new("cmd-q", QuitLauncher, Some(LAUNCHER_KEY_CONTEXT)),
-        KeyBinding::new("cmd-enter", CopyClip, Some(LAUNCHER_KEY_CONTEXT)),
+        KeyBinding::new("cmd-enter", CopyWithoutPasting, Some(LAUNCHER_KEY_CONTEXT)),
         KeyBinding::new("ctrl-x", DeleteClip, Some(LAUNCHER_KEY_CONTEXT)),
     ]);
 
@@ -113,6 +116,8 @@ fn open_launcher_window(cx: &mut App) {
     // Activates the app *and* makes the window key (after the activation
     // policy change above), so the first hotkey press already hides it.
     let _ = window_handle.update(cx, |view, window, cx| view.show_launcher(window, cx));
+    #[cfg(feature = "scroll-bench")]
+    let _ = window_handle.update(cx, |view, window, cx| view.start_scroll_bench(window, cx));
 }
 
 /// Frameless window, glass under the cards, theme appearance, and no Dock

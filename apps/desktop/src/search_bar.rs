@@ -5,7 +5,8 @@ use gpui::{App, ClickEvent, Entity, FontWeight, MouseButton, Window, div, prelud
 use gpui_ce_elements::editable_text::{EditableTextState, text_input};
 
 use crate::clipboard_strings::ClipboardStrings;
-use crate::command_icons::CLIPBOARD;
+use crate::command_icons::{CLIPBOARD, SMILEY};
+use crate::emoji_strings::EmojiStrings;
 use crate::launcher_layout::{CARD_CORNER_RADIUS, SEARCH_BAR_HEIGHT};
 use crate::launcher_theme::LauncherTheme;
 use crate::ui_strings::UiStrings;
@@ -21,15 +22,18 @@ pub struct SearchBarProps<'a> {
     pub strings: &'static UiStrings,
     pub is_settings_open: bool,
     pub is_clipboard_mode: bool,
+    pub is_emoji_mode: bool,
 }
 
 pub fn render_search_bar(
     props: SearchBarProps<'_>,
     on_toggle_settings: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> impl IntoElement {
-    let SearchBarProps { query_input, theme, strings, is_settings_open, is_clipboard_mode } = props;
+    let SearchBarProps { query_input, theme, strings, is_settings_open, is_clipboard_mode, is_emoji_mode } = props;
     let (leading_icon, placeholder) = if is_settings_open {
         (SETTINGS_ICON_SVG, strings.search_placeholder)
+    } else if is_emoji_mode {
+        (SMILEY, EmojiStrings::for_language(strings.language).placeholder)
     } else if is_clipboard_mode {
         (CLIPBOARD, ClipboardStrings::for_language(strings.language).placeholder)
     } else {

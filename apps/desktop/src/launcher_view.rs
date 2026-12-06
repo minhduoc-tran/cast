@@ -10,10 +10,14 @@ mod clip_paste;
 mod clipboard_actions;
 mod clipboard_render;
 mod command_actions;
+mod emoji_actions;
+mod emoji_render;
 mod font_picker_actions;
 mod home_actions;
 mod home_settings_actions;
 mod launcher_render;
+#[cfg(feature = "scroll-bench")]
+mod scroll_bench;
 mod search_actions;
 mod settings_actions;
 mod window_visibility;
@@ -39,6 +43,7 @@ use crate::result_list_panel::visible_row_count;
 use crate::settings_panel::{SettingsNotice, SettingsTab};
 use cast_clipboard::{ClipId, ClipboardHistory};
 use cast_commands::CommandId;
+use cast_emoji::RecentEmojis;
 use cast_engine::{SearchEngine, SearchHit};
 
 /// Key context of the launcher root, for the bindings in `main`.
@@ -49,8 +54,8 @@ actions!(cast, [
     ToggleSettings,
     /// ⌘Q : quit for real (Esc and clicking away only hide the launcher).
     QuitLauncher,
-    /// ⌘Enter in the clipboard history: copy the clip without pasting.
-    CopyClip,
+    /// ⌘Enter in the clipboard history or the emoji picker: copy only, no paste.
+    CopyWithoutPasting,
     /// ⌃X in the clipboard history: forget the selected clip.
     DeleteClip,
 ]);
@@ -63,6 +68,8 @@ enum LauncherMode {
     /// The clipboard history. Opened by its hotkey, Esc hides the launcher;
     /// opened from the command, Esc goes back to the search.
     Clipboard { via_hotkey: bool },
+    /// The emoji picker (from its command; Esc goes back to the search).
+    Emoji,
 }
 
 pub struct LauncherView {
@@ -78,6 +85,9 @@ pub struct LauncherView {
     /// disarms it.
     armed_command: Option<CommandId>,
     enter_released_since_arm: bool,
+    /// `false` from the Enter that opened the clipboard history or emoji
+    /// picker until it is let go: its key repeats must not paste.
+    enter_released_since_list_opened: bool,
     _disarm_timer: Option<Task<()>>,
     /// The "Wi-Fi: On" pill after a command, made on first use, and the
     /// timer that hides it.
@@ -98,6 +108,9 @@ pub struct LauncherView {
     _clipboard_watch: Task<()>,
     /// Waits for the previous app to come back, then types ⌘V.
     _paste_task: Option<Task<()>>,
+    /// Only while the emoji picker is open.
+    emoji_picker: Option<emoji_actions::EmojiPicker>,
+    recent_emojis: RecentEmojis,
 
     settings: LauncherSettings,
     /// `None` when there is nowhere to save (no `$HOME`); changes still apply.
@@ -199,6 +212,7 @@ impl LauncherView {
             scroll_offset: 0,
             armed_command: None,
             enter_released_since_arm: false,
+            enter_released_since_list_opened: true,
             _disarm_timer: None,
             #[cfg(target_os = "macos")]
             hud: None,
@@ -212,6 +226,8 @@ impl LauncherView {
             last_pasteboard_change: None,
             _clipboard_watch: Self::start_clipboard_watch(cx),
             _paste_task: None,
+            emoji_picker: None,
+            recent_emojis: RecentEmojis::default(),
             settings,
             settings_path,
             hotkey,

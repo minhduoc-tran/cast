@@ -16,7 +16,7 @@ const fn command(
     CommandSpec { id, en, vi, keywords, needs_confirmation }
 }
 
-pub const COMMANDS: [CommandSpec; 17] = [
+pub const COMMANDS: [CommandSpec; 18] = [
     command(
         CommandId::LockScreen,
         text("Lock Screen", "Lock the Mac right away."),
@@ -120,6 +120,13 @@ pub const COMMANDS: [CommandSpec; 17] = [
         text("Clipboard History", "Search what you copied, then paste it into the app in front."),
         text("Lịch sử clipboard", "Tìm lại những gì đã copy rồi dán vào app đang dùng."),
         &["clip", "paste", "copy", "dán", "sao chép", "bộ nhớ tạm"],
+        false,
+    ),
+    command(
+        CommandId::SearchEmoji,
+        text("Search Emoji", "Find an emoji by name, then paste it into the app in front."),
+        text("Tìm emoji", "Tìm emoji theo tên rồi dán vào app đang dùng."),
+        &["emoji", "emoticon", "smiley", "symbol", "biểu tượng cảm xúc", "mặt cười", "icon"],
         false,
     ),
     command(

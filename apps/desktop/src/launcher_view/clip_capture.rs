@@ -87,4 +87,25 @@ impl LauncherView {
     pub(super) fn put_clip_on_pasteboard(&mut self, _id: ClipId) -> bool {
         false
     }
+
+    /// Plain text (a picked emoji) onto the pasteboard. Like a clip put back,
+    /// it is not a new copy for the history. `false` if the write failed.
+    #[cfg(target_os = "macos")]
+    pub(super) fn put_text_on_pasteboard(&mut self, text: &str) -> bool {
+        match crate::macos_pasteboard::write_text(text) {
+            Some(count) => {
+                self.last_pasteboard_change = Some(count);
+                true
+            }
+            None => {
+                eprintln!("cast: could not write to the pasteboard");
+                false
+            }
+        }
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    pub(super) fn put_text_on_pasteboard(&mut self, _text: &str) -> bool {
+        false
+    }
 }

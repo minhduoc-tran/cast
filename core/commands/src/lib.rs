@@ -23,6 +23,7 @@ pub enum CommandId {
     ToggleKeepAwake,
     ToggleMute,
     ClipboardHistory,
+    SearchEmoji,
     OpenSettings,
     QuitCast,
 }

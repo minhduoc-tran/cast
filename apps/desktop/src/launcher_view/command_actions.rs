@@ -46,7 +46,13 @@ impl LauncherView {
                 return;
             }
             CommandId::ClipboardHistory => {
+                self.enter_released_since_list_opened = false;
                 self.open_clipboard_history(false, window, cx);
+                return;
+            }
+            CommandId::SearchEmoji => {
+                self.enter_released_since_list_opened = false;
+                self.open_emoji_picker(window, cx);
                 return;
             }
             CommandId::ToggleKeepAwake => {
@@ -130,6 +136,7 @@ impl LauncherView {
     pub(super) fn on_key_released(&mut self, event: &KeyUpEvent) {
         if event.keystroke.key == "enter" {
             self.enter_released_since_arm = true;
+            self.enter_released_since_list_opened = true;
         }
     }
 
@@ -171,7 +178,11 @@ fn system_action(command: CommandId) -> Option<SystemAction> {
         CommandId::ToggleDarkMode => || cast_system::toggle_dark_mode().map(Some),
         CommandId::ToggleBluetooth => || cast_system::toggle_bluetooth().map(Some),
         CommandId::ToggleWifi => || cast_system::toggle_wifi().map(Some),
-        CommandId::ToggleKeepAwake | CommandId::ClipboardHistory | CommandId::OpenSettings | CommandId::QuitCast => {
+        CommandId::ToggleKeepAwake
+        | CommandId::ClipboardHistory
+        | CommandId::SearchEmoji
+        | CommandId::OpenSettings
+        | CommandId::QuitCast => {
             return None;
         }
     })

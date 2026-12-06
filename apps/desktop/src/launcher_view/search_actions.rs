@@ -17,6 +17,9 @@ impl LauncherView {
         if self.is_clipboard_mode() {
             return self.on_clip_query_changed(query, cx);
         }
+        if self.is_emoji_mode() {
+            return self.on_emoji_query_changed(query, cx);
+        }
         let language = command_language(self.settings.language);
         self.results = self.engine.search(query, SEARCH_RESULT_LIMIT, language);
         self.selected_index = 0;
@@ -32,6 +35,9 @@ impl LauncherView {
     }
 
     pub(super) fn move_selection(&mut self, delta: isize, cx: &mut Context<Self>) {
+        if self.is_emoji_mode() {
+            return self.move_emoji_selection(true, delta, cx);
+        }
         let len = if self.is_clipboard_mode() { self.clip_results.len() } else { self.results.len() };
         if len == 0 {
             return;
@@ -52,8 +58,15 @@ impl LauncherView {
             }
             return;
         }
+        // Holding the Enter that opened the list auto-repeats it.
+        if (self.is_clipboard_mode() || self.is_emoji_mode()) && !self.enter_released_since_list_opened {
+            return;
+        }
         if self.is_clipboard_mode() {
             return self.use_selected_clip(true, window, cx);
+        }
+        if self.is_emoji_mode() {
+            return self.use_selected_emoji(true, window, cx);
         }
         match self.results.get(self.selected_index) {
             Some(SearchHit::App(app)) => match open_application(&app.path) {
@@ -65,13 +78,15 @@ impl LauncherView {
         }
     }
 
-    /// Esc: first clears the query, then leaves the clipboard history (if
-    /// opened from its command), then hides the launcher.
+    /// Esc: first clears the query, then leaves the emoji picker or the
+    /// clipboard history (if opened from its command), then hides the launcher.
     pub(super) fn dismiss(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.query_input.read(cx).as_str().is_empty() {
             self.clear_query(cx);
         } else if self.mode == (LauncherMode::Clipboard { via_hotkey: false }) {
             self.close_clipboard_history(window, cx);
+        } else if self.is_emoji_mode() {
+            self.close_emoji_picker(window, cx);
         } else {
             self.hide_launcher(window, cx);
         }

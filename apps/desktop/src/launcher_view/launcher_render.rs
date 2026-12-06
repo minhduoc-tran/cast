@@ -3,9 +3,9 @@
 //! are visible).
 
 use gpui::{Context, MouseButton, Window, div, prelude::*, px};
-use gpui_ce_elements::editable_text::actions::{Enter, Escape, NavDown, NavUp};
+use gpui_ce_elements::editable_text::actions::{Enter, Escape, NavDown, NavLeft, NavRight, NavUp};
 
-use super::{CopyClip, DeleteClip, LAUNCHER_KEY_CONTEXT, LauncherView, QuitLauncher, ToggleSettings};
+use super::{CopyWithoutPasting, DeleteClip, LAUNCHER_KEY_CONTEXT, LauncherView, QuitLauncher, ToggleSettings};
 use crate::home_screen::{HomeScreenProps, render_home_screen};
 use crate::launcher_layout::LAUNCHER_PADDING;
 use crate::launcher_theme::LauncherTheme;
@@ -67,6 +67,7 @@ impl Render for LauncherView {
                 strings,
                 is_settings_open: self.is_settings_open,
                 is_clipboard_mode: self.is_clipboard_mode(),
+                is_emoji_mode: self.is_emoji_mode(),
             },
             cx.listener(|this, _, window, cx| this.toggle_settings(window, cx)),
         )
@@ -90,6 +91,8 @@ impl Render for LauncherView {
                 strings,
             };
             Some(render_settings_panel(props, cx).into_any_element())
+        } else if self.is_emoji_mode() {
+            self.render_emoji_picker(&theme, cx)
         } else if self.is_clipboard_mode() {
             Some(self.render_clipboard_panels(&theme, strings).into_any_element())
         } else if self.is_expanded {
@@ -127,6 +130,19 @@ impl Render for LauncherView {
                 this.move_selection(1, cx);
                 cx.stop_propagation();
             }))
+            // ← → move through the emoji grid instead of the caret.
+            .capture_action(cx.listener(|this, _: &NavLeft, _, cx| {
+                if this.is_emoji_mode() && !this.is_settings_open {
+                    this.move_emoji_selection(false, -1, cx);
+                    cx.stop_propagation();
+                }
+            }))
+            .capture_action(cx.listener(|this, _: &NavRight, _, cx| {
+                if this.is_emoji_mode() && !this.is_settings_open {
+                    this.move_emoji_selection(false, 1, cx);
+                    cx.stop_propagation();
+                }
+            }))
             .capture_action(cx.listener(|this, _: &Escape, window, cx| {
                 this.dismiss(window, cx);
                 cx.stop_propagation();
@@ -135,9 +151,14 @@ impl Render for LauncherView {
             .on_key_up(cx.listener(|this, event, _, _| this.on_key_released(event)))
             .on_action(cx.listener(|this, _: &ToggleSettings, window, cx| this.toggle_settings(window, cx)))
             .on_action(cx.listener(|_, _: &QuitLauncher, _, cx| cx.quit()))
-            .on_action(cx.listener(|this, _: &CopyClip, window, cx| {
-                if this.is_clipboard_mode() && !this.is_settings_open {
+            .on_action(cx.listener(|this, _: &CopyWithoutPasting, window, cx| {
+                if this.is_settings_open {
+                    return;
+                }
+                if this.is_clipboard_mode() {
                     this.use_selected_clip(false, window, cx);
+                } else if this.is_emoji_mode() {
+                    this.use_selected_emoji(false, window, cx);
                 }
             }))
             .on_action(cx.listener(|this, _: &DeleteClip, _, cx| {
