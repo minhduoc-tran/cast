@@ -102,6 +102,34 @@ pub fn restore_window_frame(window: &gpui::Window, frame: NSRect) -> Result<(), 
     Ok(())
 }
 
+/// cast's icon (`assets/cast-icon.svg`, as a PNG) for the Dock while there
+/// is one (no global hotkey), ⌘Tab and system dialogs: a bare binary run with
+/// `cargo run` would otherwise show the generic executable icon.
+pub fn set_app_icon() -> Result<(), String> {
+    static ICON_PNG: &[u8] = include_bytes!("../assets/cast-icon-512.png");
+    let app_class = AnyClass::get(c"NSApplication").ok_or("NSApplication class not found")?;
+    let data_class = AnyClass::get(c"NSData").ok_or("NSData class not found")?;
+    let image_class = AnyClass::get(c"NSImage").ok_or("NSImage class not found")?;
+    objc2::rc::autoreleasepool(|_| {
+        // SAFETY: main thread; `ICON_PNG` is static, so the NSData may point at it
+        // without copying; the image is alloc/init'd and handed to NSApp, which retains it.
+        unsafe {
+            let bytes = ICON_PNG.as_ptr().cast::<std::ffi::c_void>();
+            let data: *mut AnyObject =
+                msg_send![data_class, dataWithBytesNoCopy: bytes, length: ICON_PNG.len(), freeWhenDone: Bool::NO];
+            let image: *mut AnyObject = msg_send![image_class, alloc];
+            let image: *mut AnyObject = msg_send![image, initWithData: data];
+            if image.is_null() {
+                return Err("the icon PNG could not be read".to_owned());
+            }
+            let app: *mut AnyObject = msg_send![app_class, sharedApplication];
+            let _: () = msg_send![app, setApplicationIconImage: image];
+            let _: () = msg_send![image, release];
+        }
+        Ok(())
+    })
+}
+
 /// No Dock icon and no menu bar, like other launchers: the app lives behind
 /// its global hotkey. Only call this once that hotkey is registered, or the
 /// hidden launcher could not be brought back. (Not gpui's

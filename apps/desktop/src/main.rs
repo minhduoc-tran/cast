@@ -170,6 +170,9 @@ fn open_launcher_window(cx: &mut App) {
 /// icon once the global hotkey can bring the launcher back.
 #[cfg(target_os = "macos")]
 fn setup_native_window(view: &mut LauncherView, window: &mut gpui::Window) {
+    if let Err(error) = macos_native_window::set_app_icon() {
+        eprintln!("cast: could not set the app icon: {error}");
+    }
     if let Err(error) = macos_native_window::make_borderless(window) {
         eprintln!("cast: could not remove window frame: {error}");
     }
