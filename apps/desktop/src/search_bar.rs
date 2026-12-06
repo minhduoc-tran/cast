@@ -31,7 +31,8 @@ pub struct SearchBarProps<'a> {
     pub query_input: &'a Entity<EditableTextState>,
     pub theme: &'a LauncherTheme,
     pub strings: &'static UiStrings,
-    pub is_settings_open: bool,
+    /// Settings (or the welcome card) open: this title in place of the input.
+    pub settings_title: Option<&'static str>,
     pub is_clipboard_mode: bool,
     pub is_emoji_mode: bool,
     pub is_file_mode: bool,
@@ -47,13 +48,14 @@ pub fn render_search_bar(
         query_input,
         theme,
         strings,
-        is_settings_open,
+        settings_title,
         is_clipboard_mode,
         is_emoji_mode,
         is_file_mode,
         is_alias_mode,
         chip,
     } = props;
+    let is_settings_open = settings_title.is_some();
     let (leading_icon, placeholder) = if is_settings_open {
         (SETTINGS_ICON_SVG, strings.search_placeholder)
     } else if is_emoji_mode {
@@ -77,7 +79,7 @@ pub fn render_search_bar(
             .flex_1()
             .text_size(theme.text_large())
             .font_weight(FontWeight::SEMIBOLD)
-            .child(strings.settings_title)
+            .children(settings_title)
             .into_any_element()
     } else {
         text_input("query")

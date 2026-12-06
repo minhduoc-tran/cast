@@ -63,6 +63,8 @@ mod macos_glass_backdrop;
 #[cfg(target_os = "macos")]
 mod macos_hud_panel;
 #[cfg(target_os = "macos")]
+mod macos_login_item;
+#[cfg(target_os = "macos")]
 mod macos_native_window;
 #[cfg(target_os = "macos")]
 mod macos_paste_keystroke;
@@ -81,7 +83,11 @@ mod settings_general_tab;
 mod settings_home_tab;
 mod settings_panel;
 mod settings_slider;
+mod system_permissions;
 mod ui_strings;
+mod welcome_panel;
+mod welcome_strings;
+mod welcome_window;
 
 use gpui::{App, Bounds, KeyBinding, QuitMode, WindowBounds, WindowHandle, WindowOptions, prelude::*, px, size};
 use gpui_ce_elements::editable_text::actions::{DEFAULT_INPUT_CONTEXT, default_bindings};
@@ -159,7 +165,7 @@ fn open_launcher_window(cx: &mut App) {
     listen_for_hotkey(window_handle, cx);
     // Activates the app *and* makes the window key (after the activation
     // policy change above), so the first hotkey press already hides it.
-    let _ = window_handle.update(cx, |view, window, cx| view.show_launcher(window, cx));
+    let _ = window_handle.update(cx, |view, window, cx| view.show_launcher_or_welcome(window, cx));
     #[cfg(feature = "scroll-bench")]
     let _ = window_handle.update(cx, |view, window, cx| view.start_scroll_bench(window, cx));
     #[cfg(feature = "scroll-bench")]

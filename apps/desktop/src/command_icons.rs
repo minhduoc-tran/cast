@@ -58,6 +58,8 @@ pub const TAG: &[u8] =
 pub const CAMERA: &[u8] = line_icon!(
     r#"<path d="M3 8a2 2 0 0 1 2-2h2.5l1.5-2h6l1.5 2H19a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.5"/>"#
 );
+/// A four-point star: the welcome card.
+const SPARKLE: &[u8] = line_icon!(r#"<path d="M12 3l2.4 6.6L21 12l-6.6 2.4L12 21l-2.4-6.6L3 12l6.6-2.4z"/>"#);
 const QUIT: &[u8] = line_icon!(r#"<circle cx="12" cy="12" r="9"/><path d="M15 9l-6 6M9 9l6 6"/>"#);
 
 const INDIGO: u32 = 0x5856d6;
@@ -92,6 +94,7 @@ pub fn command_icon(command: CommandId) -> (&'static [u8], u32) {
         CommandId::SearchFiles => (FILE_SEARCH, BLUE),
         CommandId::OpenCamera => (CAMERA, GRAY),
         CommandId::ManageAliases => (TAG, PURPLE),
+        CommandId::Welcome => (SPARKLE, ORANGE),
         CommandId::OpenSettings => (SLIDERS, GRAY),
         // The circling arrow again, in another colour: "read it again".
         CommandId::ReloadConfig => (RESTART, TEAL),

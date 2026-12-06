@@ -64,6 +64,11 @@ impl LauncherView {
                 self.open_camera_window(window, cx);
                 return;
             }
+            CommandId::Welcome => {
+                self.clear_query(cx);
+                self.open_welcome_window(window, cx);
+                return;
+            }
             CommandId::ManageAliases => {
                 self.enter_released_since_list_opened = false;
                 self.open_alias_manager(window, cx);
@@ -211,6 +216,7 @@ fn system_action(command: CommandId) -> Option<SystemAction> {
         | CommandId::SearchFiles
         | CommandId::OpenCamera
         | CommandId::ManageAliases
+        | CommandId::Welcome
         | CommandId::ReloadConfig
         | CommandId::OpenSettings
         | CommandId::QuitCast => {

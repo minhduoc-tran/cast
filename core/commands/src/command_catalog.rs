@@ -16,7 +16,7 @@ const fn command(
     CommandSpec { id, en, vi, keywords, needs_confirmation }
 }
 
-pub const COMMANDS: [CommandSpec; 22] = [
+pub const COMMANDS: [CommandSpec; 23] = [
     command(
         CommandId::LockScreen,
         text("Lock Screen", "Lock the Mac right away."),
@@ -148,6 +148,13 @@ pub const COMMANDS: [CommandSpec; 22] = [
         text("Manage Aliases", "Give apps and commands short names that find them first."),
         text("Quản lý alias", "Đặt tên ngắn cho app và command để gõ là ra ngay."),
         &["alias", "shortcut", "nickname", "keyword", "tên tắt", "biệt danh", "phím tắt"],
+        false,
+    ),
+    command(
+        CommandId::Welcome,
+        text("Welcome to Cast", "Set up shortcuts and permissions again, and see the main keys."),
+        text("Chào mừng đến với Cast", "Cài lại phím tắt, quyền truy cập, và xem các phím chính."),
+        &["welcome", "onboarding", "setup", "get started", "tour", "intro", "chào mừng", "hướng dẫn", "bắt đầu", "thiết lập"],
         false,
     ),
     command(

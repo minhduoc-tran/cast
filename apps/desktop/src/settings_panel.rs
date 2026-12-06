@@ -55,7 +55,7 @@ pub enum SettingsNotice {
 }
 
 impl SettingsNotice {
-    fn text(self, strings: &UiStrings) -> &'static str {
+    pub(crate) fn text(self, strings: &UiStrings) -> &'static str {
         match self {
             Self::HotkeyNeedsModifier => strings.notice_hotkey_needs_modifier,
             Self::HotkeyUnsupportedKey => strings.notice_hotkey_unsupported_key,

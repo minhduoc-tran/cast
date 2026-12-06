@@ -120,7 +120,7 @@ impl LauncherView {
             self.leave_every_mode(cx);
             self.clear_query(cx);
         }
-        if hide_app && !self.has_global_hotkey() && self.camera_window.is_none() {
+        if hide_app && !self.has_global_hotkey() && !self.has_own_window() {
             cx.quit();
             return;
         }
@@ -143,8 +143,8 @@ impl LauncherView {
                         view.release_memory_while_hidden(window);
                         view.shrink_window_while_hidden(window);
                     });
-                    let has_camera_window = view.upgrade().is_some_and(|view| view.read(cx).camera_window.is_some());
-                    if hide_app && !has_camera_window {
+                    let has_own_window = view.upgrade().is_some_and(|view| view.read(cx).has_own_window());
+                    if hide_app && !has_own_window {
                         cx.hide();
                     }
                 }

@@ -35,6 +35,7 @@ mod settings_reload_actions;
 #[cfg(feature = "scroll-bench")]
 mod typing_bench;
 mod web_search_actions;
+mod welcome_actions;
 mod window_visibility;
 
 use std::path::PathBuf;
@@ -214,6 +215,9 @@ pub struct LauncherView {
     settings_notice: Option<SettingsNotice>,
     /// Focused while settings are open, so typing doesn't edit the query.
     settings_focus: FocusHandle,
+    /// First launch: the welcome window comes up in place of the launcher.
+    is_welcome_pending: bool,
+    welcome_window: Option<gpui::WindowHandle<crate::welcome_window::WelcomeWindow>>,
 
     /// `false` after Esc / launching / clicking away hid the app.
     is_visible: bool,
@@ -251,6 +255,8 @@ impl LauncherView {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let query_input = cx.new(|cx| EditableTextState::new(StringStorage::default(), cx));
         let (settings, settings_path, file_notice) = settings_actions::load_startup_settings();
+        // No config file yet: the first launch, which opens on the welcome window.
+        let is_first_launch = settings_path.as_ref().is_some_and(|path| !path.exists());
         let (hotkey, hotkey_notice) = settings_actions::start_global_hotkeys(&settings);
         let settings_notice = file_notice.or(hotkey_notice);
         let font_filter_input = cx.new(|cx| EditableTextState::new(StringStorage::default(), cx));
@@ -348,6 +354,8 @@ impl LauncherView {
             recording_hotkey: None,
             settings_notice,
             settings_focus: cx.focus_handle(),
+            is_welcome_pending: is_first_launch,
+            welcome_window: None,
             is_visible: true,
             has_been_active_since_show: false,
             #[cfg(target_os = "macos")]

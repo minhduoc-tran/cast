@@ -27,6 +27,7 @@ pub enum CommandId {
     SearchFiles,
     OpenCamera,
     ManageAliases,
+    Welcome,
     OpenSettings,
     ReloadConfig,
     QuitCast,

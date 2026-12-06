@@ -74,14 +74,14 @@ impl LauncherView {
         }
     }
 
-    fn open_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn open_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.is_settings_open = true;
         window.focus(&self.settings_focus, cx);
         self.sync_card_glass(window, cx);
         cx.notify();
     }
 
-    pub(super) fn close_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn close_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.is_settings_open {
             return;
         }
@@ -190,7 +190,8 @@ impl LauncherView {
     /// Keyboard handling while settings are open (runs before key bindings):
     /// records the new hotkey, or closes the card on Esc.
     pub(super) fn intercept_settings_keystroke(&mut self, keystroke: &Keystroke, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.is_settings_open {
+        // Recording also happens from the welcome window.
+        if !self.is_settings_open && self.recording_hotkey.is_none() {
             return;
         }
         let is_bare_escape = keystroke.key == "escape" && !keystroke.modifiers.modified();
@@ -202,7 +203,7 @@ impl LauncherView {
             }
             cx.stop_propagation();
             cx.notify();
-        } else if is_bare_escape {
+        } else if is_bare_escape && self.is_settings_open {
             // Esc closes the innermost thing: the font picker, then settings.
             if self.is_font_picker_open {
                 self.close_font_picker(window, cx);

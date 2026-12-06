@@ -136,7 +136,7 @@ impl Render for LauncherView {
                 query_input: &self.query_input,
                 theme: &theme,
                 strings,
-                is_settings_open: self.is_settings_open,
+                settings_title: self.is_settings_open.then_some(strings.settings_title),
                 is_clipboard_mode: self.is_clipboard_mode(),
                 is_emoji_mode: self.is_emoji_mode(),
                 is_file_mode: self.is_file_mode(),
