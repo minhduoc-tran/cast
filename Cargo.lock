@@ -786,11 +786,11 @@ dependencies = [
 
 [[package]]
 name = "cast-calc"
-version = "0.1.0"
+version = "0.1.1"
 
 [[package]]
 name = "cast-cli"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "cast-commands",
  "cast-config",
@@ -800,18 +800,18 @@ dependencies = [
 
 [[package]]
 name = "cast-clipboard"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "cast-matching",
 ]
 
 [[package]]
 name = "cast-commands"
-version = "0.1.0"
+version = "0.1.1"
 
 [[package]]
 name = "cast-config"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde",
  "toml",
@@ -820,7 +820,7 @@ dependencies = [
 
 [[package]]
 name = "cast-desktop"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "async-channel",
  "base64 0.22.1",
@@ -850,7 +850,7 @@ dependencies = [
 
 [[package]]
 name = "cast-emoji"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "cast-matching",
  "emojis",
@@ -858,7 +858,7 @@ dependencies = [
 
 [[package]]
 name = "cast-engine"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "cast-calc",
  "cast-commands",
@@ -868,34 +868,34 @@ dependencies = [
 
 [[package]]
 name = "cast-home"
-version = "0.1.0"
+version = "0.1.1"
 
 [[package]]
 name = "cast-indexing"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "plist",
 ]
 
 [[package]]
 name = "cast-lunar"
-version = "0.1.0"
+version = "0.1.1"
 
 [[package]]
 name = "cast-matching"
-version = "0.1.0"
+version = "0.1.1"
 
 [[package]]
 name = "cast-ranking"
-version = "0.1.0"
+version = "0.1.1"
 
 [[package]]
 name = "cast-storage"
-version = "0.1.0"
+version = "0.1.1"
 
 [[package]]
 name = "cast-system"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "libc",
  "serde",
