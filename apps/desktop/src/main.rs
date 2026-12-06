@@ -1,5 +1,6 @@
 mod app_icon_cache;
 mod app_launcher;
+mod calculation_detail_view;
 mod clip_image_processing;
 mod clip_thumbnail_cache;
 mod clipboard_detail_panel;

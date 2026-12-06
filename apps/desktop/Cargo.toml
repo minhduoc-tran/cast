@@ -10,6 +10,7 @@ scroll-bench = ["gpui/profiler", "dep:hdrhistogram"]
 
 [dependencies]
 async-channel = "2"
+cast-calc = { version = "0.1.0", path = "../../core/calc" }
 cast-clipboard = { version = "0.1.0", path = "../../core/clipboard" }
 cast-commands = { version = "0.1.0", path = "../../core/commands" }
 cast-config = { version = "0.1.0", path = "../../core/config" }

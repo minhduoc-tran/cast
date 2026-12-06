@@ -820,6 +820,7 @@ name = "cast-desktop"
 version = "0.1.0"
 dependencies = [
  "async-channel",
+ "cast-calc",
  "cast-clipboard",
  "cast-commands",
  "cast-config",
@@ -853,6 +854,7 @@ dependencies = [
 name = "cast-engine"
 version = "0.1.0"
 dependencies = [
+ "cast-calc",
  "cast-commands",
  "cast-indexing",
  "cast-matching",

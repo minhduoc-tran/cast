@@ -144,7 +144,7 @@ impl LauncherView {
 
     /// Once the pasteboard holds what was picked (a clip, an emoji): hide,
     /// then type ⌘V into the app in front (`paste`) or just say "Copied".
-    /// Enter (`paste`) or ⌘Enter on an emoji: put `text` on the
+    /// Enter (`paste`) or ⌘Enter on an emoji or an answer: put `text` on the
     /// pasteboard, hide, then type ⌘V into the app in front when pasting.
     /// `false` if the pasteboard refused the write.
     pub(super) fn put_text_then_paste(

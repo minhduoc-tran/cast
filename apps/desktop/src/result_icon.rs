@@ -1,6 +1,6 @@
 //! Result icons. Apps: the real icon from the bundle when available,
 //! otherwise a coloured rounded square with the name's first letter.
-//! Commands: their glyph on a coloured rounded square.
+//! Commands: their glyph on a coloured rounded square; the calculator's too.
 
 use cast_commands::CommandId;
 use cast_engine::SearchHit;
@@ -8,7 +8,7 @@ use cast_indexing::AppEntry;
 use gpui::{AnyElement, FontWeight, div, img, prelude::*, px, rgb, svg};
 
 use crate::app_icon_cache::AppIconCache;
-use crate::command_icons::command_icon;
+use crate::command_icons::{CALCULATOR, CALCULATOR_COLOR, command_icon};
 
 /// Corner radius of the drawn (non-bundle) icons, relative to their size.
 const ICON_CORNER_RATIO: f32 = 0.24;
@@ -19,6 +19,7 @@ pub fn render_hit_icon(hit: &SearchHit, icons: &AppIconCache, size: f32) -> AnyE
     match hit {
         SearchHit::App(app) => render_app_icon(app, icons, size),
         SearchHit::Command(command) => render_command_icon(*command, size).into_any_element(),
+        SearchHit::Calculation(_) => render_glyph_icon(CALCULATOR, CALCULATOR_COLOR, size).into_any_element(),
     }
 }
 

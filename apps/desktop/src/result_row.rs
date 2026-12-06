@@ -1,5 +1,6 @@
 //! One row of the result list: icon, name, and a kind label on the right
-//! ("App" / "Command", or the confirm prompt on an armed command).
+//! ("App" / "Command" / "Calculator", or the confirm prompt on an armed
+//! command).
 
 use cast_commands::CommandId;
 use cast_engine::SearchHit;
@@ -30,6 +31,9 @@ pub fn render_result_row(props: ResultRowProps<'_>) -> impl IntoElement {
     let (name, kind): (SharedString, _) = match hit {
         SearchHit::App(app) => (app.name.clone().into(), strings.row_kind_app),
         SearchHit::Command(command) => (strings.command_text(*command).name.into(), strings.row_kind_command),
+        SearchHit::Calculation(calc) => {
+            (format!("{} = {}", calc.expression, calc.display).into(), strings.row_kind_calculator)
+        }
     };
     let is_armed = matches!(hit, SearchHit::Command(command) if armed_command == Some(*command));
     let kind_label = div().flex_none().text_size(theme.text_small());

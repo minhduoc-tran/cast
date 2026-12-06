@@ -26,6 +26,12 @@ pub const CLIPBOARD: &[u8] = line_icon!(
 /// A smiling face: the emoji picker (command icon and search bar glyph).
 pub const SMILEY: &[u8] =
     line_icon!(r#"<circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 2 4 2 4-2 4-2M9 9.5h.01M15 9.5h.01"/>"#);
+/// A calculator: the answer row of an arithmetic query.
+pub const CALCULATOR: &[u8] = line_icon!(
+    r#"<rect x="5" y="3" width="14" height="18" rx="2"/><rect x="8" y="6" width="8" height="3" rx="0.5"/><path d="M8.5 13h.01M12 13h.01M15.5 13h.01M8.5 17h.01M12 17h.01M15.5 17h.01"/>"#
+);
+/// Orange keys, like a pocket calculator's.
+pub const CALCULATOR_COLOR: u32 = 0xf09a1a;
 const QUIT: &[u8] = line_icon!(r#"<circle cx="12" cy="12" r="9"/><path d="M15 9l-6 6M9 9l6 6"/>"#);
 
 const INDIGO: u32 = 0x5856d6;

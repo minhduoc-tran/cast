@@ -36,6 +36,7 @@ impl LauncherView {
                 scroll_offset: self.scroll_offset,
                 visible_rows,
                 armed_command: self.armed_command,
+                can_paste: self.has_global_hotkey(),
                 icons: &self.icon_cache,
                 theme,
                 strings,
@@ -159,6 +160,8 @@ impl Render for LauncherView {
                     this.use_selected_clip(false, window, cx);
                 } else if this.is_emoji_mode() {
                     this.use_selected_emoji(false, window, cx);
+                } else {
+                    this.use_selected_answer(false, window, cx);
                 }
             }))
             .on_action(cx.listener(|this, _: &DeleteClip, _, cx| {

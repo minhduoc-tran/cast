@@ -11,6 +11,7 @@ use crate::launcher_layout::{
 };
 use crate::launcher_theme::LauncherTheme;
 use crate::app_icon_cache::AppIconCache;
+use crate::clipboard_strings::ClipboardStrings;
 use crate::keycap_hint::{KEY_DOWN, KEY_ENTER, KEY_ESCAPE, KEY_UP, render_key_hint};
 use crate::result_row::{ResultRowProps, render_result_row, row_icon_size};
 use crate::ui_strings::UiStrings;
@@ -43,14 +44,25 @@ pub struct ResultListProps<'a> {
     pub scroll_offset: usize,
     pub visible_rows: usize,
     pub armed_command: Option<CommandId>,
+    /// `false` when Enter can only copy an answer (no hotkey: the app quits on hide).
+    pub can_paste: bool,
     pub icons: &'a AppIconCache,
     pub theme: &'a LauncherTheme,
     pub strings: &'static UiStrings,
 }
 
 pub fn render_result_list_panel(props: ResultListProps<'_>) -> impl IntoElement {
-    let ResultListProps { results, selected_index, scroll_offset, visible_rows, armed_command, icons, theme, strings } =
-        props;
+    let ResultListProps {
+        results,
+        selected_index,
+        scroll_offset,
+        visible_rows,
+        armed_command,
+        can_paste,
+        icons,
+        theme,
+        strings,
+    } = props;
     let rows = div().flex_1().min_h_0().flex().flex_col().gap_1().p_2();
     let rows = if results.is_empty() {
         rows.child(div().px_3().py_2().text_color(theme.text_muted).child(strings.no_results))
@@ -67,17 +79,22 @@ pub fn render_result_list_panel(props: ResultListProps<'_>) -> impl IntoElement 
             })
         }))
     };
-    // Enter opens an app but runs a command.
+    // Enter opens an app, runs a command, pastes (or copies) an answer.
+    let clip_strings = ClipboardStrings::for_language(strings.language);
     let enter_hint = match results.get(selected_index) {
         Some(SearchHit::Command(_)) => strings.hint_run,
+        Some(SearchHit::Calculation(_)) if can_paste => clip_strings.hint_paste,
+        Some(SearchHit::Calculation(_)) => clip_strings.hint_copy,
         _ => strings.hint_open,
     };
-
-    let hints = vec![
-        render_key_hint(&[KEY_UP, KEY_DOWN], strings.hint_select, theme),
-        render_key_hint(&[KEY_ENTER], enter_hint, theme),
-        render_key_hint(&[KEY_ESCAPE], strings.hint_close, theme),
-    ];
+    let enter = render_key_hint(&[KEY_ENTER], enter_hint, theme);
+    let close = render_key_hint(&[KEY_ESCAPE], strings.hint_close, theme);
+    // On an answer that Enter pastes, ⌘Enter (copy only) takes ↑↓'s place.
+    let hints = if can_paste && matches!(results.get(selected_index), Some(SearchHit::Calculation(_))) {
+        vec![enter, render_key_hint(&["⌘", KEY_ENTER], clip_strings.hint_copy, theme), close]
+    } else {
+        vec![render_key_hint(&[KEY_UP, KEY_DOWN], strings.hint_select, theme), enter, close]
+    };
     list_card(theme).child(rows).child(render_shortcut_footer(results.len(), hints, theme, strings))
 }
 

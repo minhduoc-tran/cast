@@ -1,5 +1,6 @@
 //! Right panel: large icon, name, kind badge and a key/value table for the
-//! selected result (an app's path and version, or what a command does).
+//! selected result (an app's path and version, or what a command does), or
+//! the answer to an arithmetic query (see `calculation_detail_view`).
 
 use cast_commands::CommandId;
 use cast_engine::SearchHit;
@@ -7,6 +8,7 @@ use cast_indexing::AppEntry;
 use gpui::{AnyElement, FontWeight, MouseButton, SharedString, div, prelude::*, px};
 
 use crate::app_icon_cache::AppIconCache;
+use crate::calculation_detail_view::render_calculation_detail;
 use crate::launcher_layout::{CARD_CORNER_RADIUS, result_panel_width};
 use crate::launcher_theme::LauncherTheme;
 use crate::result_icon::render_hit_icon;
@@ -35,11 +37,18 @@ pub fn render_result_detail_panel(props: ResultDetailProps<'_>) -> impl IntoElem
     };
 
     let (name, badge, properties) = match hit {
-        SearchHit::App(app) => (app.name.clone().into(), strings.badge_app, app_properties(app, theme, strings)),
+        SearchHit::App(app) => {
+            (app.name.clone().into(), strings.badge_app, app_properties(app, theme, strings).into_any_element())
+        }
         SearchHit::Command(command) => (
             strings.command_text(*command).name.into(),
             strings.badge_command,
-            command_properties(*command, armed_command == Some(*command), theme, strings),
+            command_properties(*command, armed_command == Some(*command), theme, strings).into_any_element(),
+        ),
+        SearchHit::Calculation(calc) => (
+            strings.row_kind_calculator.into(),
+            strings.badge_calculator,
+            render_calculation_detail(calc, theme, strings).into_any_element(),
         ),
     };
     let icon = render_hit_icon(hit, icons, detail_icon_size(theme));

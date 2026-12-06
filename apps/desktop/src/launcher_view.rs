@@ -54,7 +54,8 @@ actions!(cast, [
     ToggleSettings,
     /// ⌘Q : quit for real (Esc and clicking away only hide the launcher).
     QuitLauncher,
-    /// ⌘Enter in the clipboard history or the emoji picker: copy only, no paste.
+    /// ⌘Enter in the clipboard history, the emoji picker or on an answer:
+    /// copy only, no paste.
     CopyWithoutPasting,
     /// ⌃X in the clipboard history: forget the selected clip.
     DeleteClip,

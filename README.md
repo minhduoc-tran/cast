@@ -19,6 +19,15 @@ Glass (macOS 26+). The architecture follows
 
   The launcher hides as a command runs; a HUD then shows the result
   ("Wi-Fi: On", "Trash emptied", or what failed).
+- **Calculator.** Type arithmetic in the search bar and the answer is the
+  first result: `2+2`, `200k + 10%` (220,000), `sqrt(2) * 3`, `2^10`, `5!`,
+  `17 mod 5`, `sin(pi/2)`. `x` and `:` work as times and divide between
+  spaces, and `1,5` is a decimal comma. The answer is also read out in
+  words, in the UI language ("Hai trăm hai mươi nghìn").
+  - `Enter` pastes the answer into the app you were in, without thousands
+    separators (`220000`). `⌘Enter` only copies it.
+  - Dates, versions, IPs, times and names with digits (`20-05-2026`,
+    `1.2.3`, `10:30`, `1Password`) stay searches.
 - **Clipboard history.** `⌥⌘V` (or the `Clipboard History` command) lists
   what you copied, text and images, newest first; type to filter.
   - `Enter` pastes the clip into the app you were in, `⌘Enter` only copies
@@ -61,7 +70,8 @@ Glass (macOS 26+). The architecture follows
 ```
 core/indexing   scan installed .app bundles
 core/matching   fuzzy match scoring
-core/engine     search over the index and the commands
+core/engine     search over the index and the commands, plus the answer
+core/calc       calculator: intent check, parser, number formatting, words
 core/commands   built-in command catalog (names, keywords)
 core/clipboard  clipboard history (in memory), search
 core/emoji      emoji catalog, EN/VI keyword search, recent emojis

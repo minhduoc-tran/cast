@@ -1,7 +1,9 @@
 //! Search engine: holds the indexed apps and the built-in commands, and
-//! answers queries with one ranked list of both. The UI only calls `search`;
-//! it never filters or ranks on its own.
+//! answers queries with one ranked list of both, headed by the answer when
+//! the query is arithmetic (`2+2`). The UI only calls `search`; it never
+//! filters or ranks on its own.
 
+pub use cast_calc::Calculation;
 use cast_commands::{COMMANDS, CommandId, CommandLanguage, CommandSpec};
 use cast_indexing::AppEntry;
 use cast_matching::{SCORE_WORD_PREFIX, match_score};
@@ -16,13 +18,15 @@ const SECONDARY_PENALTY: u32 = 50;
 pub enum SearchHit {
     App(AppEntry),
     Command(CommandId),
+    /// The query worked out: always the first hit when there is one.
+    Calculation(Calculation),
 }
 
 impl SearchHit {
     pub fn as_app(&self) -> Option<&AppEntry> {
         match self {
             Self::App(app) => Some(app),
-            Self::Command(_) => None,
+            Self::Command(_) | Self::Calculation(_) => None,
         }
     }
 }
@@ -49,8 +53,10 @@ impl SearchEngine {
     /// alphabetical, so "Notes" ranks above "Notes Helper" for "no".
     /// On equal scores an app beats a command: an installed app is the more
     /// specific thing to have typed. `language` is the UI's, whose command
-    /// names count fully (see `SECONDARY_PENALTY`).
+    /// names count fully (see `SECONDARY_PENALTY`). An answer to an
+    /// arithmetic query comes first, then the matches as usual.
     pub fn search(&self, query: &str, limit: usize, language: CommandLanguage) -> Vec<SearchHit> {
+        let calculation = cast_calc::eval_query(query).map(SearchHit::Calculation);
         let apps = self.apps.iter().filter_map(|app| {
             match_score(query, &app.name).map(|score| (score, app.name.as_str(), Candidate::App(app)))
         });
@@ -67,14 +73,11 @@ impl SearchEngine {
                 .then_with(|| name_a.len().cmp(&name_b.len()))
                 .then_with(|| name_a.to_lowercase().cmp(&name_b.to_lowercase()))
         });
-        scored
-            .into_iter()
-            .take(limit)
-            .map(|(_, _, candidate)| match candidate {
-                Candidate::App(app) => SearchHit::App(app.clone()),
-                Candidate::Command(id) => SearchHit::Command(id),
-            })
-            .collect()
+        let matches = scored.into_iter().map(|(_, _, candidate)| match candidate {
+            Candidate::App(app) => SearchHit::App(app.clone()),
+            Candidate::Command(id) => SearchHit::Command(id),
+        });
+        calculation.into_iter().chain(matches).take(limit).collect()
     }
 }
 
@@ -128,6 +131,7 @@ mod tests {
             .map(|hit| match hit {
                 SearchHit::App(app) => app.name,
                 SearchHit::Command(id) => id.spec().en.name.to_owned(),
+                SearchHit::Calculation(calc) => format!("= {}", calc.display),
             })
             .collect()
     }
@@ -180,6 +184,14 @@ mod tests {
         assert_eq!(names(&engine, "bat")[0], "Battery Toolkit");
         assert_eq!(names(&engine, "caffeinate"), ["Caffeinated", "Toggle Keep Awake"]);
         assert_eq!(names(&engine, "reboot"), ["Restart"]);
+    }
+
+    #[test]
+    fn arithmetic_puts_the_answer_first() {
+        let engine = SearchEngine::new(vec![app("2048"), app("Calculator")]);
+        assert_eq!(names(&engine, "2+2"), ["= 4"]);
+        assert_eq!(names(&engine, "2048"), ["2048"]);
+        assert_eq!(engine.search("6*7", 1, CommandLanguage::En).len(), 1);
     }
 
     #[test]
