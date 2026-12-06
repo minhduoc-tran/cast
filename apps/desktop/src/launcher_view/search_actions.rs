@@ -1,27 +1,47 @@
-//! Typing, moving the selection, opening the selected app or running the
-//! selected command, Esc.
+//! Typing, moving the selection, opening the selected app or file or running
+//! the selected command, Esc.
 
 use cast_engine::SearchHit;
 use gpui::{Context, Window};
 
 use super::{LauncherMode, LauncherView};
-use crate::app_launcher::open_application;
+use crate::app_launcher::open_path;
+use crate::file_actions::FileAction;
 use crate::result_list_panel::scroll_offset_to_show;
 use crate::ui_strings::command_language;
 
 /// More than fit on screen; the list scrolls through them with ↑↓.
-const SEARCH_RESULT_LIMIT: usize = 50;
+pub(super) const SEARCH_RESULT_LIMIT: usize = 50;
 
 impl LauncherView {
     pub(super) fn on_query_changed(&mut self, query: &str, window: &mut Window, cx: &mut Context<Self>) {
+        // An alias being typed (⌘⇧A): the list stays as it was.
+        if self.alias_edit.is_some() {
+            return cx.notify();
+        }
         if self.is_clipboard_mode() {
             return self.on_clip_query_changed(query, cx);
         }
         if self.is_emoji_mode() {
             return self.on_emoji_query_changed(query, cx);
         }
+        if self.is_file_mode() {
+            return self.on_file_query_changed(query, cx);
+        }
+        if self.is_alias_mode() {
+            return self.on_alias_query_changed(query, cx);
+        }
+
+        if self.make_chip_from_typed(query, cx) {
+            return;
+        }
+        let query = self.full_query(query);
+        if !query.trim().is_empty() {
+            self.scan_files_if_needed(cx);
+        }
         let language = command_language(self.settings.language);
-        self.results = self.engine.search(query, SEARCH_RESULT_LIMIT, language);
+        self.results = self.engine.search(&query, SEARCH_RESULT_LIMIT, language);
+        self.file_action_menu = None;
         self.selected_index = 0;
         self.disarm_command();
         self.scroll_offset = 0;
@@ -35,8 +55,14 @@ impl LauncherView {
     }
 
     pub(super) fn move_selection(&mut self, delta: isize, cx: &mut Context<Self>) {
+        if self.alias_edit.is_some() {
+            return;
+        }
         if self.is_emoji_mode() {
             return self.move_emoji_selection(true, delta, cx);
+        }
+        if self.move_in_file_action_menu(delta, cx) || self.move_in_clip_action_menu(delta, cx) {
+            return;
         }
         let len = if self.is_clipboard_mode() { self.clip_results.len() } else { self.results.len() };
         if len == 0 {
@@ -58,8 +84,19 @@ impl LauncherView {
             }
             return;
         }
+        if self.finish_alias_edit(true, cx) {
+            return;
+        }
         // Holding the Enter that opened the list auto-repeats it.
-        if (self.is_clipboard_mode() || self.is_emoji_mode()) && !self.enter_released_since_list_opened {
+        let is_list_mode =
+            self.is_clipboard_mode() || self.is_emoji_mode() || self.is_file_mode() || self.is_alias_mode();
+        if is_list_mode && !self.enter_released_since_list_opened {
+            return;
+        }
+        if self.is_alias_mode() {
+            return self.start_alias_edit(cx);
+        }
+        if self.run_clip_action_from_menu(window, cx) {
             return;
         }
         if self.is_clipboard_mode() {
@@ -68,13 +105,26 @@ impl LauncherView {
         if self.is_emoji_mode() {
             return self.use_selected_emoji(true, window, cx);
         }
+        if self.run_file_action_from_menu(window, cx) {
+            return;
+        }
         match self.results.get(self.selected_index) {
-            Some(SearchHit::App(app)) => match open_application(&app.path) {
-                Ok(()) => self.hide_launcher(window, cx),
+            Some(hit @ SearchHit::App(app)) => match open_path(&app.path) {
+                Ok(()) => {
+                    let hit = hit.clone();
+                    self.remember_opened(&hit, cx);
+                    self.hide_launcher(window, cx);
+                }
                 Err(error) => eprintln!("cast: could not open {}: {error}", app.path.display()),
             },
             Some(&SearchHit::Command(command)) => self.run_command(command, window, cx),
             Some(SearchHit::Calculation(_)) => self.use_selected_answer(true, window, cx),
+            Some(SearchHit::File(_)) => self.run_file_action(FileAction::Open, window, cx),
+            Some(&SearchHit::Scope(scope)) => self.use_scope(scope, cx),
+            Some(SearchHit::WebSearch(query)) => {
+                let query = query.clone();
+                self.search_web(&query, window, cx);
+            }
             None => {}
         }
     }
@@ -88,21 +138,47 @@ impl LauncherView {
         }
     }
 
-    /// Esc: first clears the query, then leaves the emoji picker or the
+    /// Esc: first closes a ⌘K menu, then clears the query, then takes away a
+    /// prefix chip, then leaves the emoji picker, file search or the
     /// clipboard history (if opened from its command), then hides the launcher.
     pub(super) fn dismiss(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.finish_alias_edit(false, cx) {
+            return;
+        }
+        if self.back_out_of_file_action_menu(cx) || self.close_clip_action_menu(cx) {
+            return;
+        }
         if !self.query_input.read(cx).as_str().is_empty() {
-            self.clear_query(cx);
+            // The text only: the chip stays for the next search.
+            self.query_input.update(cx, |input, cx| input.emplace("", cx));
+        } else if self.scope.is_some() {
+            self.remove_chip(cx);
         } else if self.mode == (LauncherMode::Clipboard { via_hotkey: false }) {
             self.close_clipboard_history(window, cx);
         } else if self.is_emoji_mode() {
             self.close_emoji_picker(window, cx);
+        } else if self.is_file_mode() {
+            self.close_file_search(window, cx);
+        } else if self.is_alias_mode() {
+            self.close_alias_manager(window, cx);
         } else {
             self.hide_launcher(window, cx);
         }
     }
 
+    /// Back to the plain search from any other mode (each is left only if
+    /// it is the one on), before another opens or the launcher hides.
+    pub(super) fn leave_every_mode(&mut self, cx: &mut Context<Self>) {
+        self.leave_clipboard_mode(cx);
+        self.leave_emoji_mode(cx);
+        self.leave_file_mode(cx);
+        self.leave_alias_mode(cx);
+    }
+
+    /// Empty, chip included.
     pub(super) fn clear_query(&mut self, cx: &mut Context<Self>) {
+        self.scope = None;
+        self.alias_edit = None;
         self.query_input.update(cx, |input, cx| input.emplace("", cx));
     }
 }

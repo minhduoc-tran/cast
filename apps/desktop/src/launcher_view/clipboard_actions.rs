@@ -39,7 +39,7 @@ impl LauncherView {
     pub(super) fn open_clipboard_history(&mut self, via_hotkey: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.close_settings(window, cx);
         self.disarm_command();
-        self.leave_emoji_mode(cx);
+        self.leave_every_mode(cx);
         self.read_pasteboard(cx);
         self.mode = LauncherMode::Clipboard { via_hotkey };
         self.clear_query(cx);
@@ -63,6 +63,7 @@ impl LauncherView {
             return;
         }
         self.mode = LauncherMode::Search;
+        self.clip_action_menu = None;
         self.clip_results = Vec::new();
         self.selected_index = 0;
         self.scroll_offset = 0;
@@ -94,6 +95,7 @@ impl LauncherView {
     }
 
     pub(super) fn on_clip_query_changed(&mut self, query: &str, cx: &mut Context<Self>) {
+        self.clip_action_menu = None;
         self.clip_results = self.clip_history.search(query);
         self.selected_index = 0;
         self.scroll_offset = 0;
@@ -102,7 +104,7 @@ impl LauncherView {
 
     /// Re-runs the search after clips were added or removed. The selected
     /// clip stays selected; if it is gone, the one now at its place is.
-    fn refresh_clip_results(&mut self, keep: Option<ClipId>, cx: &mut Context<Self>) {
+    pub(super) fn refresh_clip_results(&mut self, keep: Option<ClipId>, cx: &mut Context<Self>) {
         let query = self.query_input.read(cx).as_str().to_owned();
         self.clip_results = self.clip_history.search(&query);
         let kept = keep.and_then(|id| self.clip_results.iter().position(|result| *result == id));

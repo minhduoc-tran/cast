@@ -30,7 +30,7 @@ impl LauncherView {
     pub(super) fn open_emoji_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.close_settings(window, cx);
         self.disarm_command();
-        self.leave_clipboard_mode(cx);
+        self.leave_every_mode(cx);
         self.mode = LauncherMode::Emoji;
         // Overdraw: a couple of rows past each edge are ready before they scroll in.
         let lines = ListState::new(0, ListAlignment::Top, px(2. * ROW_HEIGHT));

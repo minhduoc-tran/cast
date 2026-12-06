@@ -3,17 +3,21 @@
 //! visible rows follows the selection (see `scroll_offset_to_show`).
 
 use cast_commands::CommandId;
-use cast_engine::SearchHit;
+use cast_engine::{Aliases, SearchHit};
 use gpui::{Div, MouseButton, div, prelude::*, px, svg};
 
 use crate::launcher_layout::{
     CARD_CORNER_RADIUS, LAUNCHER_EXPANDED_HEIGHT, LAUNCHER_PADDING, SEARCH_BAR_HEIGHT, result_panel_width,
 };
 use crate::launcher_theme::LauncherTheme;
+use crate::alias_strings::AliasStrings;
 use crate::app_icon_cache::AppIconCache;
 use crate::clipboard_strings::ClipboardStrings;
+use crate::file_actions::FileActionStrings;
 use crate::keycap_hint::{KEY_DOWN, KEY_ENTER, KEY_ESCAPE, KEY_UP, render_key_hint};
 use crate::result_row::{ResultRowProps, render_result_row, row_icon_size};
+use crate::search_scope_strings::ScopeStrings;
+use crate::web_search_strings::WebSearchStrings;
 use crate::ui_strings::UiStrings;
 
 /// Three bullet lines: "a list of results".
@@ -44,8 +48,19 @@ pub struct ResultListProps<'a> {
     pub scroll_offset: usize,
     pub visible_rows: usize,
     pub armed_command: Option<CommandId>,
+    pub armed_trash: Option<&'a std::path::Path>,
     /// `false` when Enter can only copy an answer (no hotkey: the app quits on hide).
     pub can_paste: bool,
+    /// Shown instead of rows when there are none.
+    pub empty_message: gpui::SharedString,
+    /// The web row's engine ("Google").
+    pub web_engine: &'a str,
+    /// Shown on the rows of apps and commands that have one.
+    pub aliases: &'a Aliases,
+    /// An alias is being typed (⌘⇧A): Enter saves it, Esc cancels.
+    pub is_typing_alias: bool,
+    /// `Manage Aliases`: Enter sets an alias, ⌃X removes it.
+    pub is_alias_mode: bool,
     pub icons: &'a AppIconCache,
     pub theme: &'a LauncherTheme,
     pub strings: &'static UiStrings,
@@ -58,14 +73,20 @@ pub fn render_result_list_panel(props: ResultListProps<'_>) -> impl IntoElement 
         scroll_offset,
         visible_rows,
         armed_command,
+        armed_trash,
         can_paste,
+        empty_message,
+        web_engine,
+        aliases,
+        is_typing_alias,
+        is_alias_mode,
         icons,
         theme,
         strings,
     } = props;
     let rows = div().flex_1().min_h_0().flex().flex_col().gap_1().p_2();
     let rows = if results.is_empty() {
-        rows.child(div().px_3().py_2().text_color(theme.text_muted).child(strings.no_results))
+        rows.child(div().px_3().py_2().text_color(theme.text_muted).child(empty_message))
     } else {
         let visible = results.iter().enumerate().skip(scroll_offset).take(visible_rows);
         rows.children(visible.map(|(index, hit)| {
@@ -73,27 +94,48 @@ pub fn render_result_list_panel(props: ResultListProps<'_>) -> impl IntoElement 
                 hit,
                 is_selected: index == selected_index,
                 armed_command,
+                armed_trash,
+                web_engine,
+                alias: aliases.of(hit),
                 icons,
                 theme,
                 strings,
             })
         }))
     };
-    // Enter opens an app, runs a command, pastes (or copies) an answer.
+    // Enter opens an app or a file, runs a command, pastes (or copies) an answer.
     let clip_strings = ClipboardStrings::for_language(strings.language);
-    let enter_hint = match results.get(selected_index) {
+    let selected = results.get(selected_index);
+    let enter_hint = match selected {
         Some(SearchHit::Command(_)) => strings.hint_run,
         Some(SearchHit::Calculation(_)) if can_paste => clip_strings.hint_paste,
         Some(SearchHit::Calculation(_)) => clip_strings.hint_copy,
+        Some(SearchHit::Scope(_)) => ScopeStrings::for_language(strings.language).hint_use,
+        Some(SearchHit::WebSearch(_)) => WebSearchStrings::for_language(strings.language).hint_search,
         _ => strings.hint_open,
     };
     let enter = render_key_hint(&[KEY_ENTER], enter_hint, theme);
     let close = render_key_hint(&[KEY_ESCAPE], strings.hint_close, theme);
-    // On an answer that Enter pastes, ⌘Enter (copy only) takes ↑↓'s place.
-    let hints = if can_paste && matches!(results.get(selected_index), Some(SearchHit::Calculation(_))) {
-        vec![enter, render_key_hint(&["⌘", KEY_ENTER], clip_strings.hint_copy, theme), close]
-    } else {
-        vec![render_key_hint(&[KEY_UP, KEY_DOWN], strings.hint_select, theme), enter, close]
+    // ↑↓'s place goes to what is worth knowing there: ⌘Enter copies only an
+    // answer that Enter pastes; ⌘K lists a file's actions.
+    let second = match selected {
+        Some(SearchHit::Calculation(_)) if can_paste => Some((&["⌘", KEY_ENTER][..], clip_strings.hint_copy)),
+        Some(SearchHit::File(_)) => Some((&["⌘", "K"][..], FileActionStrings::for_language(strings.language).hint_actions)),
+        _ => None,
+    };
+    let alias_strings = AliasStrings::for_language(strings.language);
+    let hints = match second {
+        _ if is_typing_alias => vec![
+            render_key_hint(&[KEY_ENTER], alias_strings.hint_save, theme),
+            render_key_hint(&[KEY_ESCAPE], alias_strings.hint_cancel, theme),
+        ],
+        _ if is_alias_mode => vec![
+            render_key_hint(&[KEY_ENTER], alias_strings.hint_set, theme),
+            render_key_hint(&["⌃", "X"], alias_strings.hint_remove, theme),
+            render_key_hint(&[KEY_ESCAPE], strings.settings_back_hint, theme),
+        ],
+        Some((keys, hint)) => vec![enter, render_key_hint(keys, hint, theme), close],
+        None => vec![render_key_hint(&[KEY_UP, KEY_DOWN], strings.hint_select, theme), enter, close],
     };
     list_card(theme).child(rows).child(render_shortcut_footer(results.len(), hints, theme, strings))
 }

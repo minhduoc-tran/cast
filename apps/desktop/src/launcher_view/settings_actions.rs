@@ -98,6 +98,9 @@ impl LauncherView {
     pub(crate) fn set_settings_tab(&mut self, tab: SettingsTab, window: &mut Window, cx: &mut Context<Self>) {
         self.close_font_picker(window, cx);
         self.settings_tab = tab;
+        if tab == SettingsTab::Files {
+            self.scan_files_if_needed(cx);
+        }
         cx.notify();
     }
 
@@ -121,7 +124,7 @@ impl LauncherView {
 
     /// Ends recording and puts the old hotkey back. `false` if that failed
     /// (the notice is set; the next hide may quit, with no hotkey left).
-    fn stop_hotkey_recording(&mut self) -> bool {
+    pub(super) fn stop_hotkey_recording(&mut self) -> bool {
         let Some(recording) = self.recording_hotkey.take() else {
             return true;
         };

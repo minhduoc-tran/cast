@@ -50,8 +50,18 @@ fn done_text(command: CommandId, is_vietnamese: bool) -> Option<&'static str> {
         (CommandId::EmptyTrash, false) => "Trash emptied",
         (CommandId::EjectDisks, true) => "Đã tháo ổ đĩa",
         (CommandId::EjectDisks, false) => "Disks ejected",
+        (CommandId::ReloadConfig, true) => "Đã tải lại cấu hình",
+        (CommandId::ReloadConfig, false) => "Config reloaded",
         _ => return None,
     })
+}
+
+/// The config file doesn't parse (or can't be read): nothing was changed.
+pub fn reload_failed_text(language: Language) -> &'static str {
+    match language {
+        Language::Vi => "config.toml bị lỗi: vẫn giữ cấu hình cũ",
+        Language::En => "config.toml has an error: kept the old settings",
+    }
 }
 
 #[cfg(test)]
@@ -73,6 +83,12 @@ mod tests {
     fn one_shot_commands_say_done_or_nothing() {
         assert_eq!(command_hud_text(CommandId::EmptyTrash, &Ok(None), Language::En).as_deref(), Some("Trash emptied"));
         assert_eq!(command_hud_text(CommandId::LockScreen, &Ok(None), Language::En), None);
+    }
+
+    #[test]
+    fn reloading_the_config_says_how_it_went() {
+        assert_eq!(command_hud_text(CommandId::ReloadConfig, &Ok(None), Language::En).as_deref(), Some("Config reloaded"));
+        assert!(reload_failed_text(Language::Vi).contains("giữ cấu hình cũ"));
     }
 
     #[test]

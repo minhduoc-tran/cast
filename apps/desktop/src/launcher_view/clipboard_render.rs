@@ -1,19 +1,28 @@
-//! Drawing clipboard mode: the clip list beside the selected clip.
+//! Drawing clipboard mode: the clip list beside the selected clip (or its
+//! ⌘K menu).
 
+use std::rc::Rc;
 use std::time::SystemTime;
 
-use gpui::{div, prelude::*, px};
+use gpui::{Context, div, prelude::*, px};
 
 use super::LauncherView;
+use crate::clip_action_menu::{ClipActionMenuProps, render_clip_action_menu};
 use crate::clipboard_detail_panel::{ClipboardDetailProps, render_clipboard_detail_panel};
-use crate::clipboard_list_panel::{ClipboardListProps, render_clipboard_list_panel};
+use crate::clipboard_list_panel::{ClipboardListProps, render_clip_icon, render_clipboard_list_panel};
+use crate::result_detail_panel::detail_icon_size;
 use crate::clipboard_strings::ClipboardStrings;
 use crate::launcher_theme::LauncherTheme;
 use crate::result_list_panel::{scroll_offset_to_show, visible_row_count};
 use crate::ui_strings::UiStrings;
 
 impl LauncherView {
-    pub(super) fn render_clipboard_panels(&mut self, theme: &LauncherTheme, strings: &'static UiStrings) -> impl IntoElement {
+    pub(super) fn render_clipboard_panels(
+        &mut self,
+        theme: &LauncherTheme,
+        strings: &'static UiStrings,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let visible_rows = visible_row_count(theme.font_size, theme.inner_gap);
         // A bigger font can leave the selection below the (now shorter) list.
         self.scroll_offset = scroll_offset_to_show(self.selected_index, self.scroll_offset, visible_rows);
@@ -24,6 +33,30 @@ impl LauncherView {
         let clip_strings = ClipboardStrings::for_language(self.settings.language);
         let now = SystemTime::now();
         let selected = self.clip_results.get(self.selected_index).and_then(|id| self.clip_history.get(*id));
+        let view = cx.weak_entity();
+        let on_delete = Rc::new(move |id, _: &mut gpui::Window, cx: &mut gpui::App| {
+            let _ = view.update(cx, |this, cx| this.delete_clip(id, cx));
+        });
+        let can_paste = self.has_global_hotkey();
+        let right = match (self.clip_action_menu.as_ref(), selected) {
+            (Some(menu), Some(entry)) => render_clip_action_menu(ClipActionMenuProps {
+                entry,
+                menu,
+                icon: render_clip_icon(entry, &self.clip_thumbnails, detail_icon_size(theme)),
+                can_paste,
+                theme,
+                clip_strings,
+            })
+            .into_any_element(),
+            _ => render_clipboard_detail_panel(ClipboardDetailProps {
+                selected,
+                thumbnails: &self.clip_thumbnails,
+                now,
+                theme,
+                clip_strings,
+            })
+            .into_any_element(),
+        };
 
         div()
             .flex_1()
@@ -37,18 +70,13 @@ impl LauncherView {
                 scroll_offset: self.scroll_offset,
                 visible_rows,
                 thumbnails: &self.clip_thumbnails,
-                can_paste: self.has_global_hotkey(),
+                can_paste,
+                on_delete,
                 now,
                 theme,
                 strings,
                 clip_strings,
             }))
-            .child(render_clipboard_detail_panel(ClipboardDetailProps {
-                selected,
-                thumbnails: &self.clip_thumbnails,
-                now,
-                theme,
-                clip_strings,
-            }))
+            .child(right)
     }
 }

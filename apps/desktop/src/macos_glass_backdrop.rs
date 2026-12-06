@@ -15,7 +15,8 @@ use objc2_foundation::{NSPoint, NSRect, NSSize};
 use crate::launcher_layout::{CARD_CORNER_RADIUS, CardRect};
 use crate::macos_native_window::gpui_ns_view;
 
-const NS_WINDOW_BELOW: isize = -1;
+/// `NSWindowBelow`: a new subview goes under GPUI's view.
+pub(crate) const NS_WINDOW_BELOW: isize = -1;
 
 pub(crate) fn glass_effect_view_class() -> Option<&'static AnyClass> {
     AnyClass::get(c"NSGlassEffectView")
@@ -106,8 +107,9 @@ pub(crate) fn srgb_color((red, green, blue, alpha): (f64, f64, f64, f64)) -> Opt
     Some(unsafe { msg_send![color_class, colorWithSRGBRed: red, green: green, blue: blue, alpha: alpha] })
 }
 
+/// Shows `view` at `rect` (window points, top-left origin), or hides it.
 /// SAFETY: main thread; `view` is a live NSView.
-unsafe fn place(view: *mut AnyObject, rect: Option<CardRect>, container_height: f64, flipped: bool) {
+pub(crate) unsafe fn place(view: *mut AnyObject, rect: Option<CardRect>, container_height: f64, flipped: bool) {
     let Some(rect) = rect else {
         let _: () = unsafe { msg_send![view, setHidden: Bool::YES] };
         return;

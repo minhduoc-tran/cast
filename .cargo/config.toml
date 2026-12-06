@@ -1,0 +1,6 @@
+# `block 0.1.6` (pulled in by gpui_ce_macos via cocoa/metal) trips a
+# future-incompat lint (rust-lang/rust#74840). It is unmaintained and outside
+# our code, so the per-build reminder is turned off. Check manually with
+# `cargo report future-incompatibilities` after bumping gpui.
+[future-incompat-report]
+frequency = "never"

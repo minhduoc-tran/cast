@@ -14,3 +14,21 @@ license = "MIT"
 lto = "thin"
 codegen-units = 1
 strip = true
+
+# The search runs over tens of thousands of file names at every keystroke:
+# unoptimised, that is ~100 ms of typing lag even in a dev binary. These
+# crates are optimised in dev too; the rest stays quick to compile.
+[profile.dev.package.cast-matching]
+opt-level = 3
+
+[profile.dev.package.cast-engine]
+opt-level = 3
+
+[profile.dev.package.cast-indexing]
+opt-level = 3
+
+# Libraries (gpui's layout and text, PNG decoding for icons) are compiled
+# once and cached, so optimising them costs one slow first compile and makes
+# a dev binary draw and type as smoothly as a release one.
+[profile.dev.package."*"]
+opt-level = 2

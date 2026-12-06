@@ -5,25 +5,68 @@
 use gpui::{Context, MouseButton, Window, div, prelude::*, px};
 use gpui_ce_elements::editable_text::actions::{Enter, Escape, NavDown, NavLeft, NavRight, NavUp};
 
-use super::{CopyWithoutPasting, DeleteClip, LAUNCHER_KEY_CONTEXT, LauncherView, QuitLauncher, ToggleSettings};
+use super::{
+    CopyFile, CopyPath, CopyWithoutPasting, DeleteClip, LAUNCHER_KEY_CONTEXT, LauncherMode, LauncherView,
+    DeleteAllClips, OpenInTerminal, OpenWith, QuickLook, QuitLauncher, SetAlias, ToggleActions, ToggleSettings,
+};
+use crate::clip_action_menu::ClipAction;
+use crate::file_action_menu_view::{FileActionMenuProps, render_file_action_menu};
+use crate::file_actions::FileAction;
+use crate::result_detail_panel::detail_icon_size;
+use crate::result_icon::render_hit_icon;
 use crate::home_screen::{HomeScreenProps, render_home_screen};
 use crate::launcher_layout::LAUNCHER_PADDING;
 use crate::launcher_theme::LauncherTheme;
 use crate::result_detail_panel::{ResultDetailProps, render_result_detail_panel};
 use crate::result_list_panel::{ResultListProps, render_result_list_panel, scroll_offset_to_show, visible_row_count};
-use crate::search_bar::{SearchBarProps, render_search_bar};
+use crate::command_icons::scope_icon;
+use crate::search_bar::{ScopeChip, SearchBarProps, render_search_bar};
+use crate::search_scope_strings::ScopeStrings;
 use crate::settings_panel::{SettingsPanelProps, render_settings_panel};
 use crate::ui_strings::UiStrings;
 
 impl LauncherView {
-    fn render_result_panels(&mut self, theme: &LauncherTheme, strings: &'static UiStrings) -> impl IntoElement {
+    /// The prefix chip, in the main search only; while an alias is typed,
+    /// the app or command it is for.
+    fn scope_chip(&self, strings: &'static UiStrings) -> Option<ScopeChip> {
+        if let Some(chip) = self.alias_chip(strings.language) {
+            return Some(chip);
+        }
+        let scope = self.scope.filter(|_| self.mode == LauncherMode::Search)?;
+        let scope_strings = ScopeStrings::for_language(strings.language);
+        let placeholder = scope_strings.description(scope);
+        Some(ScopeChip { glyph: scope_icon(scope).0, label: scope_strings.chip(scope).into(), placeholder })
+    }
+
+    /// `is_scoped_to_files`: `@file` / `@folder` / `@recent` typed (an
+    /// empty list then reads as in file search).
+    fn render_result_panels(
+        &mut self,
+        is_scoped_to_files: bool,
+        theme: &LauncherTheme,
+        strings: &'static UiStrings,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let visible_rows = visible_row_count(theme.font_size, theme.inner_gap);
         // A bigger font can leave the selection below the (now shorter) list.
         self.scroll_offset = scroll_offset_to_show(self.selected_index, self.scroll_offset, visible_rows);
         // Only the rows on screen need icons; the selection is always one of them.
-        let visible_apps = self.results.iter().skip(self.scroll_offset).take(visible_rows);
-        self.icon_cache.preload(visible_apps.filter_map(|hit| hit.as_app()));
+        let missing = self.icon_cache.start_missing(self.results.iter().skip(self.scroll_offset).take(visible_rows));
+        self.load_missing_icons(missing, cx);
+        // The "Open With" list's app icons, while it shows.
+        let app_icons: Vec<_> = match &self.file_action_menu {
+            Some(menu) if menu.app_selected.is_some() => {
+                menu.apps.iter().map(|app| self.icon_cache.app_icon(&app.path)).collect()
+            }
+            _ => Vec::new(),
+        };
         let selected = self.results.get(self.selected_index);
+        let web_engine = self.web_search_target().name;
+        let empty_message = if self.is_file_mode() || is_scoped_to_files {
+            self.file_search_empty_message(strings)
+        } else {
+            strings.no_results.into()
+        };
 
         div()
             .flex_1()
@@ -36,18 +79,41 @@ impl LauncherView {
                 scroll_offset: self.scroll_offset,
                 visible_rows,
                 armed_command: self.armed_command,
+                armed_trash: self.armed_trash.as_deref(),
                 can_paste: self.has_global_hotkey(),
+                empty_message,
+                web_engine: &web_engine,
+                aliases: self.engine.aliases(),
+                is_typing_alias: self.alias_edit.is_some(),
+                is_alias_mode: self.is_alias_mode(),
                 icons: &self.icon_cache,
                 theme,
                 strings,
             }))
-            .child(render_result_detail_panel(ResultDetailProps {
-                selected,
-                armed_command: self.armed_command,
-                icons: &self.icon_cache,
-                theme,
-                strings,
-            }))
+            .child(match (&self.file_action_menu, selected) {
+                (Some(menu), Some(hit)) => render_file_action_menu(FileActionMenuProps {
+                    hit,
+                    menu,
+                    icon: render_hit_icon(hit, &self.icon_cache, detail_icon_size(theme)),
+                    app_icons,
+                    is_trash_armed: hit.as_file().is_some_and(|file| self.armed_trash.as_ref() == Some(&file.path)),
+                    language: self.settings.language,
+                    theme,
+                })
+                .into_any_element(),
+                _ => render_result_detail_panel(ResultDetailProps {
+                    selected,
+                    file_preview: selected.and_then(|hit| hit.as_file()).and_then(|file| self.file_previews.get(file)),
+                    armed_command: self.armed_command,
+                    web_engine: &web_engine,
+                    alias: selected.and_then(|hit| self.engine.aliases().of(hit)),
+                    is_alias_mode: self.is_alias_mode(),
+                    icons: &self.icon_cache,
+                    theme,
+                    strings,
+                })
+                .into_any_element(),
+            })
     }
 }
 
@@ -60,6 +126,10 @@ impl Render for LauncherView {
         }
         let theme = self.theme();
         let strings = UiStrings::for_language(self.settings.language);
+        let shows_results = !self.is_settings_open && (self.is_expanded || self.is_file_mode());
+        if shows_results && self.file_action_menu.is_none() {
+            self.request_file_preview(cx);
+        }
 
         let search_bar = render_search_bar(
             SearchBarProps {
@@ -69,6 +139,9 @@ impl Render for LauncherView {
                 is_settings_open: self.is_settings_open,
                 is_clipboard_mode: self.is_clipboard_mode(),
                 is_emoji_mode: self.is_emoji_mode(),
+                is_file_mode: self.is_file_mode(),
+                is_alias_mode: self.is_alias_mode(),
+                chip: self.scope_chip(strings),
             },
             cx.listener(|this, _, window, cx| this.toggle_settings(window, cx)),
         )
@@ -86,6 +159,7 @@ impl Render for LauncherView {
                 font_match_count: self.font_matches.len(),
                 home: &home,
                 weather_city_input: &self.weather_city_input,
+                file_scan: self.file_scan_status(),
                 notice: self.settings_notice,
                 focus: &self.settings_focus,
                 theme: &theme,
@@ -94,10 +168,12 @@ impl Render for LauncherView {
             Some(render_settings_panel(props, cx).into_any_element())
         } else if self.is_emoji_mode() {
             self.render_emoji_picker(&theme, cx)
+
         } else if self.is_clipboard_mode() {
-            Some(self.render_clipboard_panels(&theme, strings).into_any_element())
+            Some(self.render_clipboard_panels(&theme, strings, cx).into_any_element())
         } else if self.is_expanded {
-            Some(self.render_result_panels(&theme, strings).into_any_element())
+            let is_scoped_to_files = self.is_scoped_to_files(cx);
+            Some(self.render_result_panels(is_scoped_to_files, &theme, strings, cx).into_any_element())
         } else if self.is_home_enabled() {
             let layout = self.home_layout().visible;
             let props = HomeScreenProps {
@@ -160,16 +236,43 @@ impl Render for LauncherView {
                     this.use_selected_clip(false, window, cx);
                 } else if this.is_emoji_mode() {
                     this.use_selected_emoji(false, window, cx);
+                } else if this.selected_file().is_some() {
+                    this.run_file_action(FileAction::RevealInFinder, window, cx);
                 } else {
                     this.use_selected_answer(false, window, cx);
                 }
             }))
-            .on_action(cx.listener(|this, _: &DeleteClip, _, cx| {
+            .on_action(cx.listener(|this, _: &DeleteClip, window, cx| {
                 // The list is hidden under the settings card.
-                if !this.is_settings_open {
-                    this.delete_selected_clip(cx);
+                if this.is_clipboard_mode() && !this.is_settings_open {
+                    this.run_clip_action(ClipAction::Delete, window, cx);
+                } else if this.is_alias_mode() && !this.is_settings_open && this.alias_edit.is_none() {
+                    this.remove_selected_alias(cx);
+                } else {
+                    this.run_file_action_key(FileAction::MoveToTrash, window, cx);
                 }
             }))
+            .on_action(cx.listener(|this, _: &ToggleActions, _, cx| {
+                if this.is_settings_open {
+                } else if this.is_clipboard_mode() {
+                    this.toggle_clip_action_menu(cx);
+                } else {
+                    this.toggle_file_action_menu(cx);
+                }
+            }))
+            .on_action(cx.listener(|this, _: &DeleteAllClips, window, cx| {
+                if this.is_clipboard_mode() && !this.is_settings_open {
+                    this.run_clip_action(ClipAction::DeleteAll, window, cx);
+                }
+            }))
+            .on_action(cx.listener(|this, _: &OpenWith, window, cx| this.run_file_action_key(FileAction::OpenWith, window, cx)))
+            .on_action(cx.listener(|this, _: &CopyPath, window, cx| this.run_file_action_key(FileAction::CopyPath, window, cx)))
+            .on_action(cx.listener(|this, _: &CopyFile, window, cx| this.run_file_action_key(FileAction::CopyFile, window, cx)))
+            .on_action(cx.listener(|this, _: &OpenInTerminal, window, cx| {
+                this.run_file_action_key(FileAction::OpenInTerminal, window, cx)
+            }))
+            .on_action(cx.listener(|this, _: &QuickLook, window, cx| this.run_file_action_key(FileAction::QuickLook, window, cx)))
+            .on_action(cx.listener(|this, _: &SetAlias, _, cx| this.start_alias_edit(cx)))
             .child(search_bar)
             .children(body)
             .into_any_element()

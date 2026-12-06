@@ -1,5 +1,6 @@
-//! The settings card (⌘, or the slider button in the search bar): a General
-//! tab (hotkey, language) and an Appearance tab (theme and its fine-tuning).
+//! The settings card (⌘, or the slider button in the search bar): General
+//! (hotkey, language), Appearance (theme and its fine-tuning), Home (the
+//! tiles) and Files (what file search covers).
 //! Every change applies at once and is saved; the logic lives in
 //! `launcher_view::settings_actions`.
 
@@ -7,6 +8,7 @@ use crate::global_hotkey_registration::HotkeyTarget;
 use std::path::Path;
 
 use cast_config::LauncherSettings;
+use cast_indexing::FolderProblem;
 use gpui::{
     ClickEvent, Context, Div, ElementId, Entity, FocusHandle, FontWeight, MouseButton, SharedString, Stateful, div,
     prelude::*, px,
@@ -14,11 +16,13 @@ use gpui::{
 use gpui_ce_elements::editable_text::EditableTextState;
 
 use crate::appearance_sliders::AppearanceSlider;
+use crate::file_search_strings::FileSearchStrings;
 use crate::keycap_hint::{KEY_ESCAPE, render_key_hint};
 use crate::launcher_layout::CARD_CORNER_RADIUS;
 use crate::launcher_theme::LauncherTheme;
 use crate::launcher_view::LauncherView;
 use crate::settings_appearance_tab::render_appearance_tab;
+use crate::settings_files_tab::{FileScanStatus, render_files_settings_tab};
 use crate::home_layout_resolution::ResolvedHome;
 use crate::settings_general_tab::render_general_tab;
 use crate::settings_home_tab::render_home_settings_tab;
@@ -30,6 +34,7 @@ pub enum SettingsTab {
     General,
     Appearance,
     Home,
+    Files,
 }
 
 /// A one-line message under the settings rows, until the next change.
@@ -43,6 +48,10 @@ pub enum SettingsNotice {
     SaveFailed,
     /// The file couldn't be read; defaults are in use and it was backed up.
     SettingsFileInvalid,
+    /// Settings → Files: the picked folder can't be scanned.
+    FolderRefused(FolderProblem),
+    /// "Reload from file": the file doesn't parse; nothing changed.
+    ConfigReloadFailed,
 }
 
 impl SettingsNotice {
@@ -54,6 +63,8 @@ impl SettingsNotice {
             Self::HotkeyReserved => strings.notice_hotkey_reserved,
             Self::SaveFailed => strings.notice_save_failed,
             Self::SettingsFileInvalid => strings.notice_settings_file_invalid,
+            Self::FolderRefused(problem) => FileSearchStrings::for_language(strings.language).folder_problem(problem),
+            Self::ConfigReloadFailed => crate::command_hud_text::reload_failed_text(strings.language),
         }
     }
 }
@@ -70,6 +81,7 @@ pub struct SettingsPanelProps<'a> {
     pub font_match_count: usize,
     pub home: &'a ResolvedHome,
     pub weather_city_input: &'a Entity<EditableTextState>,
+    pub file_scan: FileScanStatus<'a>,
     pub notice: Option<SettingsNotice>,
     pub focus: &'a FocusHandle,
     pub theme: &'a LauncherTheme,
@@ -84,6 +96,7 @@ pub fn render_settings_panel(props: SettingsPanelProps<'_>, cx: &mut Context<Lau
         (SettingsTab::General, strings.settings_tab_general),
         (SettingsTab::Appearance, strings.settings_tab_appearance),
         (SettingsTab::Home, strings.settings_tab_home),
+        (SettingsTab::Files, FileSearchStrings::for_language(strings.language).settings_tab),
     ]
     .into_iter()
     .enumerate()
@@ -98,6 +111,7 @@ pub fn render_settings_panel(props: SettingsPanelProps<'_>, cx: &mut Context<Lau
         SettingsTab::General => render_general_tab(&props, cx).into_any_element(),
         SettingsTab::Appearance => render_appearance_tab(&props, cx).into_any_element(),
         SettingsTab::Home => render_home_settings_tab(&props, cx).into_any_element(),
+        SettingsTab::Files => render_files_settings_tab(&props, cx).into_any_element(),
     };
     // Appearance has more rows than the card is tall: the body scrolls.
     let body = div().id("settings-body").flex_1().min_h_0().overflow_y_scroll().pr_2().child(body);
@@ -116,8 +130,26 @@ pub fn render_settings_panel(props: SettingsPanelProps<'_>, cx: &mut Context<Lau
                 .justify_between()
                 .gap_4()
                 .text_color(theme.text_muted)
+                .items_center()
                 .child(div().min_w_0().truncate().child(autosave_note(strings, props.settings_path)))
-                .child(render_key_hint(&[KEY_ESCAPE], strings.settings_back_hint, theme)),
+                .child(
+                    div()
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .gap_3()
+                        .when(props.settings_path.is_some(), |actions| {
+                            actions.child(
+                                choice_chip("reload-config", false, theme)
+                                    .text_color(theme.accent)
+                                    .child(strings.settings_reload_button)
+                                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                                        this.reload_settings_from_panel(window, cx)
+                                    })),
+                            )
+                        })
+                        .child(render_key_hint(&[KEY_ESCAPE], strings.settings_back_hint, theme)),
+                ),
         );
 
     div()

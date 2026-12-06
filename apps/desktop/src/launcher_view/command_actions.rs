@@ -10,7 +10,7 @@ use gpui::{Context, KeyUpEvent, Window};
 
 use super::LauncherView;
 use super::home_actions::ARM_TIMEOUT;
-use crate::command_hud_text::{CommandOutcome, command_hud_text};
+use crate::command_hud_text::{CommandOutcome, command_hud_text, reload_failed_text};
 
 /// A blocking call into `cast_system`.
 type SystemAction = fn() -> CommandOutcome;
@@ -55,6 +55,20 @@ impl LauncherView {
                 self.open_emoji_picker(window, cx);
                 return;
             }
+            CommandId::SearchFiles => {
+                self.enter_released_since_list_opened = false;
+                self.open_file_search(window, cx);
+                return;
+            }
+            CommandId::OpenCamera => {
+                self.open_camera_window(window, cx);
+                return;
+            }
+            CommandId::ManageAliases => {
+                self.enter_released_since_list_opened = false;
+                self.open_alias_manager(window, cx);
+                return;
+            }
             CommandId::ToggleKeepAwake => {
                 let on = !self.keep_awake.is_on();
                 if let Err(error) = self.keep_awake.set(on) {
@@ -63,6 +77,13 @@ impl LauncherView {
                 self.home_status.keep_awake_on = self.keep_awake.is_on();
                 self.show_command_hud(command, &Ok(Some(self.home_status.keep_awake_on)), cx);
             }
+            CommandId::ReloadConfig => match self.reload_settings(window, cx) {
+                Ok(()) => self.show_command_hud(command, &Ok(None), cx),
+                Err(error) => {
+                    eprintln!("cast: reload config: {error}");
+                    self.show_hud(reload_failed_text(self.settings.language), cx);
+                }
+            },
             _ => {}
         }
 
@@ -134,14 +155,20 @@ impl LauncherView {
 
     /// Root key-up listener: a release counts towards confirming.
     pub(super) fn on_key_released(&mut self, event: &KeyUpEvent) {
-        if event.keystroke.key == "enter" {
-            self.enter_released_since_arm = true;
-            self.enter_released_since_list_opened = true;
+        match event.keystroke.key.as_str() {
+            "enter" => {
+                self.enter_released_since_arm = true;
+                self.enter_released_since_list_opened = true;
+            }
+            "x" => self.trash_key_released_since_arm = true,
+            _ => {}
         }
     }
 
+    /// Also a file armed for the Trash (they share the timer).
     pub(super) fn disarm_command(&mut self) {
         self.armed_command = None;
+        self.armed_trash = None;
         self._disarm_timer = None;
     }
 
@@ -181,6 +208,10 @@ fn system_action(command: CommandId) -> Option<SystemAction> {
         CommandId::ToggleKeepAwake
         | CommandId::ClipboardHistory
         | CommandId::SearchEmoji
+        | CommandId::SearchFiles
+        | CommandId::OpenCamera
+        | CommandId::ManageAliases
+        | CommandId::ReloadConfig
         | CommandId::OpenSettings
         | CommandId::QuitCast => {
             return None;

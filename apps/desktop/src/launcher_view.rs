@@ -2,8 +2,13 @@
 //! settings card. Behaviour is split across the child modules; they share
 //! this struct's private fields.
 
+mod alias_actions;
+mod alias_manager_actions;
 mod appearance_actions;
+mod camera_actions;
+mod camera_photo_actions;
 mod card_glass_sync;
+mod clip_action_run;
 mod clip_capture;
 #[cfg(target_os = "macos")]
 mod clip_paste;
@@ -12,14 +17,24 @@ mod clipboard_render;
 mod command_actions;
 mod emoji_actions;
 mod emoji_render;
+mod file_action_run;
+mod file_preview_actions;
+mod file_search_actions;
+mod file_settings_actions;
 mod font_picker_actions;
 mod home_actions;
 mod home_settings_actions;
+mod icon_load_actions;
 mod launcher_render;
 #[cfg(feature = "scroll-bench")]
 mod scroll_bench;
 mod search_actions;
+mod search_scope_actions;
 mod settings_actions;
+mod settings_reload_actions;
+#[cfg(feature = "scroll-bench")]
+mod typing_bench;
+mod web_search_actions;
 mod window_visibility;
 
 use std::path::PathBuf;
@@ -44,7 +59,9 @@ use crate::settings_panel::{SettingsNotice, SettingsTab};
 use cast_clipboard::{ClipId, ClipboardHistory};
 use cast_commands::CommandId;
 use cast_emoji::RecentEmojis;
-use cast_engine::{SearchEngine, SearchHit};
+use cast_engine::{SearchEngine, SearchHit, SearchScope};
+
+pub use camera_actions::PhotoUse;
 
 /// Key context of the launcher root, for the bindings in `main`.
 pub const LAUNCHER_KEY_CONTEXT: &str = "Launcher";
@@ -55,10 +72,23 @@ actions!(cast, [
     /// ⌘Q : quit for real (Esc and clicking away only hide the launcher).
     QuitLauncher,
     /// ⌘Enter in the clipboard history, the emoji picker or on an answer:
-    /// copy only, no paste.
+    /// copy only, no paste. On a file: show it in Finder.
     CopyWithoutPasting,
-    /// ⌃X in the clipboard history: forget the selected clip.
+    /// ⌃X in the clipboard history: forget the selected clip. On a file:
+    /// move it to the Trash (pressed twice).
     DeleteClip,
+    /// ⌘K on a file or folder: its actions (see `file_actions`).
+    ToggleActions,
+    /// ⌘O / ⌘⇧C / ⌘⇧F / ⌘T / ⌘Y on a file or folder.
+    OpenWith,
+    CopyPath,
+    CopyFile,
+    OpenInTerminal,
+    QuickLook,
+    /// ⌘⇧A on an app or command: type a short name that finds it first.
+    SetAlias,
+    /// ⌃⇧X in the clipboard history: forget every clip (pressed twice).
+    DeleteAllClips,
 ]);
 
 /// What the bar searches and the panels list.
@@ -71,12 +101,49 @@ enum LauncherMode {
     Clipboard { via_hotkey: bool },
     /// The emoji picker (from its command; Esc goes back to the search).
     Emoji,
+    /// Files and folders only (from its command; Esc goes back to the search).
+    Files,
+    /// Apps and commands, to give them aliases (from its command; Esc goes
+    /// back to the search).
+    Aliases,
 }
 
 pub struct LauncherView {
     query_input: Entity<EditableTextState>,
     engine: SearchEngine,
-    /// Apps and built-in commands, best match first.
+    /// While ⌘⇧A's alias is being typed (see `alias_actions`).
+    alias_edit: Option<alias_actions::AliasEdit>,
+    /// In `Manage Aliases`: the row to select again once the list refreshes
+    /// after an alias changed.
+    alias_reselect: Option<SearchHit>,
+    /// A prefix turned into a chip in the search bar (`@app ` → "Apps"):
+    /// the query input then holds only what follows it.
+    scope: Option<SearchScope>,
+    /// The default browser's search engine, when `[web]` follows it and it
+    /// could be read (see `web_search_actions`).
+    browser_search: Option<cast_config::SearchTarget>,
+    /// When the file index was last filled; whether a scan is running, and
+    /// the number of the latest one started (see `file_search_actions`).
+    files_scanned_at: Option<std::time::Instant>,
+    is_scanning_files: bool,
+    file_scan_generation: u64,
+    /// From the last scan: folders macOS wouldn't let it read, and folders
+    /// in the settings that no longer exist.
+    unreadable_file_roots: Vec<PathBuf>,
+    missing_file_folders: Vec<String>,
+    /// The folder picker (Settings → Files) is up: losing focus to it must
+    /// not hide the launcher.
+    is_picking_folder: bool,
+    /// What the last few selected files look like inside (the right card).
+    file_previews: crate::file_preview::FilePreviewCache,
+    /// The ⌘K menu of the selected file, while open.
+    file_action_menu: Option<crate::file_actions::FileActionMenu>,
+    /// The file the first ⌃X armed for the Trash, and whether ⌃X has been
+    /// let go since (a held key repeats; a repeat is no second press).
+    armed_trash: Option<PathBuf>,
+    trash_key_released_since_arm: bool,
+    /// Apps, built-in commands and files (or files only, in file search),
+    /// best match first.
     results: Vec<SearchHit>,
     selected_index: usize,
     /// Index of the first visible row in the result list.
@@ -109,6 +176,19 @@ pub struct LauncherView {
     _clipboard_watch: Task<()>,
     /// Waits for the previous app to come back, then types ⌘V.
     _paste_task: Option<Task<()>>,
+    /// `Open Camera`'s window, while open (see `camera_window`).
+    camera_window: Option<gpui::WindowHandle<crate::camera_window::CameraWindow>>,
+    /// The camera's events and photos (made on first use), and what each
+    /// photo asked for is for, oldest first (see `camera_actions`).
+    camera_events: Option<camera_actions::CameraEvents>,
+    pending_photos: std::collections::VecDeque<camera_actions::PhotoUse>,
+    /// ⌘M's choice and the camera last opened, kept while cast runs.
+    camera_mirrored: bool,
+    last_camera_id: Option<String>,
+    /// The camera window's width when it last closed.
+    camera_window_width: f32,
+    /// The selected clip's ⌘K menu, while open.
+    clip_action_menu: Option<crate::clip_action_menu::ClipActionMenu>,
     /// Only while the emoji picker is open.
     emoji_picker: Option<emoji_actions::EmojiPicker>,
     recent_emojis: RecentEmojis,
@@ -199,15 +279,34 @@ impl LauncherView {
         // Runs before key bindings, so the hotkey recorder sees chords like ⌘Q.
         let view = cx.weak_entity();
         let settings_keys = cx.intercept_keystrokes(move |event, window, cx| {
-            let _ = view.update(cx, |this, cx| this.intercept_settings_keystroke(&event.keystroke, window, cx));
+            let _ = view.update(cx, |this, cx| {
+                this.intercept_settings_keystroke(&event.keystroke, window, cx);
+                this.intercept_chip_backspace(&event.keystroke, cx);
+            });
         });
 
         window.focus(&query_input.focus_handle(cx), cx);
+        Self::read_browser_search(settings.web.follows_browser(), cx);
 
         Self {
             query_input,
             // Synchronous scan (~60-120 ms for ~100 apps) before the first frame.
-            engine: SearchEngine::from_installed_apps(),
+            engine: search_scope_actions::startup_engine(settings_path.as_deref(), &settings),
+            alias_edit: None,
+            alias_reselect: None,
+            scope: None,
+            browser_search: None,
+            // Filled in the background, once needed (see `file_search_actions`).
+            files_scanned_at: None,
+            is_scanning_files: false,
+            file_scan_generation: 0,
+            unreadable_file_roots: Vec::new(),
+            missing_file_folders: Vec::new(),
+            is_picking_folder: false,
+            file_previews: Default::default(),
+            file_action_menu: None,
+            armed_trash: None,
+            trash_key_released_since_arm: false,
             results: Vec::new(),
             selected_index: 0,
             scroll_offset: 0,
@@ -227,6 +326,13 @@ impl LauncherView {
             last_pasteboard_change: None,
             _clipboard_watch: Self::start_clipboard_watch(cx),
             _paste_task: None,
+            camera_window: None,
+            camera_events: None,
+            pending_photos: Default::default(),
+            camera_mirrored: true,
+            last_camera_id: None,
+            camera_window_width: crate::camera_window::DEFAULT_CAMERA_WINDOW_WIDTH,
+            clip_action_menu: None,
             emoji_picker: None,
             recent_emojis: RecentEmojis::default(),
             settings,

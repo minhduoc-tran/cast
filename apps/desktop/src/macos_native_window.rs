@@ -145,3 +145,36 @@ pub fn make_borderless(window: &gpui::Window) -> Result<(), String> {
 }
 
 
+
+/// Keeps the camera window above other apps' windows (`NSFloatingWindowLevel`),
+/// like a small mirror, until it is closed.
+pub fn float_above_other_apps(window: &gpui::Window) -> Result<(), String> {
+    const NS_FLOATING_WINDOW_LEVEL: isize = 3;
+    let ns_window = gpui_ns_window(window)?;
+    // SAFETY: main thread; `ns_window` is GPUI's live NSWindow.
+    unsafe {
+        let _: () = msg_send![ns_window, setLevel: NS_FLOATING_WINDOW_LEVEL];
+        let _: () = msg_send![ns_window, setHidesOnDeactivate: Bool::NO];
+    }
+    Ok(())
+}
+
+/// Lets the borderless camera window be resized from its edges, keeping
+/// `aspect` (width, height) and at least `min_width` wide.
+pub fn make_resizable(window: &gpui::Window, min_width: f64, aspect: (f64, f64)) -> Result<(), String> {
+    const NS_WINDOW_STYLE_MASK_RESIZABLE: usize = 1 << 3;
+    let gpui_view = gpui_ns_view(window)?;
+    let ns_window = gpui_ns_window(window)?;
+    let (aspect_width, aspect_height) = aspect;
+    let min_size = NSSize::new(min_width, min_width * aspect_height / aspect_width);
+    // SAFETY: main thread; `ns_window` is GPUI's live NSWindow.
+    unsafe {
+        let mask: usize = msg_send![ns_window, styleMask];
+        let _: () = msg_send![ns_window, setStyleMask: mask | NS_WINDOW_STYLE_MASK_RESIZABLE];
+        // As in `make_borderless`: the style change takes first responder away.
+        let _: Bool = msg_send![ns_window, makeFirstResponder: gpui_view];
+        let _: () = msg_send![ns_window, setContentMinSize: min_size];
+        let _: () = msg_send![ns_window, setContentAspectRatio: NSSize::new(aspect_width, aspect_height)];
+    }
+    Ok(())
+}

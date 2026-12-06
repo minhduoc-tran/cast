@@ -1,12 +1,14 @@
 //! The search bar card: magnifier icon + query input, and a settings button on
 //! the right. While settings are open the input is replaced by their title.
 
-use gpui::{App, ClickEvent, Entity, FontWeight, MouseButton, Window, div, prelude::*, px, rgb_to_hsla, svg};
+use gpui::{App, ClickEvent, Entity, FontWeight, MouseButton, SharedString, Window, div, prelude::*, px, rgb_to_hsla, svg};
 use gpui_ce_elements::editable_text::{EditableTextState, text_input};
 
 use crate::clipboard_strings::ClipboardStrings;
-use crate::command_icons::{CLIPBOARD, SMILEY};
+use crate::alias_strings::AliasStrings;
+use crate::command_icons::{CLIPBOARD, FILE_SEARCH, SMILEY, TAG};
 use crate::emoji_strings::EmojiStrings;
+use crate::file_search_strings::FileSearchStrings;
 use crate::launcher_layout::{CARD_CORNER_RADIUS, SEARCH_BAR_HEIGHT};
 use crate::launcher_theme::LauncherTheme;
 use crate::ui_strings::UiStrings;
@@ -16,6 +18,15 @@ const SEARCH_ICON_SVG: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewB
 const SETTINGS_ICON_SVG: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 5h9v2H3zm13 0h5v2h-5zM12 3h4v6h-4zM3 11h3v2H3zm7 0h11v2H10zM6 9h4v6H6zM3 17h11v2H3zm15 0h3v2h-3zM14 15h4v6h-4z"/></svg>"#;
 const ICON_SIZE: f32 = 20.;
 
+/// A prefix in use (`@app`), or the app an alias is being typed for,
+/// drawn before the input as a tag of its own.
+pub struct ScopeChip {
+    pub glyph: &'static [u8],
+    pub label: SharedString,
+    /// Shown in the empty input after it: what the prefix keeps.
+    pub placeholder: &'static str,
+}
+
 pub struct SearchBarProps<'a> {
     pub query_input: &'a Entity<EditableTextState>,
     pub theme: &'a LauncherTheme,
@@ -23,22 +34,43 @@ pub struct SearchBarProps<'a> {
     pub is_settings_open: bool,
     pub is_clipboard_mode: bool,
     pub is_emoji_mode: bool,
+    pub is_file_mode: bool,
+    pub is_alias_mode: bool,
+    pub chip: Option<ScopeChip>,
 }
 
 pub fn render_search_bar(
     props: SearchBarProps<'_>,
     on_toggle_settings: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> impl IntoElement {
-    let SearchBarProps { query_input, theme, strings, is_settings_open, is_clipboard_mode, is_emoji_mode } = props;
+    let SearchBarProps {
+        query_input,
+        theme,
+        strings,
+        is_settings_open,
+        is_clipboard_mode,
+        is_emoji_mode,
+        is_file_mode,
+        is_alias_mode,
+        chip,
+    } = props;
     let (leading_icon, placeholder) = if is_settings_open {
         (SETTINGS_ICON_SVG, strings.search_placeholder)
     } else if is_emoji_mode {
         (SMILEY, EmojiStrings::for_language(strings.language).placeholder)
     } else if is_clipboard_mode {
         (CLIPBOARD, ClipboardStrings::for_language(strings.language).placeholder)
+    } else if is_file_mode {
+        (FILE_SEARCH, FileSearchStrings::for_language(strings.language).placeholder)
+    } else if let Some(chip) = &chip {
+        let icon = if is_alias_mode { TAG } else { SEARCH_ICON_SVG };
+        (icon, chip.placeholder)
+    } else if is_alias_mode {
+        (TAG, AliasStrings::for_language(strings.language).manager_placeholder)
     } else {
         (SEARCH_ICON_SVG, strings.search_placeholder)
     };
+    let chip = chip.filter(|_| !is_settings_open).map(|chip| render_scope_chip(chip, theme));
 
     let middle = if is_settings_open {
         div()
@@ -99,6 +131,26 @@ pub fn render_search_bar(
                 .h(px(ICON_SIZE))
                 .text_color(theme.text_muted),
         )
+        .children(chip)
         .child(middle)
         .child(settings_button)
+}
+
+/// The badge look of the detail card's kind tag, at the input's height.
+fn render_scope_chip(chip: ScopeChip, theme: &LauncherTheme) -> impl IntoElement {
+    let glyph_size = theme.text_body();
+    div()
+        .flex_none()
+        .flex()
+        .items_center()
+        .gap(px(5.))
+        .px(px(8.))
+        .py(px(3.))
+        .rounded(px(6.))
+        .bg(theme.badge_bg)
+        .text_color(theme.accent)
+        .text_size(theme.text_body())
+        .font_weight(FontWeight::SEMIBOLD)
+        .child(svg().data(chip.glyph).flex_none().size(glyph_size).text_color(theme.accent))
+        .child(chip.label)
 }

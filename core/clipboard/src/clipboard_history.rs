@@ -87,6 +87,11 @@ impl ClipboardHistory {
         true
     }
 
+    /// Forgets every clip (ids keep counting, so an old one never comes back).
+    pub fn clear(&mut self) {
+        self.entries.clear();
+    }
+
     /// Clips containing every word of `query` (marks optional), newest
     /// first; all of them for a blank query.
     pub fn search(&self, query: &str) -> Vec<ClipId> {
@@ -163,6 +168,17 @@ mod tests {
             .into_iter()
             .filter_map(|id| history.get(id)?.text_title())
             .collect()
+    }
+
+    #[test]
+    fn clearing_forgets_every_clip() {
+        let mut history = ClipboardHistory::default();
+        let first = history.push_text("one".into(), None, at(1)).unwrap();
+        history.push_text("two".into(), None, at(2));
+        history.clear();
+        assert!(history.is_empty());
+        assert!(history.get(first).is_none());
+        assert_ne!(history.push_text("one".into(), None, at(3)), Some(first));
     }
 
     #[test]

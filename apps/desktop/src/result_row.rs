@@ -1,14 +1,18 @@
-//! One row of the result list: icon, name, and a kind label on the right
-//! ("App" / "Command" / "Calculator", or the confirm prompt on an armed
-//! command).
+//! One row of the result list: icon, name (a file's folder after it, dimmed),
+//! and a kind label on the right ("App" / "Command" / "Calculator" / "File",
+//! or the confirm prompt on an armed command).
 
 use cast_commands::CommandId;
 use cast_engine::SearchHit;
-use gpui::{FontWeight, SharedString, div, prelude::*};
+use gpui::{FontWeight, SharedString, div, prelude::*, px};
 
 use crate::app_icon_cache::AppIconCache;
+use crate::file_actions::FileActionStrings;
+use crate::file_search_strings::{FileSearchStrings, parent_folder};
 use crate::launcher_theme::LauncherTheme;
 use crate::result_icon::render_hit_icon;
+use crate::search_scope_strings::ScopeStrings;
+use crate::web_search_strings::WebSearchStrings;
 use crate::ui_strings::UiStrings;
 
 /// Icons track the text size: 22pt next to the default 14pt names.
@@ -21,24 +25,51 @@ pub struct ResultRowProps<'a> {
     pub is_selected: bool,
     /// The command waiting for its confirming second Enter, if any.
     pub armed_command: Option<CommandId>,
+    /// The file waiting for its confirming second ⌃X (to the Trash), if any.
+    pub armed_trash: Option<&'a std::path::Path>,
+    /// Named in the web row: "Search Google for …".
+    pub web_engine: &'a str,
+    /// The app's or command's alias, drawn as a tag after its name.
+    pub alias: Option<&'a str>,
     pub icons: &'a AppIconCache,
     pub theme: &'a LauncherTheme,
     pub strings: &'static UiStrings,
 }
 
 pub fn render_result_row(props: ResultRowProps<'_>) -> impl IntoElement {
-    let ResultRowProps { hit, is_selected, armed_command, icons, theme, strings } = props;
+    let ResultRowProps { hit, is_selected, armed_command, armed_trash, web_engine, alias, icons, theme, strings } = props;
     let (name, kind): (SharedString, _) = match hit {
         SearchHit::App(app) => (app.name.clone().into(), strings.row_kind_app),
         SearchHit::Command(command) => (strings.command_text(*command).name.into(), strings.row_kind_command),
         SearchHit::Calculation(calc) => {
             (format!("{} = {}", calc.expression, calc.display).into(), strings.row_kind_calculator)
         }
+        SearchHit::File(file) => (file.name.clone().into(), FileSearchStrings::for_language(strings.language).kind(file)),
+        SearchHit::Scope(scope) => (scope.keyword().into(), ScopeStrings::for_language(strings.language).row_kind),
+        SearchHit::WebSearch(query) => {
+            let web_strings = WebSearchStrings::for_language(strings.language);
+            (web_strings.row_title(web_engine, query).into(), web_strings.row_kind)
+        }
     };
+    // Same-named files ("README.md") are told apart by where they are; a
+    // prefix says what it keeps.
+    let note: Option<SharedString> = match hit {
+        SearchHit::File(file) => Some(parent_folder(&file.path).into()),
+        SearchHit::Scope(scope) => Some(ScopeStrings::for_language(strings.language).description(*scope).into()),
+        _ => None,
+    };
+    let folder = note.map(|note| {
+        // Basis 0: the name takes the room it needs, the note what is left.
+        div().flex_1().min_w_0().truncate().text_size(theme.text_small()).text_color(theme.text_muted).child(note)
+    });
     let is_armed = matches!(hit, SearchHit::Command(command) if armed_command == Some(*command));
+    let is_trash_armed = hit.as_file().is_some_and(|file| armed_trash == Some(file.path.as_path()));
     let kind_label = div().flex_none().text_size(theme.text_small());
     let kind_label = if is_armed {
         kind_label.font_weight(FontWeight::SEMIBOLD).text_color(theme.danger).child(strings.confirm_again)
+    } else if is_trash_armed {
+        let confirm = FileActionStrings::for_language(strings.language).confirm_trash;
+        kind_label.font_weight(FontWeight::SEMIBOLD).text_color(theme.danger).child(confirm)
     } else {
         kind_label.text_color(theme.text_muted).child(kind)
     };
@@ -52,6 +83,29 @@ pub fn render_result_row(props: ResultRowProps<'_>) -> impl IntoElement {
         .rounded_lg()
         .when(is_selected, |row| row.bg(theme.row_selected_bg))
         .child(render_hit_icon(hit, icons, row_icon_size(theme.font_size)))
-        .child(div().flex_1().truncate().font_weight(FontWeight::MEDIUM).child(name))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .items_baseline()
+                .gap_2()
+                .child(div().min_w_0().truncate().font_weight(FontWeight::MEDIUM).child(name))
+                .children(alias.map(|alias| render_alias_tag(alias, theme)))
+                .children(folder),
+        )
         .child(kind_label)
+}
+
+/// The alias after a name, in the look of the search bar's chip.
+fn render_alias_tag(alias: &str, theme: &LauncherTheme) -> impl IntoElement {
+    div()
+        .flex_none()
+        .px(px(6.))
+        .rounded(px(5.))
+        .bg(theme.badge_bg)
+        .text_color(theme.accent)
+        .text_size(theme.text_small())
+        .font_weight(FontWeight::SEMIBOLD)
+        .child(SharedString::from(alias.to_owned()))
 }

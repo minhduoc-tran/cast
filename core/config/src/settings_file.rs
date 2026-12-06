@@ -1,4 +1,5 @@
-//! Reading and writing the settings file (TOML).
+//! Reading and writing the settings file (TOML). Writing edits the file in
+//! place, keeping the user's comments (see `settings_document`).
 //!
 //! Location: `$CAST_CONFIG_PATH` if set, otherwise `~/.config/cast/config.toml`.
 
@@ -8,6 +9,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use crate::LauncherSettings;
+use crate::settings_document::render_settings;
 
 const CONFIG_PATH_ENV: &str = "CAST_CONFIG_PATH";
 
@@ -53,8 +55,9 @@ pub fn load_settings(path: &Path) -> Result<LauncherSettings, SettingsFileError>
 /// file. A symlinked config (dotfile managers) is written through, not
 /// replaced by a regular file.
 pub fn save_settings(path: &Path, settings: &LauncherSettings) -> Result<(), SettingsFileError> {
-    let text = toml::to_string(settings).map_err(SettingsFileError::Serialize)?;
     let path = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let existing = fs::read_to_string(&path).ok();
+    let text = render_settings(existing.as_deref(), settings).map_err(SettingsFileError::Serialize)?;
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(SettingsFileError::Io)?;
     }

@@ -74,6 +74,8 @@ pub struct UiStrings {
     pub channel_green: &'static str,
     pub channel_blue: &'static str,
     pub settings_autosave_note: &'static str,
+    /// Footer button: read the file again after a hand edit.
+    pub settings_reload_button: &'static str,
     pub notice_hotkey_needs_modifier: &'static str,
     pub notice_hotkey_unsupported_key: &'static str,
     pub notice_hotkey_unavailable: &'static str,
@@ -116,7 +118,7 @@ pub fn command_language(language: Language) -> CommandLanguage {
 
 const VIETNAMESE: UiStrings = UiStrings {
     language: Language::Vi,
-    search_placeholder: "Tìm ứng dụng, lệnh, hoặc tính 2+2…",
+    search_placeholder: "Tìm ứng dụng, lệnh…",
     results_suffix: "kết quả",
     hint_select: "Chọn",
     hint_open: "Mở",
@@ -178,6 +180,7 @@ const VIETNAMESE: UiStrings = UiStrings {
     channel_green: "Xanh lá",
     channel_blue: "Xanh dương",
     settings_autosave_note: "Thay đổi được lưu tự động vào",
+    settings_reload_button: "Tải lại từ file",
     notice_hotkey_needs_modifier: "Phím tắt cần ít nhất một phím ⌘, ⌥ hoặc ⌃.",
     notice_hotkey_unsupported_key: "Phím này không dùng làm phím tắt được.",
     notice_hotkey_unavailable: "Không đăng ký được phím tắt này (có thể app khác đang dùng).",
@@ -189,7 +192,7 @@ const VIETNAMESE: UiStrings = UiStrings {
 
 const ENGLISH: UiStrings = UiStrings {
     language: Language::En,
-    search_placeholder: "Search apps, commands, or calculate 2+2…",
+    search_placeholder: "Search apps and commands…",
     results_suffix: "results",
     hint_select: "Select",
     hint_open: "Open",
@@ -251,6 +254,7 @@ const ENGLISH: UiStrings = UiStrings {
     channel_green: "Green",
     channel_blue: "Blue",
     settings_autosave_note: "Changes are saved automatically to",
+    settings_reload_button: "Reload from file",
     notice_hotkey_needs_modifier: "A hotkey needs at least one of ⌘, ⌥ or ⌃.",
     notice_hotkey_unsupported_key: "That key can't be used in a hotkey.",
     notice_hotkey_unavailable: "Couldn't register that hotkey (another app may own it).",

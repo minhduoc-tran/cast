@@ -1,14 +1,16 @@
 //! Left panel in clipboard mode: one row per clip (a thumbnail or text
-//! glyph, the first line, how long ago), newest first, plus the shortcuts.
+//! glyph, the first line, how long ago, and a trash button while the
+//! pointer is over it), newest first, plus the shortcuts.
 
+use std::rc::Rc;
 use std::time::SystemTime;
 
 use cast_clipboard::{ClipContent, ClipEntry, ClipId, ClipboardHistory};
-use gpui::{AnyElement, FontWeight, SharedString, div, prelude::*};
+use gpui::{AnyElement, App, FontWeight, MouseButton, SharedString, Window, div, prelude::*, px, svg};
 
 use crate::clip_thumbnail_cache::ClipThumbnailCache;
 use crate::clipboard_strings::ClipboardStrings;
-use crate::command_icons::CLIPBOARD;
+use crate::command_icons::{CLIPBOARD, TRASH};
 use crate::keycap_hint::{KEY_ENTER, render_key_hint};
 use crate::launcher_theme::LauncherTheme;
 use crate::result_icon::{render_glyph_icon, render_thumbnail_icon};
@@ -19,6 +21,9 @@ use crate::ui_strings::UiStrings;
 /// Background of the text-clip glyph.
 pub const TEXT_CLIP_COLOR: u32 = 0x6b7280;
 
+/// Called with the clip whose trash button was clicked.
+pub type OnDeleteClip = Rc<dyn Fn(ClipId, &mut Window, &mut App)>;
+
 pub struct ClipboardListProps<'a> {
     pub history: &'a ClipboardHistory,
     pub results: &'a [ClipId],
@@ -28,6 +33,8 @@ pub struct ClipboardListProps<'a> {
     pub thumbnails: &'a ClipThumbnailCache,
     /// `false` when Enter can only copy (no hotkey: the app quits on hide).
     pub can_paste: bool,
+    /// A row's trash button was clicked.
+    pub on_delete: OnDeleteClip,
     pub now: SystemTime,
     pub theme: &'a LauncherTheme,
     pub strings: &'static UiStrings,
@@ -47,12 +54,13 @@ pub fn render_clipboard_list_panel(props: ClipboardListProps<'_>) -> impl IntoEl
             Some(render_clip_row(entry, index == props.selected_index, &props))
         }))
     };
+    // ⌘Enter (copy only) and ⌃⇧X (delete all) are in the ⌘K menu.
     let enter_hint = if props.can_paste { clip_strings.hint_paste } else { clip_strings.hint_copy };
-    let mut hints = vec![render_key_hint(&[KEY_ENTER], enter_hint, theme)];
-    if props.can_paste {
-        hints.push(render_key_hint(&["⌘", KEY_ENTER], clip_strings.hint_copy, theme));
-    }
-    hints.push(render_key_hint(&["⌃", "X"], clip_strings.hint_delete, theme));
+    let hints = vec![
+        render_key_hint(&[KEY_ENTER], enter_hint, theme),
+        render_key_hint(&["⌃", "X"], clip_strings.hint_delete, theme),
+        render_key_hint(&["⌘", "K"], clip_strings.hint_actions, theme),
+    ];
 
     list_card(theme).child(rows).child(render_shortcut_footer(results.len(), hints, theme, props.strings))
 }
@@ -61,8 +69,21 @@ fn render_clip_row(entry: &ClipEntry, is_selected: bool, props: &ClipboardListPr
     let (theme, clip_strings) = (props.theme, props.clip_strings);
     let icon_size = row_icon_size(theme.font_size);
     let ago = props.now.duration_since(entry.copied_at).unwrap_or_default();
+    let (id, on_delete) = (entry.id, props.on_delete.clone());
+    let trash = div()
+        .id(("delete-clip", id as usize))
+        .flex_none()
+        .p(px(3.))
+        .rounded(px(4.))
+        .opacity(0.)
+        .group_hover(ROW_GROUP, |trash| trash.opacity(1.))
+        .hover(|trash| trash.bg(theme.badge_bg))
+        .child(svg().data(TRASH).size(theme.text_small()).text_color(theme.danger))
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .on_click(move |_, window, cx| on_delete(id, window, cx));
 
     div()
+        .group(ROW_GROUP)
         .flex()
         .items_center()
         .gap_3()
@@ -73,7 +94,11 @@ fn render_clip_row(entry: &ClipEntry, is_selected: bool, props: &ClipboardListPr
         .child(render_clip_icon(entry, props.thumbnails, icon_size))
         .child(div().flex_1().truncate().font_weight(FontWeight::MEDIUM).child(clip_title(entry, clip_strings)))
         .child(div().flex_none().text_size(theme.text_small()).text_color(theme.text_muted).child(clip_strings.ago(ago)))
+        .child(trash)
 }
+
+/// Each row: hovering it shows its trash button.
+const ROW_GROUP: &str = "clip-row";
 
 /// The first line of a text clip, or "Ảnh 1920×1080".
 pub fn clip_title(entry: &ClipEntry, clip_strings: &ClipboardStrings) -> SharedString {

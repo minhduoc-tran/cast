@@ -1,17 +1,24 @@
 //! Right panel: large icon, name, kind badge and a key/value table for the
-//! selected result (an app's path and version, or what a command does), or
-//! the answer to an arithmetic query (see `calculation_detail_view`).
+//! selected result (an app's path and version, what a command does, a file's
+//! folder, size and date), or the answer to an arithmetic query (see
+//! `calculation_detail_view`).
 
 use cast_commands::CommandId;
-use cast_engine::SearchHit;
-use cast_indexing::AppEntry;
+use cast_engine::{SearchHit, SearchScope};
+use cast_indexing::{AppEntry, FileEntry};
 use gpui::{AnyElement, FontWeight, MouseButton, SharedString, div, prelude::*, px};
 
+use crate::alias_strings::AliasStrings;
 use crate::app_icon_cache::AppIconCache;
 use crate::calculation_detail_view::render_calculation_detail;
+use crate::file_preview::FilePreview;
+use crate::file_preview_view::render_file_preview;
+use crate::file_search_strings::{FileSearchStrings, parent_folder};
 use crate::launcher_layout::{CARD_CORNER_RADIUS, result_panel_width};
 use crate::launcher_theme::LauncherTheme;
 use crate::result_icon::render_hit_icon;
+use crate::search_scope_strings::ScopeStrings;
+use crate::web_search_strings::WebSearchStrings;
 use crate::ui_strings::UiStrings;
 
 /// 48pt next to the default 14pt text.
@@ -22,14 +29,25 @@ const MISSING_VALUE: &str = "—";
 
 pub struct ResultDetailProps<'a> {
     pub selected: Option<&'a SearchHit>,
+    /// The selected file's preview, once loaded.
+    pub file_preview: Option<&'a FilePreview>,
     pub armed_command: Option<CommandId>,
+    /// The web row's engine ("Google").
+    pub web_engine: &'a str,
+    /// The selected app's or command's alias.
+    pub alias: Option<&'a str>,
+    /// In `Manage Aliases` (Enter adds an alias there, not ⌘⇧A).
+    pub is_alias_mode: bool,
     pub icons: &'a AppIconCache,
     pub theme: &'a LauncherTheme,
     pub strings: &'static UiStrings,
 }
 
 pub fn render_result_detail_panel(props: ResultDetailProps<'_>) -> impl IntoElement {
-    let ResultDetailProps { selected, armed_command, icons, theme, strings } = props;
+    let ResultDetailProps {
+        selected, file_preview, armed_command, web_engine, alias, is_alias_mode, icons, theme, strings,
+    } = props;
+    let alias_row = || render_alias_row(alias, is_alias_mode, theme, strings);
     let panel = detail_card(theme);
 
     let Some(hit) = selected else {
@@ -38,21 +56,60 @@ pub fn render_result_detail_panel(props: ResultDetailProps<'_>) -> impl IntoElem
 
     let (name, badge, properties) = match hit {
         SearchHit::App(app) => {
-            (app.name.clone().into(), strings.badge_app, app_properties(app, theme, strings).into_any_element())
+            let properties = app_properties(app, theme, strings).child(alias_row());
+            (app.name.clone().into(), strings.badge_app, properties.into_any_element())
         }
         SearchHit::Command(command) => (
             strings.command_text(*command).name.into(),
             strings.badge_command,
-            command_properties(*command, armed_command == Some(*command), theme, strings).into_any_element(),
+            command_properties(*command, armed_command == Some(*command), theme, strings).child(alias_row()).into_any_element(),
         ),
         SearchHit::Calculation(calc) => (
             strings.row_kind_calculator.into(),
             strings.badge_calculator,
             render_calculation_detail(calc, theme, strings).into_any_element(),
         ),
+        SearchHit::File(file) => {
+            let file_strings = FileSearchStrings::for_language(strings.language);
+            let preview = file_preview.and_then(|preview| render_file_preview(preview, file_strings.preview_more, theme));
+            // The preview takes the room the details leave.
+            let properties = div()
+                .flex_1()
+                .min_h_0()
+                .flex()
+                .flex_col()
+                .gap_4()
+                .children(preview)
+                .child(file_properties(file, theme, file_strings))
+                .into_any_element();
+            (file.name.clone().into(), file_strings.kind(file), properties)
+        }
+        SearchHit::Scope(scope) => {
+            let scope_strings = ScopeStrings::for_language(strings.language);
+            let properties = scope_properties(*scope, theme, scope_strings).into_any_element();
+            (scope.keyword().into(), scope_strings.badge, properties)
+        }
+        SearchHit::WebSearch(query) => {
+            let web_strings = WebSearchStrings::for_language(strings.language);
+            let properties = web_search_properties(web_engine, theme, web_strings).into_any_element();
+            (web_strings.row_title(web_engine, query).into(), web_strings.badge, properties)
+        }
     };
     let icon = render_hit_icon(hit, icons, detail_icon_size(theme));
     panel.child(render_detail_header(icon, name, badge, theme)).child(properties)
+}
+
+/// "Alias: vs", or how to add one.
+fn render_alias_row(
+    alias: Option<&str>,
+    is_alias_mode: bool,
+    theme: &LauncherTheme,
+    strings: &'static UiStrings,
+) -> impl IntoElement {
+    let alias_strings = AliasStrings::for_language(strings.language);
+    let none = if is_alias_mode { alias_strings.detail_none_in_manager } else { alias_strings.detail_none };
+    let value = alias.unwrap_or(none).to_owned();
+    render_property_row(alias_strings.detail_label, value.into(), theme)
 }
 
 /// The right card: fixed width, rounded and bordered, with roomy padding.
@@ -85,6 +142,22 @@ fn app_properties(app: &AppEntry, theme: &LauncherTheme, strings: &'static UiStr
         .child(render_property_row(strings.detail_bundle_id, optional(&app.bundle_id).into(), theme))
 }
 
+/// Kind, folder, size (files only) and when it last changed.
+fn file_properties(file: &FileEntry, theme: &LauncherTheme, strings: &'static FileSearchStrings) -> gpui::Div {
+    // A package (`.pages`) is a folder on disk: its size isn't known.
+    let has_size = !file.is_folder && !file.is_package;
+    let size = has_size.then(|| render_property_row(strings.detail_size, strings.size(file.size).into(), theme));
+    let modified = file.modified.and_then(|time| strings.date(time)).unwrap_or_else(|| MISSING_VALUE.to_owned());
+    div()
+        .flex()
+        .flex_col()
+        .gap_3()
+        .child(render_property_row(strings.detail_kind, strings.kind_detail(file).into(), theme))
+        .child(render_property_row(strings.detail_where, parent_folder(&file.path).into(), theme))
+        .children(size)
+        .child(render_property_row(strings.detail_modified, modified.into(), theme))
+}
+
 /// What the command does, then its kind and whether it asks to confirm.
 fn command_properties(
     command: CommandId,
@@ -109,6 +182,27 @@ fn command_properties(
                     .child(strings.confirm_again),
             )
         })
+}
+
+/// What the row does, the engine, and where it opens.
+fn web_search_properties(engine: &str, theme: &LauncherTheme, strings: &'static WebSearchStrings) -> gpui::Div {
+    div()
+        .flex()
+        .flex_col()
+        .gap_3()
+        .child(div().text_size(theme.text_small()).child(strings.description))
+        .child(render_property_row(strings.detail_engine, engine.to_owned().into(), theme))
+        .child(render_property_row(strings.detail_opens_in, strings.default_browser.into(), theme))
+}
+
+/// What a prefix keeps, and an example of it typed.
+fn scope_properties(scope: SearchScope, theme: &LauncherTheme, strings: &'static ScopeStrings) -> gpui::Div {
+    div()
+        .flex()
+        .flex_col()
+        .gap_3()
+        .child(div().text_size(theme.text_small()).child(strings.description(scope)))
+        .child(render_property_row(strings.detail_example, strings.example(scope).into(), theme))
 }
 
 /// Big icon, then the name over a small kind badge.

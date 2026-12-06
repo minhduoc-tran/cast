@@ -1,6 +1,7 @@
 //! Result icons. Apps: the real icon from the bundle when available,
-//! otherwise a coloured rounded square with the name's first letter.
-//! Commands: their glyph on a coloured rounded square; the calculator's too.
+//! otherwise a coloured rounded square with the name's first letter. Files
+//! and folders: Finder's icon for their type, or a plain glyph. Commands:
+//! their glyph on a coloured rounded square; the calculator's too.
 
 use cast_commands::CommandId;
 use cast_engine::SearchHit;
@@ -8,7 +9,9 @@ use cast_indexing::AppEntry;
 use gpui::{AnyElement, FontWeight, div, img, prelude::*, px, rgb, svg};
 
 use crate::app_icon_cache::AppIconCache;
-use crate::command_icons::{CALCULATOR, CALCULATOR_COLOR, command_icon};
+use crate::command_icons::{
+    CALCULATOR, CALCULATOR_COLOR, DOCUMENT, FILE_COLOR, FOLDER, GLOBE, WEB_COLOR, command_icon, scope_icon,
+};
 
 /// Corner radius of the drawn (non-bundle) icons, relative to their size.
 const ICON_CORNER_RATIO: f32 = 0.24;
@@ -17,9 +20,19 @@ const GLYPH_RATIO: f32 = 0.58;
 
 pub fn render_hit_icon(hit: &SearchHit, icons: &AppIconCache, size: f32) -> AnyElement {
     match hit {
-        SearchHit::App(app) => render_app_icon(app, icons, size),
+        SearchHit::App(app) => render_app_icon(hit, app, icons, size),
         SearchHit::Command(command) => render_command_icon(*command, size).into_any_element(),
         SearchHit::Calculation(_) => render_glyph_icon(CALCULATOR, CALCULATOR_COLOR, size).into_any_element(),
+        SearchHit::WebSearch(_) => render_glyph_icon(GLOBE, WEB_COLOR, size).into_any_element(),
+        SearchHit::Scope(scope) => {
+            let (glyph, color) = scope_icon(*scope);
+            render_glyph_icon(glyph, color, size).into_any_element()
+        }
+        SearchHit::File(file) => match icons.get(hit) {
+            Some(icon) => img(icon).flex_none().size(px(size)).into_any_element(),
+            None if icons.is_loading(hit) => div().flex_none().size(px(size)).into_any_element(),
+            None => render_glyph_icon(if file.is_folder { FOLDER } else { DOCUMENT }, FILE_COLOR, size).into_any_element(),
+        },
     }
 }
 
@@ -56,10 +69,12 @@ const ICON_COLORS: [u32; 8] = [
     0x1e88e5, 0x0a66c2, 0x25a366, 0xe8833a, 0x8e5cd9, 0xd94a6b, 0x2b9bb0, 0x6b7280,
 ];
 
-/// Expects `icons.preload` to have run for `app` this frame.
-fn render_app_icon(app: &AppEntry, icons: &AppIconCache, size: f32) -> AnyElement {
-    match icons.get(&app.path) {
+/// The bundle's icon; its place kept empty while it loads; a letter tile
+/// when it has none.
+fn render_app_icon(hit: &SearchHit, app: &AppEntry, icons: &AppIconCache, size: f32) -> AnyElement {
+    match icons.get(hit) {
         Some(icon) => img(icon).flex_none().w(px(size)).h(px(size)).into_any_element(),
+        None if icons.is_loading(hit) => div().flex_none().size(px(size)).into_any_element(),
         None => render_letter_icon(&app.name, size).into_any_element(),
     }
 }

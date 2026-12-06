@@ -1,7 +1,11 @@
 //! The settings model. Every field has a default, so a missing file, a
 //! missing key or a key from an older version all still load.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
+
+use crate::{FileSearchSettings, WebSearchSettings};
 
 /// Option+Space: free by default on macOS (Spotlight owns Cmd+Space).
 pub const DEFAULT_HOTKEY: &str = "alt+space";
@@ -22,6 +26,14 @@ pub struct LauncherSettings {
     pub appearance: AppearanceOverrides,
     /// The tile strip shown under the bar while the query is empty.
     pub home: HomeSettings,
+    /// What file search covers besides the home folder.
+    pub files: FileSearchSettings,
+    /// Where "Search the web for …" goes.
+    pub web: WebSearchSettings,
+    /// Short names that open an app or run a command: alias → its name
+    /// (`vs = "Visual Studio Code"`). Set from the launcher with the
+    /// `Manage Aliases` command or ⌘⇧A.
+    pub aliases: BTreeMap<String, String>,
 }
 
 impl Default for LauncherSettings {
@@ -33,6 +45,9 @@ impl Default for LauncherSettings {
             theme: ThemeId::default(),
             appearance: AppearanceOverrides::default(),
             home: HomeSettings::default(),
+            files: FileSearchSettings::default(),
+            web: WebSearchSettings::default(),
+            aliases: BTreeMap::new(),
         }
     }
 }
@@ -187,6 +202,12 @@ mod tests {
                 ..Default::default()
             },
             home: HomeSettings { enabled: false, ..Default::default() },
+            files: FileSearchSettings {
+                extra_folders: vec![crate::ScanFolder::new("~/working", Some("Ym9v".into()))],
+                ..Default::default()
+            },
+            web: WebSearchSettings { search_engine: "duckduckgo".into() },
+            aliases: BTreeMap::from([("vs".into(), "Visual Studio Code".into()), ("trình duyệt".into(), "Safari".into())]),
         };
         let text = toml::to_string(&settings).unwrap();
         assert_eq!(toml::from_str::<LauncherSettings>(&text).unwrap(), settings);

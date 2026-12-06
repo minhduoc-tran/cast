@@ -40,7 +40,7 @@ pub enum PasteboardClip {
     Image(Vec<u8>),
 }
 
-fn general_pasteboard() -> Option<*mut AnyObject> {
+pub(crate) fn general_pasteboard() -> Option<*mut AnyObject> {
     let class = AnyClass::get(c"NSPasteboard")?;
     // SAFETY: class method returning the shared (autoreleased) pasteboard.
     let pasteboard: *mut AnyObject = unsafe { msg_send![class, generalPasteboard] };

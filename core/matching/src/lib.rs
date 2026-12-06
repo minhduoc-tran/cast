@@ -5,7 +5,8 @@
 //! > substring anywhere.
 //!
 //! Vietnamese tone and vowel marks are ignored on both sides, so "khoa"
-//! finds "Khoá màn hình" (people often type without them).
+//! finds "Khoá màn hình" (people often type without them). `-` and `_` read
+//! as spaces, so "phase chapter" finds "phase-chapter.md".
 
 pub const SCORE_EXACT: u32 = 1000;
 pub const SCORE_PREFIX: u32 = 800;
@@ -14,22 +15,40 @@ pub const SCORE_INITIALS: u32 = 500;
 pub const SCORE_SUBSTRING: u32 = 300;
 
 pub fn match_score(query: &str, name: &str) -> Option<u32> {
-    let query = fold(query.trim());
+    match_folded(&fold(query.trim()), &fold(name))
+}
+
+/// [`match_score`] for text already passed through [`fold`] (the query also
+/// trimmed): for long lists folded once up front, like the file index.
+/// Allocates nothing: it runs on every name of the file index (tens of
+/// thousands) at each keystroke.
+pub fn match_folded(query: &str, name: &str) -> Option<u32> {
     if query.is_empty() {
         return None;
     }
-    let name = fold(name);
+    match_word_start(query, name).or_else(|| {
+        if initials_start_with(name, query) {
+            Some(SCORE_INITIALS)
+        } else if name.contains(query) {
+            Some(SCORE_SUBSTRING)
+        } else {
+            None
+        }
+    })
+}
 
-    if name == query {
+/// Only the top tiers of [`match_folded`]: exact, prefix, or the start of
+/// a later word. For lists where a weaker hit is no hit (files in the main
+/// search), skipping the initials and substring checks.
+pub fn match_word_start(query: &str, name: &str) -> Option<u32> {
+    if query.is_empty() {
+        None
+    } else if name == query {
         Some(SCORE_EXACT)
-    } else if name.starts_with(&query) {
+    } else if name.starts_with(query) {
         Some(SCORE_PREFIX)
-    } else if words(&name).any(|word| word.starts_with(&query)) {
+    } else if word_starts(name).any(|start| name[start..].starts_with(query)) {
         Some(SCORE_WORD_PREFIX)
-    } else if initials(&name).starts_with(&query) {
-        Some(SCORE_INITIALS)
-    } else if name.contains(&query) {
-        Some(SCORE_SUBSTRING)
     } else {
         None
     }
@@ -48,12 +67,14 @@ const MARKED_VOWELS: [(&str, char); 6] = [
 /// Combining accents, for text in decomposed form (e.g. "a" + U+0301).
 const COMBINING_MARKS: std::ops::RangeInclusive<char> = '\u{300}'..='\u{36f}';
 
-/// Lowercase without Vietnamese marks: "Khoá Đồng" → "khoa dong".
+/// Lowercase without Vietnamese marks, `-` and `_` as spaces:
+/// "Khoá Đồng" → "khoa dong", "training_feedback" → "training feedback".
 pub fn fold(text: &str) -> String {
     text.chars()
         .flat_map(char::to_lowercase)
         .filter_map(|c| match c {
             'đ' => Some('d'),
+            '-' | '_' => Some(' '),
             c if c.is_ascii() => Some(c),
             c if COMBINING_MARKS.contains(&c) => None,
             c => Some(MARKED_VOWELS.iter().find(|(marked, _)| marked.contains(c)).map_or(c, |&(_, plain)| plain)),
@@ -61,13 +82,32 @@ pub fn fold(text: &str) -> String {
         .collect()
 }
 
-/// Words split on spaces and common separators: "Visual Studio Code", "zoom.us".
+/// Between words: "Visual Studio Code", "zoom.us" (`fold` already made
+/// `-` and `_` spaces; they stay for unfolded names).
+const SEPARATORS: [char; 5] = [' ', '-', '_', '.', '/'];
+
 fn words(name: &str) -> impl Iterator<Item = &str> {
-    name.split([' ', '-', '_', '.', '/']).filter(|word| !word.is_empty())
+    name.split(SEPARATORS).filter(|word| !word.is_empty())
 }
 
-fn initials(name: &str) -> String {
-    words(name).filter_map(|word| word.chars().next()).collect()
+/// Where each later word begins, so a query of several words ("brief
+/// shared") can start there too.
+fn word_starts(name: &str) -> impl Iterator<Item = usize> + '_ {
+    name.char_indices().filter(|(_, c)| SEPARATORS.contains(c)).map(|(index, c)| index + c.len_utf8())
+}
+
+/// Whether the words' first letters begin with `query` ("vsc" for "Visual
+/// Studio Code"), without building that string.
+fn initials_start_with(name: &str, query: &str) -> bool {
+    let mut wanted = query.chars();
+    for initial in words(name).filter_map(|word| word.chars().next()) {
+        match wanted.next() {
+            None => return true,
+            Some(letter) if letter == initial => {}
+            Some(_) => return false,
+        }
+    }
+    wanted.next().is_none()
 }
 
 #[cfg(test)]
@@ -120,5 +160,12 @@ mod tests {
     #[test]
     fn separators_split_words() {
         assert_eq!(match_score("us", "zoom.us"), Some(SCORE_WORD_PREFIX));
+    }
+
+    #[test]
+    fn dashes_and_underscores_match_spaces() {
+        assert_eq!(match_score("phase chapter", "phase-chapter-brief.md"), Some(SCORE_PREFIX));
+        assert_eq!(match_score("training feedback", "training_feedback.md"), Some(SCORE_PREFIX));
+        assert_eq!(match_score("brief-shared", "phase chapter brief shared"), Some(SCORE_WORD_PREFIX));
     }
 }

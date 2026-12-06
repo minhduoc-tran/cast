@@ -793,7 +793,9 @@ name = "cast-cli"
 version = "0.1.0"
 dependencies = [
  "cast-commands",
+ "cast-config",
  "cast-engine",
+ "cast-indexing",
 ]
 
 [[package]]
@@ -813,6 +815,7 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "toml",
+ "toml_edit",
 ]
 
 [[package]]
@@ -820,6 +823,8 @@ name = "cast-desktop"
 version = "0.1.0"
 dependencies = [
  "async-channel",
+ "base64 0.22.1",
+ "block2 0.6.2",
  "cast-calc",
  "cast-clipboard",
  "cast-commands",
@@ -840,6 +845,7 @@ dependencies = [
  "objc2 0.6.5",
  "objc2-foundation 0.3.2",
  "raw-window-handle",
+ "serde_json",
 ]
 
 [[package]]
@@ -5951,6 +5957,7 @@ dependencies = [
  "indexmap",
  "toml_datetime",
  "toml_parser",
+ "toml_writer",
  "winnow",
 ]
 

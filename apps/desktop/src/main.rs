@@ -1,6 +1,14 @@
+mod alias_strings;
 mod app_icon_cache;
 mod app_launcher;
+mod browser_search_engine;
 mod calculation_detail_view;
+mod camera_capture;
+mod camera_panel;
+mod camera_shutter_geometry;
+mod camera_strings;
+mod camera_window;
+mod clip_action_menu;
 mod clip_image_processing;
 mod clip_thumbnail_cache;
 mod clipboard_detail_panel;
@@ -11,6 +19,12 @@ mod command_icons;
 mod emoji_grid_layout;
 mod emoji_grid_panel;
 mod emoji_strings;
+mod file_action_menu_view;
+mod file_actions;
+mod file_preview;
+mod file_preview_view;
+mod file_search_strings;
+mod firefox_search_engine;
 mod font_picker;
 mod appearance_sliders;
 mod global_hotkey_registration;
@@ -31,6 +45,20 @@ mod memory_relief;
 #[cfg(target_os = "macos")]
 mod macos_app_icon;
 #[cfg(target_os = "macos")]
+mod macos_camera_devices;
+#[cfg(target_os = "macos")]
+mod macos_camera_frame_grabber;
+#[cfg(target_os = "macos")]
+mod macos_camera_preview;
+#[cfg(target_os = "macos")]
+mod macos_camera_session_setup;
+#[cfg(target_os = "macos")]
+mod macos_file_operations;
+#[cfg(target_os = "macos")]
+mod macos_folder_bookmark;
+#[cfg(target_os = "macos")]
+mod macos_open_with;
+#[cfg(target_os = "macos")]
 mod macos_glass_backdrop;
 #[cfg(target_os = "macos")]
 mod macos_hud_panel;
@@ -45,7 +73,10 @@ mod result_icon;
 mod result_list_panel;
 mod result_row;
 mod search_bar;
+mod search_scope_strings;
+mod web_search_strings;
 mod settings_appearance_tab;
+mod settings_files_tab;
 mod settings_general_tab;
 mod settings_home_tab;
 mod settings_panel;
@@ -56,7 +87,10 @@ use gpui::{App, Bounds, KeyBinding, QuitMode, WindowBounds, WindowHandle, Window
 use gpui_ce_elements::editable_text::actions::{DEFAULT_INPUT_CONTEXT, default_bindings};
 
 use launcher_layout::{LAUNCHER_EXPANDED_HEIGHT, LAUNCHER_WIDTH};
-use launcher_view::{CopyWithoutPasting, DeleteClip, LAUNCHER_KEY_CONTEXT, LauncherView, QuitLauncher, ToggleSettings};
+use launcher_view::{
+    CopyFile, CopyPath, CopyWithoutPasting, DeleteAllClips, DeleteClip, LAUNCHER_KEY_CONTEXT, LauncherView, OpenInTerminal, OpenWith,
+    QuickLook, QuitLauncher, SetAlias, ToggleActions, ToggleSettings,
+};
 
 fn main() {
     gpui_platform::application()
@@ -75,7 +109,16 @@ fn open_launcher_window(cx: &mut App) {
         KeyBinding::new("cmd-q", QuitLauncher, Some(LAUNCHER_KEY_CONTEXT)),
         KeyBinding::new("cmd-enter", CopyWithoutPasting, Some(LAUNCHER_KEY_CONTEXT)),
         KeyBinding::new("ctrl-x", DeleteClip, Some(LAUNCHER_KEY_CONTEXT)),
+        KeyBinding::new("ctrl-shift-x", DeleteAllClips, Some(LAUNCHER_KEY_CONTEXT)),
+        KeyBinding::new("cmd-k", ToggleActions, Some(LAUNCHER_KEY_CONTEXT)),
+        KeyBinding::new("cmd-o", OpenWith, Some(LAUNCHER_KEY_CONTEXT)),
+        KeyBinding::new("cmd-shift-c", CopyPath, Some(LAUNCHER_KEY_CONTEXT)),
+        KeyBinding::new("cmd-shift-f", CopyFile, Some(LAUNCHER_KEY_CONTEXT)),
+        KeyBinding::new("cmd-t", OpenInTerminal, Some(LAUNCHER_KEY_CONTEXT)),
+        KeyBinding::new("cmd-y", QuickLook, Some(LAUNCHER_KEY_CONTEXT)),
+        KeyBinding::new("cmd-shift-a", SetAlias, Some(LAUNCHER_KEY_CONTEXT)),
     ]);
+    cx.bind_keys(camera_window::camera_key_bindings());
 
     // Always full size: with an empty query only the bar is drawn and the rest
     // of the transparent window shows nothing, so typing never resizes it.
@@ -119,6 +162,8 @@ fn open_launcher_window(cx: &mut App) {
     let _ = window_handle.update(cx, |view, window, cx| view.show_launcher(window, cx));
     #[cfg(feature = "scroll-bench")]
     let _ = window_handle.update(cx, |view, window, cx| view.start_scroll_bench(window, cx));
+    #[cfg(feature = "scroll-bench")]
+    let _ = window_handle.update(cx, |view, window, cx| view.start_typing_bench(window, cx));
 }
 
 /// Frameless window, glass under the cards, theme appearance, and no Dock

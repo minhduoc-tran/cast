@@ -24,9 +24,15 @@ impl LauncherView {
             // Becoming active by any route (hotkey, Finder, `open -a`) counts as shown.
             self.is_visible = true;
             self.has_been_active_since_show = true;
-        } else if self.has_been_active_since_show && !cfg!(feature = "scroll-bench") {
+        } else if self.has_been_active_since_show && !cfg!(feature = "scroll-bench") && !self.is_away_for_a_dialog() {
             self.hide_launcher(window, cx);
         }
+    }
+
+    /// Focus went to a dialog that is part of using cast: the folder picker,
+    /// or macOS asking for file access during the first scan.
+    fn is_away_for_a_dialog(&self) -> bool {
+        self.is_picking_folder || (self.is_scanning_files && self.files_scanned_at.is_none())
     }
 
     fn shrink_window_while_hidden(&mut self, window: &mut Window) {
@@ -53,10 +59,12 @@ impl LauncherView {
     }
 
     /// Hidden is the launcher's usual state, so it holds as little as it can
-    /// then: icons (and their GPU textures) and the font list go, and freed
+    /// then: icons and file previews (and their GPU textures) and the font
+    /// list go, and freed
     /// heap pages go back to the OS. All of it reloads on demand.
     fn release_memory_while_hidden(&mut self, window: &mut Window) {
-        for image in self.icon_cache.take_all().into_iter().chain(self.clip_thumbnails.take_all()) {
+        let pictures = self.file_previews.take_pictures();
+        for image in self.icon_cache.take_all().into_iter().chain(self.clip_thumbnails.take_all()).chain(pictures) {
             let _ = window.drop_image(image);
         }
         self.font_families = None;
@@ -82,6 +90,8 @@ impl LauncherView {
         cx.activate(true);
         window.activate();
         window.focus(&self.query_input.focus_handle(cx), cx);
+        self.rescan_files_if_stale(cx);
+        self.refresh_browser_search(cx);
         cx.notify();
         // Glass only once the cards it sits under have been drawn.
         let view = cx.weak_entity();
@@ -93,15 +103,24 @@ impl LauncherView {
     /// Resets to an empty bar, then hides the whole app, which hands focus
     /// back to the app that was in front before.
     pub(super) fn hide_launcher(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.put_launcher_away(true, window, cx);
+    }
+
+    /// Hides the launcher window; with `hide_app`, the whole app too (but
+    /// never while the camera window is open: it would go with it), after
+    /// resetting to an empty bar. Without (the camera window takes over),
+    /// the search stays as it was, to come back to (like Raycast's ‹).
+    pub(super) fn put_launcher_away(&mut self, hide_app: bool, window: &mut Window, cx: &mut Context<Self>) {
         if !self.is_visible {
             return;
         }
-        // Closing settings also puts back a hotkey suspended for recording.
-        self.close_settings(window, cx);
-        self.leave_clipboard_mode(cx);
-        self.leave_emoji_mode(cx);
-        self.clear_query(cx);
-        if !self.has_global_hotkey() {
+        if hide_app {
+            // Closing settings also puts back a hotkey suspended for recording.
+            self.close_settings(window, cx);
+            self.leave_every_mode(cx);
+            self.clear_query(cx);
+        }
+        if hide_app && !self.has_global_hotkey() && self.camera_window.is_none() {
             cx.quit();
             return;
         }
@@ -124,7 +143,10 @@ impl LauncherView {
                         view.release_memory_while_hidden(window);
                         view.shrink_window_while_hidden(window);
                     });
-                    cx.hide();
+                    let has_camera_window = view.upgrade().is_some_and(|view| view.read(cx).camera_window.is_some());
+                    if hide_app && !has_camera_window {
+                        cx.hide();
+                    }
                 }
             });
         });

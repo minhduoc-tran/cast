@@ -24,7 +24,11 @@ pub enum CommandId {
     ToggleMute,
     ClipboardHistory,
     SearchEmoji,
+    SearchFiles,
+    OpenCamera,
+    ManageAliases,
     OpenSettings,
+    ReloadConfig,
     QuitCast,
 }
 

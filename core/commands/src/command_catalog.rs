@@ -16,7 +16,7 @@ const fn command(
     CommandSpec { id, en, vi, keywords, needs_confirmation }
 }
 
-pub const COMMANDS: [CommandSpec; 18] = [
+pub const COMMANDS: [CommandSpec; 22] = [
     command(
         CommandId::LockScreen,
         text("Lock Screen", "Lock the Mac right away."),
@@ -130,10 +130,38 @@ pub const COMMANDS: [CommandSpec; 18] = [
         false,
     ),
     command(
+        CommandId::SearchFiles,
+        text("Search Files", "Find a file or folder by name, then open it."),
+        text("Tìm tệp", "Tìm tệp hoặc thư mục theo tên rồi mở."),
+        &["file", "folder", "finder", "document", "tệp", "thư mục", "tài liệu"],
+        false,
+    ),
+    command(
+        CommandId::OpenCamera,
+        text("Open Camera", "See yourself before a call, and take a photo."),
+        text("Mở camera", "Soi mình trước cuộc gọi, và chụp ảnh."),
+        &["camera", "webcam", "selfie", "mirror", "facetime", "máy ảnh", "chụp ảnh", "soi gương", "gương"],
+        false,
+    ),
+    command(
+        CommandId::ManageAliases,
+        text("Manage Aliases", "Give apps and commands short names that find them first."),
+        text("Quản lý alias", "Đặt tên ngắn cho app và command để gõ là ra ngay."),
+        &["alias", "shortcut", "nickname", "keyword", "tên tắt", "biệt danh", "phím tắt"],
+        false,
+    ),
+    command(
         CommandId::OpenSettings,
         text("cast Settings", "Open the launcher's settings."),
         text("Cài đặt cast", "Mở cài đặt của launcher."),
         &["preferences"],
+        false,
+    ),
+    command(
+        CommandId::ReloadConfig,
+        text("Reload Config", "Read config.toml again after editing it by hand."),
+        text("Tải lại cấu hình", "Đọc lại config.toml sau khi sửa tay."),
+        &["reload", "refresh", "config", "settings", "cấu hình", "làm mới"],
         false,
     ),
     command(
