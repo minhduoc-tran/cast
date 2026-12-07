@@ -31,6 +31,29 @@ jobs:
       - name: Test
         run: cargo test --workspace
 
+      # The same certificate every release (a self-signed one, kept in the
+      # repo's secrets), so macOS keeps Cast's permissions across updates.
+      - name: Import signing certificate
+        env:
+          P12: ${{ secrets.CAST_SIGNING_P12 }}
+          P12_PASSWORD: ${{ secrets.CAST_SIGNING_PASSWORD }}
+        run: |
+          if [ -z "$P12" ] || [ -z "$P12_PASSWORD" ]; then
+            echo "CAST_SIGNING_P12 / CAST_SIGNING_PASSWORD secrets are missing" >&2
+            exit 1
+          fi
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          keychain_password=$(openssl rand -hex 16)
+          echo "$P12" | base64 --decode > "$RUNNER_TEMP/signing.p12"
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          security import "$RUNNER_TEMP/signing.p12" -k "$keychain" -P "$P12_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keychain_password" "$keychain" > /dev/null
+          rm "$RUNNER_TEMP/signing.p12"
+          echo "CAST_SIGNING_KEYCHAIN=$keychain" >> "$GITHUB_ENV"
+          echo "CAST_SIGNING_IDENTITY=Cast Code Signing" >> "$GITHUB_ENV"
+
       - name: Build Cast.app
         run: scripts/bundle-macos-app.sh
 

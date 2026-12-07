@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Builds Cast.app (release, this Mac's architecture) into bundle/, signs it
-# ad hoc, and zips it for a GitHub release / the Homebrew cask.
+# Builds Cast.app (release, this Mac's architecture) into bundle/, signs it,
+# and zips it for a GitHub release / the Homebrew cask.
 #
 #   scripts/bundle-macos-app.sh            # bundle/Cast-<version>-<arch>.zip
 #   scripts/bundle-macos-app.sh --install  # same, and Cast.app in /Applications
@@ -56,9 +56,16 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 
-# Ad hoc: Apple Silicon runs nothing unsigned. Not a Developer ID, so macOS
+# With $CAST_SIGNING_IDENTITY (in $CAST_SIGNING_KEYCHAIN, if given), as the
+# release workflow does: every release signed by the same certificate is the
+# same app to macOS, so permissions it was given (Accessibility) survive an
+# update. Without it, ad hoc (Apple Silicon runs nothing unsigned), which
+# macOS sees as a new app on every build. Neither is a Developer ID, so macOS
 # still asks once before the first launch of a downloaded copy.
-codesign --force --deep --sign - --identifier "$BUNDLE_ID" "$APP"
+SIGN_IDENTITY="${CAST_SIGNING_IDENTITY:--}"
+codesign --force --deep --sign "$SIGN_IDENTITY" ${CAST_SIGNING_KEYCHAIN:+--keychain "$CAST_SIGNING_KEYCHAIN"} \
+  --identifier "$BUNDLE_ID" "$APP"
+codesign -dr - "$APP" 2>&1 | tail -1
 ditto -c -k --keepParent "$APP" "$ZIP"
 
 echo "Built $APP ($VERSION, $ARCH)"
