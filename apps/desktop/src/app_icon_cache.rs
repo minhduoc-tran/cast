@@ -34,7 +34,11 @@ fn icon_key(hit: &SearchHit) -> Option<IconKey> {
             let extension = file.path.extension().and_then(|ext| ext.to_str()).unwrap_or_default();
             Some(IconKey::FileType(extension.to_lowercase()))
         }
-        SearchHit::Command(_) | SearchHit::Calculation(_) | SearchHit::Scope(_) | SearchHit::WebSearch(_) => None,
+        SearchHit::Command(_)
+        | SearchHit::Calculation(_)
+        | SearchHit::Scope(_)
+        | SearchHit::WebSearch(_)
+        | SearchHit::Text(_) => None,
     }
 }
 

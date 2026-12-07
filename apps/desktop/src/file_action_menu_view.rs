@@ -1,7 +1,7 @@
-//! The ⌘K menu for a file or folder, drawn in the right card in place of
-//! its details: the file at the top, then every action with its shortcut,
-//! or the apps that can open it ("Open With"). ↑↓ move, Enter runs, Esc
-//! goes back (or closes), ⌘K closes.
+//! The ⌘K menu for a file, folder, app or command, drawn in the right card
+//! in place of its details: the item at the top, then every action with its
+//! shortcut, or the apps that can open a file ("Open With"). ↑↓ move, Enter
+//! runs, Esc goes back (or closes), ⌘K closes.
 
 use std::sync::Arc;
 
@@ -13,12 +13,16 @@ use crate::file_actions::{FileAction, FileActionMenu, FileActionStrings};
 use crate::keycap_hint::render_keycap;
 use crate::launcher_theme::LauncherTheme;
 use crate::result_detail_panel::{detail_card, render_detail_header};
+use crate::clipboard_strings::ClipboardStrings;
+use crate::ui_strings::UiStrings;
 
 /// Apps listed at once; the window follows the selection past them.
 const VISIBLE_APPS: usize = 9;
 
 pub struct FileActionMenuProps<'a> {
     pub hit: &'a SearchHit,
+    /// Its name as the row shows it.
+    pub title: SharedString,
     pub menu: &'a FileActionMenu,
     /// The file's icon, already drawn at the detail header's size.
     pub icon: AnyElement,
@@ -26,39 +30,62 @@ pub struct FileActionMenuProps<'a> {
     pub app_icons: Vec<Option<Arc<RenderImage>>>,
     /// ⌃X was pressed once on this file: Move to Trash waits for a second.
     pub is_trash_armed: bool,
+    /// The Bookmark row removes it instead.
+    pub is_bookmarked: bool,
+    /// Open on a bookmarked text pastes it (else only copies).
+    pub can_paste: bool,
     pub language: Language,
     pub theme: &'a LauncherTheme,
 }
 
 pub fn render_file_action_menu(props: FileActionMenuProps<'_>) -> impl IntoElement {
-    let FileActionMenuProps { hit, menu, icon, app_icons, is_trash_armed, language, theme } = props;
+    let FileActionMenuProps { hit, title, menu, icon, app_icons, is_trash_armed, is_bookmarked, can_paste, language, theme } =
+        props;
     let strings = FileActionStrings::for_language(language);
-    let name: SharedString = hit.as_file().map(|file| file.name.clone()).unwrap_or_default().into();
+    let clip_strings = ClipboardStrings::for_language(language);
+    let open_label = match hit {
+        SearchHit::Command(_) => Some(UiStrings::for_language(language).hint_run),
+        SearchHit::Text(_) if can_paste => Some(clip_strings.hint_paste),
+        SearchHit::Text(_) => Some(clip_strings.hint_copy),
+        _ => None,
+    };
+    let state = RowState { is_trash_armed, is_bookmarked, open_label };
 
     let (badge, rows): (&'static str, Vec<Div>) = match menu.app_selected {
         Some(selected) => (strings.open_with_title, render_app_rows(menu, selected, app_icons, strings, theme)),
-        None => (strings.menu_title, render_action_rows(menu, is_trash_armed, language, strings, theme)),
+        None => (strings.menu_title, render_action_rows(hit, menu, state, language, strings, theme)),
     };
     detail_card(theme)
         .gap_3()
-        .child(render_detail_header(icon, name, badge, theme))
+        .child(render_detail_header(icon, title, badge, theme))
         .child(div().flex().flex_col().gap(px(2.)).text_size(theme.text_small()).children(rows))
 }
 
-fn render_action_rows(
-    menu: &FileActionMenu,
+/// What changes a row's label.
+#[derive(Clone, Copy)]
+struct RowState {
     is_trash_armed: bool,
+    is_bookmarked: bool,
+    /// Open's label when it doesn't open: "Run" a command, "Paste" a text.
+    open_label: Option<&'static str>,
+}
+
+fn render_action_rows(
+    hit: &SearchHit,
+    menu: &FileActionMenu,
+    state: RowState,
     language: Language,
     strings: &'static FileActionStrings,
     theme: &LauncherTheme,
 ) -> Vec<Div> {
-    FileAction::ALL
+    FileAction::rows_for(hit)
         .iter()
         .enumerate()
         .map(|(index, &action)| {
             let label: SharedString = match action {
-                FileAction::Open => menu.open_label(language).into(),
-                FileAction::MoveToTrash if is_trash_armed => strings.confirm_trash.into(),
+                FileAction::Open => state.open_label.map_or_else(|| menu.open_label(language).into(), Into::into),
+                FileAction::MoveToTrash if state.is_trash_armed => strings.confirm_trash.into(),
+                FileAction::Bookmark if state.is_bookmarked => strings.remove_bookmark.into(),
                 _ => action.label(language).into(),
             };
             let keys = action.keys().iter().map(|key| render_keycap(key, theme));

@@ -161,7 +161,7 @@ impl LauncherView {
         self.results = self.engine.search_files(query, FILE_RESULT_LIMIT);
         self.file_action_menu = None;
         self.disarm_command();
-        self.selected_index = 0;
+        self.selected_index = self.take_reselect_index();
         self.scroll_offset = 0;
         cx.notify();
     }

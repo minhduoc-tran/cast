@@ -83,6 +83,17 @@ impl CommandId {
             .find(|spec| spec.id == self)
             .expect("every CommandId has an entry in COMMANDS")
     }
+
+    /// How it is saved (a bookmark's target): its variant name, which stays
+    /// the same whatever the UI language.
+    pub fn key(self) -> String {
+        format!("{self:?}")
+    }
+
+    /// The command `key` saved, if it still exists.
+    pub fn from_key(key: &str) -> Option<Self> {
+        COMMANDS.iter().map(|spec| spec.id).find(|id| id.key() == key)
+    }
 }
 
 #[cfg(test)]
@@ -101,6 +112,15 @@ mod tests {
     fn only_irreversible_commands_ask_for_confirmation() {
         let confirmed: Vec<CommandId> = COMMANDS.iter().filter(|spec| spec.needs_confirmation).map(|spec| spec.id).collect();
         assert_eq!(confirmed, [CommandId::Restart, CommandId::ShutDown, CommandId::LogOut, CommandId::EmptyTrash]);
+    }
+
+    #[test]
+    fn a_saved_key_reads_back() {
+        for spec in &COMMANDS {
+            assert_eq!(CommandId::from_key(&spec.id.key()), Some(spec.id));
+        }
+        assert_eq!(CommandId::LockScreen.key(), "LockScreen");
+        assert_eq!(CommandId::from_key("NoSuchCommand"), None);
     }
 
     #[test]

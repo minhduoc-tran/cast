@@ -34,6 +34,8 @@ pub const CALCULATOR: &[u8] = line_icon!(
 );
 /// Orange keys, like a pocket calculator's.
 pub const CALCULATOR_COLOR: u32 = 0xf09a1a;
+/// A bookmarked text (from the clipboard history) wears the clipboard's glyph.
+pub const TEXT_COLOR: u32 = 0x5856d6;
 /// A document under a magnifier: file search (command icon and search bar glyph).
 pub const FILE_SEARCH: &[u8] = line_icon!(
     r#"<path d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5M13 3l5 5v3M13 3v5h5"/><circle cx="16.5" cy="16.5" r="3"/><path d="M18.7 18.7L21 21"/>"#
@@ -58,6 +60,8 @@ pub const TAG: &[u8] =
 pub const CAMERA: &[u8] = line_icon!(
     r#"<path d="M3 8a2 2 0 0 1 2-2h2.5l1.5-2h6l1.5 2H19a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.5"/>"#
 );
+/// A ribbon bookmark: `@bookmark` and the bookmark name chip.
+pub const BOOKMARK: &[u8] = line_icon!(r#"<path d="M6 4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17l-6-4-6 4z"/>"#);
 /// A four-point star: the welcome card.
 const SPARKLE: &[u8] = line_icon!(r#"<path d="M12 3l2.4 6.6L21 12l-6.6 2.4L12 21l-2.4-6.6L3 12l6.6-2.4z"/>"#);
 const QUIT: &[u8] = line_icon!(r#"<circle cx="12" cy="12" r="9"/><path d="M15 9l-6 6M9 9l6 6"/>"#);
@@ -109,5 +113,6 @@ pub fn scope_icon(scope: SearchScope) -> (&'static [u8], u32) {
         SearchScope::Files => (DOCUMENT, FILE_COLOR),
         SearchScope::Folders => (FOLDER, FILE_COLOR),
         SearchScope::Recent => (CLOCK, ORANGE),
+        SearchScope::Bookmarks => (BOOKMARK, RED),
     }
 }

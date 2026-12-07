@@ -2,7 +2,7 @@
 //! (see `clip_action_menu`), each also on its own key; a row's trash button
 //! deletes that clip with the mouse.
 
-use cast_clipboard::ClipId;
+use cast_clipboard::{ClipEntry, ClipId};
 use gpui::{Context, Window};
 
 use super::LauncherView;
@@ -10,7 +10,12 @@ use crate::clip_action_menu::{ClipAction, ClipActionMenu};
 
 impl LauncherView {
     fn clip_actions(&self) -> &'static [ClipAction] {
-        ClipAction::all(self.has_global_hotkey())
+        let is_text = self.selected_clip().is_some_and(|entry| !entry.content.is_image());
+        ClipAction::all(self.has_global_hotkey(), is_text)
+    }
+
+    pub(super) fn selected_clip(&self) -> Option<&ClipEntry> {
+        self.clip_history.get(*self.clip_results.get(self.selected_index)?)
     }
 
     /// ⌘K in the clipboard history.
@@ -60,6 +65,14 @@ impl LauncherView {
         match action {
             ClipAction::Paste => self.use_selected_clip(true, window, cx),
             ClipAction::Copy => self.use_selected_clip(false, window, cx),
+            ClipAction::Bookmark => {
+                self.clip_action_menu = None;
+                self.toggle_selected_bookmark(window, cx);
+            }
+            ClipAction::NameBookmark => {
+                self.clip_action_menu = None;
+                self.start_bookmark_rename(cx);
+            }
             ClipAction::Delete => {
                 self.clip_action_menu = None;
                 self.delete_selected_clip(cx);

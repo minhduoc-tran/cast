@@ -13,7 +13,11 @@ Raycast.
 - **Calculator**: type `200k + 10%` or `sqrt(2) * 3`; `Enter` pastes the answer.
 - **File search**: find files and folders by name or extension, with a
   preview and a `⌘K` action menu.
-- **Prefixes**: `@app`, `@file`, `@folder`, `@recent` to search one kind.
+- **Prefixes**: `@app`, `@file`, `@folder`, `@recent`, `@bookmark` (`@bm`)
+  to search one kind.
+- **Bookmarks**: `⌘D` bookmarks the selected app, command, file, folder or
+  copied text (in the clipboard history, kept after a restart); `⌘⇧D` gives
+  it a name to find it by. List them with `@bm`; `Enter` on a text pastes it.
 - **Web search**: the last row searches the web (default browser's engine,
   or one you choose).
 - **Aliases**: short names for apps and commands (`vs` → Visual Studio Code).
@@ -32,6 +36,8 @@ Raycast.
 | `⌥⌘V` | Clipboard history |
 | `Enter` | Open / run / paste |
 | `⌘K` | Actions for the selected item |
+| `⌘D` | Bookmark (or remove the bookmark) |
+| `⌘⇧D` | Name the bookmark |
 | `⌘,` | Settings |
 | `Esc` | Back / hide |
 | `⌘Q` | Quit |
@@ -60,6 +66,7 @@ Requires macOS. Without macOS 26 the cards fall back to plain translucency.
 
 Settings are saved to `~/.config/cast/config.toml` (or `$CAST_CONFIG_PATH`).
 Edit it by hand and run `Reload Config` to apply without restarting.
+Bookmarks are kept next to it, in `bookmarks.db`.
 
 ## Layout
 
@@ -73,6 +80,7 @@ core/clipboard  clipboard history
 core/emoji      emoji catalog and search
 core/config     settings and TOML file
 core/home       home screen tiles and layout
+core/storage    bookmarks (SQLite)
 core/lunar      Vietnamese lunar calendar
 core/system     macOS system readouts and toggles
 cli             debug CLI (cargo run -p cast-cli -- <query>)

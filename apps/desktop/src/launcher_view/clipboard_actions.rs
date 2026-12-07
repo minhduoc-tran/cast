@@ -6,7 +6,8 @@
 
 use std::time::{Duration, SystemTime};
 
-use cast_clipboard::ClipId;
+use cast_clipboard::{ClipContent, ClipId};
+use cast_engine::SearchHit;
 use gpui::{Context, Task, Window};
 
 use super::{LauncherMode, LauncherView};
@@ -97,7 +98,15 @@ impl LauncherView {
     pub(super) fn on_clip_query_changed(&mut self, query: &str, cx: &mut Context<Self>) {
         self.clip_action_menu = None;
         self.clip_results = self.clip_history.search(query);
-        self.selected_index = 0;
+        // After a bookmark's name was typed: back on its clip.
+        let reselect = match self.reselect.take() {
+            Some(SearchHit::Text(text)) => {
+                let is_it = |entry: &cast_clipboard::ClipEntry| matches!(&entry.content, ClipContent::Text(clip) if *clip == text);
+                self.clip_results.iter().position(|id| self.clip_history.get(*id).is_some_and(is_it))
+            }
+            _ => None,
+        };
+        self.selected_index = reselect.unwrap_or(0);
         self.scroll_offset = 0;
         cx.notify();
     }

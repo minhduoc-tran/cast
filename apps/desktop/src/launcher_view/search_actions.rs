@@ -15,8 +15,8 @@ pub(super) const SEARCH_RESULT_LIMIT: usize = 50;
 
 impl LauncherView {
     pub(super) fn on_query_changed(&mut self, query: &str, window: &mut Window, cx: &mut Context<Self>) {
-        // An alias being typed (⌘⇧A): the list stays as it was.
-        if self.alias_edit.is_some() {
+        // A name being typed (⌘⇧A, ⌘⇧D): the list stays as it was.
+        if self.name_edit.is_some() {
             return cx.notify();
         }
         if self.is_clipboard_mode() {
@@ -42,7 +42,7 @@ impl LauncherView {
         let language = command_language(self.settings.language);
         self.results = self.engine.search(&query, SEARCH_RESULT_LIMIT, language);
         self.file_action_menu = None;
-        self.selected_index = 0;
+        self.selected_index = self.take_reselect_index();
         self.disarm_command();
         self.scroll_offset = 0;
 
@@ -55,7 +55,7 @@ impl LauncherView {
     }
 
     pub(super) fn move_selection(&mut self, delta: isize, cx: &mut Context<Self>) {
-        if self.alias_edit.is_some() {
+        if self.name_edit.is_some() {
             return;
         }
         if self.is_emoji_mode() {
@@ -84,7 +84,7 @@ impl LauncherView {
             }
             return;
         }
-        if self.finish_alias_edit(true, cx) {
+        if self.finish_name_edit(true, cx) {
             return;
         }
         // Holding the Enter that opened the list auto-repeats it.
@@ -118,7 +118,7 @@ impl LauncherView {
                 Err(error) => eprintln!("cast: could not open {}: {error}", app.path.display()),
             },
             Some(&SearchHit::Command(command)) => self.run_command(command, window, cx),
-            Some(SearchHit::Calculation(_)) => self.use_selected_answer(true, window, cx),
+            Some(SearchHit::Calculation(_) | SearchHit::Text(_)) => self.use_selected_answer(true, window, cx),
             Some(SearchHit::File(_)) => self.run_file_action(FileAction::Open, window, cx),
             Some(&SearchHit::Scope(scope)) => self.use_scope(scope, cx),
             Some(SearchHit::WebSearch(query)) => {
@@ -130,19 +130,22 @@ impl LauncherView {
     }
 
     /// Enter (`paste`) or ⌘Enter on the calculator's row: the answer as typed
-    /// back, without `,` grouping (`1500`, not `1,500`).
+    /// back, without `,` grouping (`1500`, not `1,500`). On a bookmarked
+    /// text: the text.
     pub(super) fn use_selected_answer(&mut self, paste: bool, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(SearchHit::Calculation(calc)) = self.results.get(self.selected_index) {
-            let answer = calc.raw.clone();
-            self.put_text_then_paste(&answer, paste, window, cx);
-        }
+        let text = match self.results.get(self.selected_index) {
+            Some(SearchHit::Calculation(calc)) => calc.raw.clone(),
+            Some(SearchHit::Text(text)) => text.clone(),
+            _ => return,
+        };
+        self.put_text_then_paste(&text, paste, window, cx);
     }
 
     /// Esc: first closes a ⌘K menu, then clears the query, then takes away a
     /// prefix chip, then leaves the emoji picker, file search or the
     /// clipboard history (if opened from its command), then hides the launcher.
     pub(super) fn dismiss(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.finish_alias_edit(false, cx) {
+        if self.finish_name_edit(false, cx) {
             return;
         }
         if self.back_out_of_file_action_menu(cx) || self.close_clip_action_menu(cx) {
@@ -178,7 +181,7 @@ impl LauncherView {
     /// Empty, chip included.
     pub(super) fn clear_query(&mut self, cx: &mut Context<Self>) {
         self.scope = None;
-        self.alias_edit = None;
+        self.name_edit = None;
         self.query_input.update(cx, |input, cx| input.emplace("", cx));
     }
 }

@@ -4,6 +4,7 @@
 use std::rc::Rc;
 use std::time::SystemTime;
 
+use cast_clipboard::ClipContent;
 use gpui::{Context, div, prelude::*, px};
 
 use super::LauncherView;
@@ -38,18 +39,24 @@ impl LauncherView {
             let _ = view.update(cx, |this, cx| this.delete_clip(id, cx));
         });
         let can_paste = self.has_global_hotkey();
+        let bookmark = selected.and_then(|entry| match &entry.content {
+            ClipContent::Text(text) => self.engine.bookmarks().get_text(text),
+            ClipContent::Image(_) => None,
+        });
         let right = match (self.clip_action_menu.as_ref(), selected) {
             (Some(menu), Some(entry)) => render_clip_action_menu(ClipActionMenuProps {
                 entry,
                 menu,
                 icon: render_clip_icon(entry, &self.clip_thumbnails, detail_icon_size(theme)),
                 can_paste,
+                is_bookmarked: bookmark.is_some(),
                 theme,
                 clip_strings,
             })
             .into_any_element(),
             _ => render_clipboard_detail_panel(ClipboardDetailProps {
                 selected,
+                bookmark,
                 thumbnails: &self.clip_thumbnails,
                 now,
                 theme,
@@ -72,6 +79,7 @@ impl LauncherView {
                 thumbnails: &self.clip_thumbnails,
                 can_paste,
                 on_delete,
+                is_typing_name: self.name_edit.is_some(),
                 now,
                 theme,
                 strings,

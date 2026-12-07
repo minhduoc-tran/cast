@@ -60,7 +60,7 @@ pub(crate) fn hit_path(hit: &SearchHit) -> Option<&Path> {
     match hit {
         SearchHit::App(app) => Some(&app.path),
         SearchHit::File(file) => Some(&file.path),
-        SearchHit::Command(_) | SearchHit::Calculation(_) | SearchHit::Scope(_) | SearchHit::WebSearch(_) => None,
+        SearchHit::Command(_) | SearchHit::Calculation(_) | SearchHit::Scope(_) | SearchHit::WebSearch(_) | SearchHit::Text(_) => None,
     }
 }
 

@@ -7,6 +7,7 @@ use cast_engine::SearchHit;
 use gpui::{FontWeight, SharedString, div, prelude::*, px};
 
 use crate::app_icon_cache::AppIconCache;
+use crate::clipboard_strings::ClipboardStrings;
 use crate::file_actions::FileActionStrings;
 use crate::file_search_strings::{FileSearchStrings, parent_folder};
 use crate::launcher_theme::LauncherTheme;
@@ -31,13 +32,17 @@ pub struct ResultRowProps<'a> {
     pub web_engine: &'a str,
     /// The app's or command's alias, drawn as a tag after its name.
     pub alias: Option<&'a str>,
+    /// Under `@bookmark`, the name its bookmark was given: shown in place
+    /// of its own, which moves to the dimmed note.
+    pub bookmark_name: Option<&'a str>,
     pub icons: &'a AppIconCache,
     pub theme: &'a LauncherTheme,
     pub strings: &'static UiStrings,
 }
 
 pub fn render_result_row(props: ResultRowProps<'_>) -> impl IntoElement {
-    let ResultRowProps { hit, is_selected, armed_command, armed_trash, web_engine, alias, icons, theme, strings } = props;
+    let ResultRowProps { hit, is_selected, armed_command, armed_trash, web_engine, alias, bookmark_name, icons, theme, strings } =
+        props;
     let (name, kind): (SharedString, _) = match hit {
         SearchHit::App(app) => (app.name.clone().into(), strings.row_kind_app),
         SearchHit::Command(command) => (strings.command_text(*command).name.into(), strings.row_kind_command),
@@ -46,6 +51,9 @@ pub fn render_result_row(props: ResultRowProps<'_>) -> impl IntoElement {
         }
         SearchHit::File(file) => (file.name.clone().into(), FileSearchStrings::for_language(strings.language).kind(file)),
         SearchHit::Scope(scope) => (scope.keyword().into(), ScopeStrings::for_language(strings.language).row_kind),
+        SearchHit::Text(text) => {
+            (cast_engine::text_title(text).into(), ClipboardStrings::for_language(strings.language).kind_text)
+        }
         SearchHit::WebSearch(query) => {
             let web_strings = WebSearchStrings::for_language(strings.language);
             (web_strings.row_title(web_engine, query).into(), web_strings.row_kind)
@@ -57,6 +65,16 @@ pub fn render_result_row(props: ResultRowProps<'_>) -> impl IntoElement {
         SearchHit::File(file) => Some(parent_folder(&file.path).into()),
         SearchHit::Scope(scope) => Some(ScopeStrings::for_language(strings.language).description(*scope).into()),
         _ => None,
+    };
+    let (name, note) = match bookmark_name {
+        Some(given) => {
+            let own = match note {
+                Some(folder) => format!("{name} · {folder}").into(),
+                None => name,
+            };
+            (SharedString::from(given.to_owned()), Some(own))
+        }
+        None => (name, note),
     };
     let folder = note.map(|note| {
         // Basis 0: the name takes the room it needs, the note what is left.

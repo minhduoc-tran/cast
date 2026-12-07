@@ -45,7 +45,8 @@ impl LauncherView {
     /// in file search ("Scanning…", no access).
     pub(super) fn is_scoped_to_files(&self, cx: &gpui::App) -> bool {
         let query = self.full_query(self.query_input.read(cx).as_str());
-        split_scope(&query).is_some_and(|(scope, _)| scope != SearchScope::Apps)
+        let is_file_scope = |scope| matches!(scope, SearchScope::Files | SearchScope::Folders | SearchScope::Recent);
+        split_scope(&query).is_some_and(|(scope, _)| is_file_scope(scope))
     }
 
     /// `typed` starts with a whole prefix and a space (`@app saf`): the
@@ -83,7 +84,7 @@ impl LauncherView {
         let has_chip = self.scope.is_some()
             && self.mode == LauncherMode::Search
             && !self.is_settings_open
-            && self.alias_edit.is_none();
+            && self.name_edit.is_none();
         if is_backspace && is_input_empty && has_chip {
             self.remove_chip(cx);
             cx.stop_propagation();

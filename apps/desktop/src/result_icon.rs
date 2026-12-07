@@ -10,7 +10,8 @@ use gpui::{AnyElement, FontWeight, div, img, prelude::*, px, rgb, svg};
 
 use crate::app_icon_cache::AppIconCache;
 use crate::command_icons::{
-    CALCULATOR, CALCULATOR_COLOR, DOCUMENT, FILE_COLOR, FOLDER, GLOBE, WEB_COLOR, command_icon, scope_icon,
+    CALCULATOR, CALCULATOR_COLOR, CLIPBOARD, DOCUMENT, FILE_COLOR, FOLDER, GLOBE, TEXT_COLOR, WEB_COLOR, command_icon,
+    scope_icon,
 };
 
 /// Corner radius of the drawn (non-bundle) icons, relative to their size.
@@ -24,6 +25,7 @@ pub fn render_hit_icon(hit: &SearchHit, icons: &AppIconCache, size: f32) -> AnyE
         SearchHit::Command(command) => render_command_icon(*command, size).into_any_element(),
         SearchHit::Calculation(_) => render_glyph_icon(CALCULATOR, CALCULATOR_COLOR, size).into_any_element(),
         SearchHit::WebSearch(_) => render_glyph_icon(GLOBE, WEB_COLOR, size).into_any_element(),
+        SearchHit::Text(_) => render_glyph_icon(CLIPBOARD, TEXT_COLOR, size).into_any_element(),
         SearchHit::Scope(scope) => {
             let (glyph, color) = scope_icon(*scope);
             render_glyph_icon(glyph, color, size).into_any_element()

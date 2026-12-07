@@ -2,17 +2,19 @@
 //! scanned files and what was opened lately, and answers queries with one
 //! ranked list: the answer when the query is arithmetic (`2+2`), then apps
 //! and commands, then a few files. A prefix (`@app`, `@file`, `@folder`,
-//! `@recent`) narrows it to one kind (see `search_scope`); an alias puts
+//! `@recent`, `@bookmark`) narrows it to one kind (see `search_scope`); an alias puts
 //! its app or command first (see `search_aliases`). `search_files` is
 //! the file search on its own. The UI only calls these; it never filters or
 //! ranks on its own.
 
+mod bookmarks;
 mod file_search;
 mod recent_items;
 mod scoped_search;
 mod search_aliases;
 mod search_scope;
 
+pub use bookmarks::{Bookmark, Bookmarks, bookmark_key, text_title};
 pub use cast_calc::Calculation;
 use cast_commands::{COMMANDS, CommandId, CommandLanguage, CommandSpec};
 use cast_indexing::{AppEntry, FileEntry};
@@ -49,20 +51,23 @@ pub enum SearchHit {
     /// Search the web for the query (trimmed): always the last row, the
     /// only one when nothing on the Mac matches.
     WebSearch(String),
+    /// Bookmarked text (from the clipboard history): Enter pastes it. Only
+    /// under `@bookmark`.
+    Text(String),
 }
 
 impl SearchHit {
     pub fn as_app(&self) -> Option<&AppEntry> {
         match self {
             Self::App(app) => Some(app),
-            Self::Command(_) | Self::Calculation(_) | Self::File(_) | Self::Scope(_) | Self::WebSearch(_) => None,
+            Self::Command(_) | Self::Calculation(_) | Self::File(_) | Self::Scope(_) | Self::WebSearch(_) | Self::Text(_) => None,
         }
     }
 
     pub fn as_file(&self) -> Option<&FileEntry> {
         match self {
             Self::File(file) => Some(file),
-            Self::App(_) | Self::Command(_) | Self::Calculation(_) | Self::Scope(_) | Self::WebSearch(_) => None,
+            Self::App(_) | Self::Command(_) | Self::Calculation(_) | Self::Scope(_) | Self::WebSearch(_) | Self::Text(_) => None,
         }
     }
 }
@@ -72,11 +77,18 @@ pub struct SearchEngine {
     files: FileIndex,
     recent: RecentItems,
     aliases: Aliases,
+    bookmarks: Bookmarks,
 }
 
 impl SearchEngine {
     pub fn new(apps: Vec<AppEntry>) -> Self {
-        Self { apps, files: FileIndex::default(), recent: RecentItems::default(), aliases: Aliases::default() }
+        Self {
+            apps,
+            files: FileIndex::default(),
+            recent: RecentItems::default(),
+            aliases: Aliases::default(),
+            bookmarks: Bookmarks::default(),
+        }
     }
 
     /// The aliases from the settings (`[aliases]`: alias → app or command).
@@ -252,6 +264,7 @@ mod tests {
                 SearchHit::File(file) => format!("file {}", file.name),
                 SearchHit::Scope(scope) => scope.keyword().to_owned(),
                 SearchHit::WebSearch(query) => format!("web {query}"),
+                SearchHit::Text(text) => format!("text {text}"),
             })
             .collect()
     }

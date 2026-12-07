@@ -7,8 +7,10 @@ use gpui_ce_elements::editable_text::actions::{Enter, Escape, NavDown, NavLeft, 
 
 use super::{
     CopyFile, CopyPath, CopyWithoutPasting, DeleteClip, LAUNCHER_KEY_CONTEXT, LauncherMode, LauncherView,
-    DeleteAllClips, OpenInTerminal, OpenWith, QuickLook, QuitLauncher, SetAlias, ToggleActions, ToggleSettings,
+    DeleteAllClips, NameBookmark, OpenInTerminal, OpenWith, QuickLook, QuitLauncher, SetAlias, ToggleActions,
+    ToggleBookmark, ToggleSettings,
 };
+use crate::bookmark_strings::BookmarkStrings;
 use crate::clip_action_menu::ClipAction;
 use crate::file_action_menu_view::{FileActionMenuProps, render_file_action_menu};
 use crate::file_actions::FileAction;
@@ -38,6 +40,11 @@ impl LauncherView {
         Some(ScopeChip { glyph: scope_icon(scope).0, label: scope_strings.chip(scope).into(), placeholder })
     }
 
+    /// `@bookmark` in the main search: rows show their bookmarks' names.
+    fn is_bookmark_scope(&self) -> bool {
+        self.mode == LauncherMode::Search && self.scope == Some(cast_engine::SearchScope::Bookmarks)
+    }
+
     /// `is_scoped_to_files`: `@file` / `@folder` / `@recent` typed (an
     /// empty list then reads as in file search).
     fn render_result_panels(
@@ -64,6 +71,8 @@ impl LauncherView {
         let web_engine = self.web_search_target().name;
         let empty_message = if self.is_file_mode() || is_scoped_to_files {
             self.file_search_empty_message(strings)
+        } else if self.is_bookmark_scope() && self.engine.bookmarks().is_empty() {
+            BookmarkStrings::for_language(strings.language).empty.into()
         } else {
             strings.no_results.into()
         };
@@ -84,7 +93,8 @@ impl LauncherView {
                 empty_message,
                 web_engine: &web_engine,
                 aliases: self.engine.aliases(),
-                is_typing_alias: self.alias_edit.is_some(),
+                bookmarks: self.is_bookmark_scope().then(|| self.engine.bookmarks()),
+                is_typing_alias: self.name_edit.is_some(),
                 is_alias_mode: self.is_alias_mode(),
                 icons: &self.icon_cache,
                 theme,
@@ -93,10 +103,13 @@ impl LauncherView {
             .child(match (&self.file_action_menu, selected) {
                 (Some(menu), Some(hit)) => render_file_action_menu(FileActionMenuProps {
                     hit,
+                    title: self.hit_title(hit).into(),
                     menu,
                     icon: render_hit_icon(hit, &self.icon_cache, detail_icon_size(theme)),
                     app_icons,
                     is_trash_armed: hit.as_file().is_some_and(|file| self.armed_trash.as_ref() == Some(&file.path)),
+                    is_bookmarked: self.engine.bookmarks().contains(hit),
+                    can_paste: self.has_global_hotkey(),
                     language: self.settings.language,
                     theme,
                 })
@@ -107,6 +120,7 @@ impl LauncherView {
                     armed_command: self.armed_command,
                     web_engine: &web_engine,
                     alias: selected.and_then(|hit| self.engine.aliases().of(hit)),
+                    bookmark: selected.and_then(|hit| self.engine.bookmarks().get(hit)),
                     is_alias_mode: self.is_alias_mode(),
                     icons: &self.icon_cache,
                     theme,
@@ -229,7 +243,7 @@ impl Render for LauncherView {
             .on_action(cx.listener(|this, _: &ToggleSettings, window, cx| this.toggle_settings(window, cx)))
             .on_action(cx.listener(|_, _: &QuitLauncher, _, cx| cx.quit()))
             .on_action(cx.listener(|this, _: &CopyWithoutPasting, window, cx| {
-                if this.is_settings_open {
+                if this.is_settings_open || this.name_edit.is_some() {
                     return;
                 }
                 if this.is_clipboard_mode() {
@@ -246,7 +260,7 @@ impl Render for LauncherView {
                 // The list is hidden under the settings card.
                 if this.is_clipboard_mode() && !this.is_settings_open {
                     this.run_clip_action(ClipAction::Delete, window, cx);
-                } else if this.is_alias_mode() && !this.is_settings_open && this.alias_edit.is_none() {
+                } else if this.is_alias_mode() && !this.is_settings_open && this.name_edit.is_none() {
                     this.remove_selected_alias(cx);
                 } else {
                     this.run_file_action_key(FileAction::MoveToTrash, window, cx);
@@ -273,6 +287,8 @@ impl Render for LauncherView {
             }))
             .on_action(cx.listener(|this, _: &QuickLook, window, cx| this.run_file_action_key(FileAction::QuickLook, window, cx)))
             .on_action(cx.listener(|this, _: &SetAlias, _, cx| this.start_alias_edit(cx)))
+            .on_action(cx.listener(|this, _: &ToggleBookmark, window, cx| this.toggle_selected_bookmark(window, cx)))
+            .on_action(cx.listener(|this, _: &NameBookmark, _, cx| this.start_bookmark_rename(cx)))
             .child(search_bar)
             .children(body)
             .into_any_element()

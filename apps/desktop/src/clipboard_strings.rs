@@ -31,7 +31,7 @@ pub struct ClipboardStrings {
     pub settings_hotkey: &'static str,
     pub settings_hotkey_none: &'static str,
     pub settings_hotkey_recording: &'static str,
-    language: Language,
+    pub language: Language,
 }
 
 impl ClipboardStrings {

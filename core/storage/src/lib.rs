@@ -1,14 +1,7 @@
-pub fn add(left: u64, right: u64) -> u64 {
-    left + right
-}
+//! What cast keeps on disk in a database rather than in the settings file.
+//! For now, the bookmarks (see `bookmark_store`).
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+mod bookmark_store;
 
-    #[test]
-    fn it_works() {
-        let result = add(2, 2);
-        assert_eq!(result, 4);
-    }
-}
+pub use bookmark_store::{BookmarkKey, BookmarkKind, BookmarkStore, StoredBookmark};
+pub use rusqlite::Error as StorageError;

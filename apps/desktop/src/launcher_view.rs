@@ -6,6 +6,7 @@ mod alias_actions;
 mod alias_manager_actions;
 mod appearance_actions;
 mod background_app_actions;
+mod bookmark_actions;
 mod camera_actions;
 mod camera_photo_actions;
 mod card_glass_sync;
@@ -79,7 +80,7 @@ actions!(cast, [
     /// ⌃X in the clipboard history: forget the selected clip. On a file:
     /// move it to the Trash (pressed twice).
     DeleteClip,
-    /// ⌘K on a file or folder: its actions (see `file_actions`).
+    /// ⌘K on a file, folder, app or command: its actions (see `file_actions`).
     ToggleActions,
     /// ⌘O / ⌘⇧C / ⌘⇧F / ⌘T / ⌘Y on a file or folder.
     OpenWith,
@@ -89,6 +90,10 @@ actions!(cast, [
     QuickLook,
     /// ⌘⇧A on an app or command: type a short name that finds it first.
     SetAlias,
+    /// ⌘D on an app, command, file or folder: bookmark it, or not any more.
+    ToggleBookmark,
+    /// ⌘⇧D: type the name its bookmark is found by (bookmarks it too).
+    NameBookmark,
     /// ⌃⇧X in the clipboard history: forget every clip (pressed twice).
     DeleteAllClips,
 ]);
@@ -113,11 +118,12 @@ enum LauncherMode {
 pub struct LauncherView {
     query_input: Entity<EditableTextState>,
     engine: SearchEngine,
-    /// While ⌘⇧A's alias is being typed (see `alias_actions`).
-    alias_edit: Option<alias_actions::AliasEdit>,
-    /// In `Manage Aliases`: the row to select again once the list refreshes
-    /// after an alias changed.
-    alias_reselect: Option<SearchHit>,
+    /// While a name is typed in the bar: ⌘⇧A's alias, ⌘⇧D's bookmark name
+    /// (see `alias_actions`).
+    name_edit: Option<alias_actions::NameEdit>,
+    /// The row to select again once the list refreshes (after an alias or
+    /// a bookmark changed), instead of the first.
+    reselect: Option<SearchHit>,
     /// A prefix turned into a chip in the search bar (`@app ` → "Apps"):
     /// the query input then holds only what follows it.
     scope: Option<SearchScope>,
@@ -138,7 +144,10 @@ pub struct LauncherView {
     is_picking_folder: bool,
     /// What the last few selected files look like inside (the right card).
     file_previews: crate::file_preview::FilePreviewCache,
-    /// The ⌘K menu of the selected file, while open.
+    /// `bookmarks.db` next to the config file; `None` if it couldn't be
+    /// opened (bookmarks then can't be added).
+    bookmark_store: Option<cast_storage::BookmarkStore>,
+    /// The ⌘K menu of the selected row (file, app or command), while open.
     file_action_menu: Option<crate::file_actions::FileActionMenu>,
     /// The file the first ⌃X armed for the Trash, and whether ⌃X has been
     /// let go since (a held key repeats; a repeat is no second press).
@@ -294,15 +303,19 @@ impl LauncherView {
             });
         });
 
+        // Synchronous scan (~60-120 ms for ~100 apps) before the first frame.
+        let mut engine = search_scope_actions::startup_engine(settings_path.as_deref(), &settings);
+        let bookmark_store = bookmark_actions::open_bookmark_store(settings_path.as_deref(), &mut engine);
+
         window.focus(&query_input.focus_handle(cx), cx);
         Self::read_browser_search(settings.web.follows_browser(), cx);
 
         Self {
             query_input,
-            // Synchronous scan (~60-120 ms for ~100 apps) before the first frame.
-            engine: search_scope_actions::startup_engine(settings_path.as_deref(), &settings),
-            alias_edit: None,
-            alias_reselect: None,
+            engine,
+            bookmark_store,
+            name_edit: None,
+            reselect: None,
             scope: None,
             browser_search: None,
             // Filled in the background, once needed (see `file_search_actions`).

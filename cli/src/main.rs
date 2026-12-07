@@ -44,6 +44,7 @@ fn main() {
                 println!("  {:<32} {:<12} {}", app.name, version, app.path.display());
             }
             SearchHit::Command(id) => println!("  {:<32} {:<12} {}", id.spec().en.name, "command", id.spec().en.description),
+            SearchHit::Text(text) => println!("  {:<32} {:<12}", cast_engine::text_title(&text), "text"),
             SearchHit::Calculation(calc) => println!("  = {:<30} {:<12} copies {}", calc.display, "calculator", calc.raw),
             SearchHit::File(file) => {
                 let kind = if file.is_folder { "folder" } else { "file" };

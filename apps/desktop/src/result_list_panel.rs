@@ -3,7 +3,7 @@
 //! visible rows follows the selection (see `scroll_offset_to_show`).
 
 use cast_commands::CommandId;
-use cast_engine::{Aliases, SearchHit};
+use cast_engine::{Aliases, Bookmarks, SearchHit};
 use gpui::{Div, MouseButton, div, prelude::*, px, svg};
 
 use crate::launcher_layout::{
@@ -57,6 +57,8 @@ pub struct ResultListProps<'a> {
     pub web_engine: &'a str,
     /// Shown on the rows of apps and commands that have one.
     pub aliases: &'a Aliases,
+    /// Under `@bookmark` only: the names the rows' bookmarks were given.
+    pub bookmarks: Option<&'a Bookmarks>,
     /// An alias is being typed (⌘⇧A): Enter saves it, Esc cancels.
     pub is_typing_alias: bool,
     /// `Manage Aliases`: Enter sets an alias, ⌃X removes it.
@@ -78,6 +80,7 @@ pub fn render_result_list_panel(props: ResultListProps<'_>) -> impl IntoElement 
         empty_message,
         web_engine,
         aliases,
+        bookmarks,
         is_typing_alias,
         is_alias_mode,
         icons,
@@ -97,6 +100,7 @@ pub fn render_result_list_panel(props: ResultListProps<'_>) -> impl IntoElement 
                 armed_trash,
                 web_engine,
                 alias: aliases.of(hit),
+                bookmark_name: bookmarks.and_then(|bookmarks| bookmarks.name_of(hit)),
                 icons,
                 theme,
                 strings,
@@ -108,8 +112,8 @@ pub fn render_result_list_panel(props: ResultListProps<'_>) -> impl IntoElement 
     let selected = results.get(selected_index);
     let enter_hint = match selected {
         Some(SearchHit::Command(_)) => strings.hint_run,
-        Some(SearchHit::Calculation(_)) if can_paste => clip_strings.hint_paste,
-        Some(SearchHit::Calculation(_)) => clip_strings.hint_copy,
+        Some(SearchHit::Calculation(_) | SearchHit::Text(_)) if can_paste => clip_strings.hint_paste,
+        Some(SearchHit::Calculation(_) | SearchHit::Text(_)) => clip_strings.hint_copy,
         Some(SearchHit::Scope(_)) => ScopeStrings::for_language(strings.language).hint_use,
         Some(SearchHit::WebSearch(_)) => WebSearchStrings::for_language(strings.language).hint_search,
         _ => strings.hint_open,
@@ -120,7 +124,9 @@ pub fn render_result_list_panel(props: ResultListProps<'_>) -> impl IntoElement 
     // answer that Enter pastes; ⌘K lists a file's actions.
     let second = match selected {
         Some(SearchHit::Calculation(_)) if can_paste => Some((&["⌘", KEY_ENTER][..], clip_strings.hint_copy)),
-        Some(SearchHit::File(_)) => Some((&["⌘", "K"][..], FileActionStrings::for_language(strings.language).hint_actions)),
+        Some(SearchHit::File(_) | SearchHit::App(_) | SearchHit::Command(_) | SearchHit::Text(_)) => {
+            Some((&["⌘", "K"][..], FileActionStrings::for_language(strings.language).hint_actions))
+        }
         _ => None,
     };
     let alias_strings = AliasStrings::for_language(strings.language);

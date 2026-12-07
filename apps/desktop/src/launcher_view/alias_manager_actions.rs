@@ -40,8 +40,8 @@ impl LauncherView {
             return;
         }
         self.mode = LauncherMode::Search;
-        self.alias_edit = None;
-        self.alias_reselect = None;
+        self.name_edit = None;
+        self.reselect = None;
         self.results = Vec::new();
         self.selected_index = 0;
         self.scroll_offset = 0;
@@ -51,8 +51,7 @@ impl LauncherView {
     pub(super) fn on_alias_query_changed(&mut self, query: &str, cx: &mut Context<Self>) {
         let language = command_language(self.settings.language);
         self.results = self.engine.search_aliasable(query, ALIAS_LIST_LIMIT, language);
-        let reselect = self.alias_reselect.take();
-        self.selected_index = reselect.and_then(|hit| self.results.iter().position(|row| *row == hit)).unwrap_or(0);
+        self.selected_index = self.take_reselect_index();
         // The render scrolls the selection into view.
         self.scroll_offset = 0;
         cx.notify();
@@ -70,7 +69,7 @@ impl LauncherView {
         }
         self.persist_settings();
         self.apply_aliases();
-        self.alias_reselect = Some(hit);
+        self.reselect = Some(hit);
         let typed = self.query_input.read(cx).as_str().to_owned();
         self.on_alias_query_changed(&typed, cx);
     }

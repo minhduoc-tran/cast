@@ -1,6 +1,7 @@
 mod alias_strings;
 mod app_icon_cache;
 mod app_launcher;
+mod bookmark_strings;
 mod browser_search_engine;
 mod calculation_detail_view;
 mod camera_capture;
@@ -99,7 +100,7 @@ use gpui_ce_elements::editable_text::actions::{DEFAULT_INPUT_CONTEXT, default_bi
 use launcher_layout::{LAUNCHER_EXPANDED_HEIGHT, LAUNCHER_WIDTH};
 use launcher_view::{
     CopyFile, CopyPath, CopyWithoutPasting, DeleteAllClips, DeleteClip, LAUNCHER_KEY_CONTEXT, LauncherView, OpenInTerminal, OpenWith,
-    QuickLook, QuitLauncher, SetAlias, ToggleActions, ToggleSettings,
+    NameBookmark, QuickLook, QuitLauncher, SetAlias, ToggleActions, ToggleBookmark, ToggleSettings,
 };
 
 fn main() {
@@ -125,6 +126,8 @@ fn open_launcher_window(cx: &mut App) {
         KeyBinding::new("cmd-t", OpenInTerminal, Some(LAUNCHER_KEY_CONTEXT)),
         KeyBinding::new("cmd-y", QuickLook, Some(LAUNCHER_KEY_CONTEXT)),
         KeyBinding::new("cmd-shift-a", SetAlias, Some(LAUNCHER_KEY_CONTEXT)),
+        KeyBinding::new("cmd-d", ToggleBookmark, Some(LAUNCHER_KEY_CONTEXT)),
+        KeyBinding::new("cmd-shift-d", NameBookmark, Some(LAUNCHER_KEY_CONTEXT)),
     ]);
     cx.bind_keys(camera_window::camera_key_bindings());
 

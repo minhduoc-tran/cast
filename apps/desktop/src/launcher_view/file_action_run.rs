@@ -1,6 +1,7 @@
 //! Running a file action (see `file_actions`) on the selected file or
-//! folder, from its shortcut or from the ⌘K menu, and the menu itself:
-//! opening, moving through it and its "Open With" list, closing.
+//! folder (or app or command, for the few that apply), from its shortcut or
+//! from the ⌘K menu, and the menu itself: opening, moving through it and its
+//! "Open With" list, closing.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -13,7 +14,7 @@ use crate::app_launcher::{open_path, open_path_with, reveal_in_finder};
 use crate::file_actions::{FileAction, FileActionMenu, FileActionStrings, OpenWithApp, terminal_folder};
 
 impl LauncherView {
-    /// ⌘K: shows (or hides) the actions of the selected file in the right card.
+    /// ⌘K: shows (or hides) the actions of the selected row in the right card.
     pub(super) fn toggle_file_action_menu(&mut self, cx: &mut Context<Self>) {
         if self.file_action_menu.take().is_none() {
             self.file_action_menu = self.new_file_action_menu();
@@ -21,10 +22,20 @@ impl LauncherView {
         cx.notify();
     }
 
-    /// Reads which apps can open the selected file (Launch Services).
+    /// For a file, reads which apps can open it (Launch Services). None in
+    /// `Manage Aliases`, or on a row without actions (an answer, a prefix).
     fn new_file_action_menu(&self) -> Option<FileActionMenu> {
-        let file = self.selected_file()?;
-        Some(FileActionMenu { selected: 0, apps: apps_to_open(&file.path), app_selected: None })
+        let hit = self.selected_hit_to_name().filter(|_| !self.is_alias_mode())?;
+        if FileAction::rows_for(&hit).is_empty() {
+            return None;
+        }
+        let apps = hit.as_file().map(|file| apps_to_open(&file.path)).unwrap_or_default();
+        Some(FileActionMenu { selected: 0, apps, app_selected: None })
+    }
+
+    /// The open menu's rows, for the selected row.
+    fn file_action_rows(&self) -> &'static [FileAction] {
+        self.results.get(self.selected_index).map(FileAction::rows_for).unwrap_or_default()
     }
 
     pub(super) fn close_file_action_menu(&mut self, cx: &mut Context<Self>) {
@@ -47,13 +58,14 @@ impl LauncherView {
 
     /// ↑↓ while the menu is open: `true` if it took the key.
     pub(super) fn move_in_file_action_menu(&mut self, delta: isize, cx: &mut Context<Self>) -> bool {
+        let row_count = self.file_action_rows().len();
         let Some(menu) = &mut self.file_action_menu else {
             return false;
         };
         let step = |index: usize, count: usize| (index as isize + delta).rem_euclid(count.max(1) as isize) as usize;
         match menu.app_selected {
             Some(app) => menu.app_selected = Some(step(app, menu.apps.len())),
-            None => menu.selected = step(menu.selected, FileAction::ALL.len()),
+            None => menu.selected = step(menu.selected, row_count),
         }
         cx.notify();
         true
@@ -70,7 +82,11 @@ impl LauncherView {
                     self.open_selected_file_with(&app, window, cx);
                 }
             }
-            None => self.run_file_action(FileAction::ALL[menu.selected], window, cx),
+            None => {
+                if let Some(&action) = self.file_action_rows().get(menu.selected) {
+                    self.run_file_action(action, window, cx);
+                }
+            }
         }
         true
     }
@@ -98,12 +114,30 @@ impl LauncherView {
 
     /// A file action's own shortcut: only on a file, never under Settings.
     pub(super) fn run_file_action_key(&mut self, action: FileAction, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.is_settings_open && self.selected_file().is_some() {
+        // Not while its bookmark name is typed: the keys belong to the edit.
+        if !self.is_settings_open && self.name_edit.is_none() && self.selected_file().is_some() {
             self.run_file_action(action, window, cx);
         }
     }
 
     pub(super) fn run_file_action(&mut self, action: FileAction, window: &mut Window, cx: &mut Context<Self>) {
+        // Any row's: an app's, a command's as well as a file's.
+        match action {
+            FileAction::Bookmark => {
+                self.close_file_action_menu(cx);
+                return self.toggle_selected_bookmark(window, cx);
+            }
+            FileAction::NameBookmark => {
+                self.close_file_action_menu(cx);
+                return self.start_bookmark_rename(cx);
+            }
+            // An app or a command: as Enter, now that the menu is closed.
+            FileAction::Open if self.selected_file().is_none() => {
+                self.close_file_action_menu(cx);
+                return self.launch_selected(window, cx);
+            }
+            _ => {}
+        }
         let Some(file) = self.selected_file().cloned() else {
             return;
         };
@@ -164,6 +198,7 @@ impl LauncherView {
                 }
             }
             FileAction::MoveToTrash => self.trash_selected_file(file.path, cx),
+            FileAction::Bookmark | FileAction::NameBookmark => {}
         }
     }
 

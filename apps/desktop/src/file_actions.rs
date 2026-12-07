@@ -1,10 +1,12 @@
-//! What can be done with a file or folder in the results. Enter opens it;
+//! What can be done with a file or folder in the results, and the few
+//! things with an app or a command (open it, bookmark it). Enter opens it;
 //! ⌘K lists every action (Raycast's and look's action panel), and each also
 //! has its own shortcut. Running them is `launcher_view::file_action_run`.
 
 use std::path::{Path, PathBuf};
 
 use cast_config::Language;
+use cast_engine::SearchHit;
 use cast_indexing::FileEntry;
 
 use crate::keycap_hint::KEY_ENTER;
@@ -23,13 +25,17 @@ pub enum FileAction {
     /// A terminal window in the folder (the file's own folder for a file).
     OpenInTerminal,
     QuickLook,
+    /// Bookmarks it, or not any more (see `bookmark_actions`).
+    Bookmark,
+    /// Types the name its bookmark is found by.
+    NameBookmark,
     /// Asks for a second ⌃X first.
     MoveToTrash,
 }
 
 impl FileAction {
-    /// In the order the ⌘K menu lists them.
-    pub const ALL: [FileAction; 9] = [
+    /// A file's or folder's, in the order the ⌘K menu lists them.
+    pub const ALL: [FileAction; 11] = [
         Self::Open,
         Self::OpenWith,
         Self::RevealInFinder,
@@ -38,8 +44,22 @@ impl FileAction {
         Self::CopyName,
         Self::OpenInTerminal,
         Self::QuickLook,
+        Self::Bookmark,
+        Self::NameBookmark,
         Self::MoveToTrash,
     ];
+
+    /// An app's, command's or bookmarked text's (whose Open pastes it).
+    const APP_OR_COMMAND: [FileAction; 3] = [Self::Open, Self::Bookmark, Self::NameBookmark];
+
+    /// The ⌘K menu's rows for `hit`; none for what has no menu.
+    pub fn rows_for(hit: &SearchHit) -> &'static [FileAction] {
+        match hit {
+            SearchHit::File(_) => &Self::ALL,
+            SearchHit::App(_) | SearchHit::Command(_) | SearchHit::Text(_) => &Self::APP_OR_COMMAND,
+            SearchHit::Calculation(_) | SearchHit::Scope(_) | SearchHit::WebSearch(_) => &[],
+        }
+    }
 
     /// Keycaps of its shortcut (see the bindings in `main`); none for Copy Name.
     pub fn keys(self) -> &'static [&'static str] {
@@ -52,6 +72,8 @@ impl FileAction {
             Self::CopyName => &[],
             Self::OpenInTerminal => &["⌘", "T"],
             Self::QuickLook => &["⌘", "Y"],
+            Self::Bookmark => &["⌘", "D"],
+            Self::NameBookmark => &["⌘", "⇧", "D"],
             Self::MoveToTrash => &["⌃", "X"],
         }
     }
@@ -74,6 +96,10 @@ impl FileAction {
             (Self::OpenInTerminal, Language::En) => "Open in Terminal",
             (Self::QuickLook, Language::Vi) => "Xem nhanh",
             (Self::QuickLook, Language::En) => "Quick Look",
+            (Self::Bookmark, Language::Vi) => "Thêm bookmark",
+            (Self::Bookmark, Language::En) => "Bookmark",
+            (Self::NameBookmark, Language::Vi) => "Đặt tên bookmark…",
+            (Self::NameBookmark, Language::En) => "Name Bookmark…",
             (Self::MoveToTrash, Language::Vi) => "Chuyển vào Thùng rác",
             (Self::MoveToTrash, Language::En) => "Move to Trash",
         }
@@ -127,6 +153,8 @@ pub fn terminal_folder(file: &FileEntry) -> &Path {
 
 /// The other texts around file actions.
 pub struct FileActionStrings {
+    /// The Bookmark row on what is bookmarked already.
+    pub remove_bookmark: &'static str,
     pub menu_title: &'static str,
     pub open_with_title: &'static str,
     pub default_app: &'static str,
@@ -148,6 +176,7 @@ impl FileActionStrings {
 }
 
 const VIETNAMESE: FileActionStrings = FileActionStrings {
+    remove_bookmark: "Bỏ bookmark",
     menu_title: "Thao tác",
     open_with_title: "Mở bằng",
     default_app: "mặc định",
@@ -160,6 +189,7 @@ const VIETNAMESE: FileActionStrings = FileActionStrings {
 };
 
 const ENGLISH: FileActionStrings = FileActionStrings {
+    remove_bookmark: "Remove Bookmark",
     menu_title: "Actions",
     open_with_title: "Open With",
     default_app: "default",

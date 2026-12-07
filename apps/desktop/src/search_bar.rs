@@ -72,6 +72,11 @@ pub fn render_search_bar(
     } else {
         (SEARCH_ICON_SVG, strings.search_placeholder)
     };
+    // A name being typed (an alias, a bookmark's) says so in every mode.
+    let placeholder = match &chip {
+        Some(chip) if !is_settings_open => chip.placeholder,
+        _ => placeholder,
+    };
     let chip = chip.filter(|_| !is_settings_open).map(|chip| render_scope_chip(chip, theme));
 
     let middle = if is_settings_open {

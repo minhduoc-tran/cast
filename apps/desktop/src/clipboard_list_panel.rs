@@ -11,7 +11,8 @@ use gpui::{AnyElement, App, FontWeight, MouseButton, SharedString, Window, div, 
 use crate::clip_thumbnail_cache::ClipThumbnailCache;
 use crate::clipboard_strings::ClipboardStrings;
 use crate::command_icons::{CLIPBOARD, TRASH};
-use crate::keycap_hint::{KEY_ENTER, render_key_hint};
+use crate::alias_strings::AliasStrings;
+use crate::keycap_hint::{KEY_ENTER, KEY_ESCAPE, render_key_hint};
 use crate::launcher_theme::LauncherTheme;
 use crate::result_icon::{render_glyph_icon, render_thumbnail_icon};
 use crate::result_list_panel::{list_card, render_shortcut_footer};
@@ -35,6 +36,8 @@ pub struct ClipboardListProps<'a> {
     pub can_paste: bool,
     /// A row's trash button was clicked.
     pub on_delete: OnDeleteClip,
+    /// A bookmark's name is being typed (⌘⇧D): Enter saves, Esc cancels.
+    pub is_typing_name: bool,
     pub now: SystemTime,
     pub theme: &'a LauncherTheme,
     pub strings: &'static UiStrings,
@@ -56,11 +59,19 @@ pub fn render_clipboard_list_panel(props: ClipboardListProps<'_>) -> impl IntoEl
     };
     // ⌘Enter (copy only) and ⌃⇧X (delete all) are in the ⌘K menu.
     let enter_hint = if props.can_paste { clip_strings.hint_paste } else { clip_strings.hint_copy };
-    let hints = vec![
-        render_key_hint(&[KEY_ENTER], enter_hint, theme),
-        render_key_hint(&["⌃", "X"], clip_strings.hint_delete, theme),
-        render_key_hint(&["⌘", "K"], clip_strings.hint_actions, theme),
-    ];
+    let alias_strings = AliasStrings::for_language(props.strings.language);
+    let hints = if props.is_typing_name {
+        vec![
+            render_key_hint(&[KEY_ENTER], alias_strings.hint_save, theme),
+            render_key_hint(&[KEY_ESCAPE], alias_strings.hint_cancel, theme),
+        ]
+    } else {
+        vec![
+            render_key_hint(&[KEY_ENTER], enter_hint, theme),
+            render_key_hint(&["⌃", "X"], clip_strings.hint_delete, theme),
+            render_key_hint(&["⌘", "K"], clip_strings.hint_actions, theme),
+        ]
+    };
 
     list_card(theme).child(rows).child(render_shortcut_footer(results.len(), hints, theme, props.strings))
 }

@@ -1,6 +1,6 @@
 //! The main search narrowed by a prefix (see `search_scope`): `@app`,
-//! `@file`, `@folder`, `@recent`, and the opened-lately list behind
-//! `@recent` (see `recent_items`).
+//! `@file`, `@folder`, `@recent`, `@bookmark` (see `bookmarks`), and the
+//! opened-lately list behind `@recent` (see `recent_items`).
 
 use std::cmp::{Ordering, Reverse};
 use std::collections::HashSet;
@@ -41,6 +41,7 @@ impl SearchEngine {
             SearchScope::Files => files(|file| !file.is_folder),
             SearchScope::Folders => files(|file| file.is_folder),
             SearchScope::Recent => self.recent_matching(query, limit),
+            SearchScope::Bookmarks => self.bookmarks_matching(query, limit),
         }
     }
 
@@ -122,7 +123,7 @@ fn hit_name(hit: &SearchHit) -> &str {
     match hit {
         SearchHit::App(app) => &app.name,
         SearchHit::File(file) => &file.name,
-        SearchHit::Command(_) | SearchHit::Calculation(_) | SearchHit::Scope(_) | SearchHit::WebSearch(_) => "",
+        SearchHit::Command(_) | SearchHit::Calculation(_) | SearchHit::Scope(_) | SearchHit::WebSearch(_) | SearchHit::Text(_) => "",
     }
 }
 
@@ -223,7 +224,7 @@ mod tests {
     #[test]
     fn a_half_typed_prefix_offers_the_prefixes() {
         let engine = engine();
-        assert_eq!(names(&engine, "@"), ["@app", "@file", "@folder", "@recent"]);
+        assert_eq!(names(&engine, "@"), ["@app", "@file", "@folder", "@recent", "@bookmark"]);
         assert_eq!(names(&engine, "@f"), ["@file", "@folder"]);
     }
 }

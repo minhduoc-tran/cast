@@ -4,13 +4,17 @@
 //! `calculation_detail_view`).
 
 use cast_commands::CommandId;
-use cast_engine::{SearchHit, SearchScope};
+use cast_config::Language;
+use cast_engine::{Bookmark, SearchHit, SearchScope};
 use cast_indexing::{AppEntry, FileEntry};
 use gpui::{AnyElement, FontWeight, MouseButton, SharedString, div, prelude::*, px};
 
 use crate::alias_strings::AliasStrings;
 use crate::app_icon_cache::AppIconCache;
+use crate::bookmark_strings::BookmarkStrings;
 use crate::calculation_detail_view::render_calculation_detail;
+use crate::clipboard_detail_panel::render_text_preview;
+use crate::clipboard_strings::ClipboardStrings;
 use crate::file_preview::FilePreview;
 use crate::file_preview_view::render_file_preview;
 use crate::file_search_strings::{FileSearchStrings, parent_folder};
@@ -38,6 +42,8 @@ pub struct ResultDetailProps<'a> {
     pub alias: Option<&'a str>,
     /// In `Manage Aliases` (Enter adds an alias there, not ⌘⇧A).
     pub is_alias_mode: bool,
+    /// The selected row's bookmark, if it has one.
+    pub bookmark: Option<&'a Bookmark>,
     pub icons: &'a AppIconCache,
     pub theme: &'a LauncherTheme,
     pub strings: &'static UiStrings,
@@ -45,8 +51,9 @@ pub struct ResultDetailProps<'a> {
 
 pub fn render_result_detail_panel(props: ResultDetailProps<'_>) -> impl IntoElement {
     let ResultDetailProps {
-        selected, file_preview, armed_command, web_engine, alias, is_alias_mode, icons, theme, strings,
+        selected, file_preview, armed_command, web_engine, alias, is_alias_mode, bookmark, icons, theme, strings,
     } = props;
+    let bookmark_row = || bookmark.map(|bookmark| render_bookmark_row(bookmark, strings.language, theme));
     let alias_row = || render_alias_row(alias, is_alias_mode, theme, strings);
     let panel = detail_card(theme);
 
@@ -56,13 +63,16 @@ pub fn render_result_detail_panel(props: ResultDetailProps<'_>) -> impl IntoElem
 
     let (name, badge, properties) = match hit {
         SearchHit::App(app) => {
-            let properties = app_properties(app, theme, strings).child(alias_row());
+            let properties = app_properties(app, theme, strings).child(alias_row()).children(bookmark_row());
             (app.name.clone().into(), strings.badge_app, properties.into_any_element())
         }
         SearchHit::Command(command) => (
             strings.command_text(*command).name.into(),
             strings.badge_command,
-            command_properties(*command, armed_command == Some(*command), theme, strings).child(alias_row()).into_any_element(),
+            command_properties(*command, armed_command == Some(*command), theme, strings)
+                .child(alias_row())
+                .children(bookmark_row())
+                .into_any_element(),
         ),
         SearchHit::Calculation(calc) => (
             strings.row_kind_calculator.into(),
@@ -80,7 +90,7 @@ pub fn render_result_detail_panel(props: ResultDetailProps<'_>) -> impl IntoElem
                 .flex_col()
                 .gap_4()
                 .children(preview)
-                .child(file_properties(file, theme, file_strings))
+                .child(file_properties(file, theme, file_strings).children(bookmark_row()))
                 .into_any_element();
             (file.name.clone().into(), file_strings.kind(file), properties)
         }
@@ -88,6 +98,28 @@ pub fn render_result_detail_panel(props: ResultDetailProps<'_>) -> impl IntoElem
             let scope_strings = ScopeStrings::for_language(strings.language);
             let properties = scope_properties(*scope, theme, scope_strings).into_any_element();
             (scope.keyword().into(), scope_strings.badge, properties)
+        }
+        SearchHit::Text(text) => {
+            let clip_strings = ClipboardStrings::for_language(strings.language);
+            let length = clip_strings.text_length(text.chars().count(), text.lines().count().max(1));
+            let properties = div()
+                .flex_1()
+                .min_h_0()
+                .flex()
+                .flex_col()
+                .gap_4()
+                .child(render_text_preview(text, theme))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap_3()
+                        .child(render_property_row(clip_strings.detail_length, length.into(), theme))
+                        .children(bookmark_row()),
+                )
+                .into_any_element();
+            let badge = BookmarkStrings::for_language(strings.language).badge_text;
+            (cast_engine::text_title(text).into(), badge, properties)
         }
         SearchHit::WebSearch(query) => {
             let web_strings = WebSearchStrings::for_language(strings.language);
@@ -110,6 +142,13 @@ fn render_alias_row(
     let none = if is_alias_mode { alias_strings.detail_none_in_manager } else { alias_strings.detail_none };
     let value = alias.unwrap_or(none).to_owned();
     render_property_row(alias_strings.detail_label, value.into(), theme)
+}
+
+/// "Bookmark: báo cáo", or that it has no name yet.
+pub fn render_bookmark_row(bookmark: &Bookmark, language: Language, theme: &LauncherTheme) -> impl IntoElement {
+    let bookmark_strings = BookmarkStrings::for_language(language);
+    let value = bookmark.name.clone().unwrap_or_else(|| bookmark_strings.detail_unnamed.to_owned());
+    render_property_row(bookmark_strings.detail_label, value.into(), theme)
 }
 
 /// The right card: fixed width, rounded and bordered, with roomy padding.

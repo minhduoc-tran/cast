@@ -1,6 +1,6 @@
 //! Prefixes that narrow the main search to one kind of result, like look's
 //! `a"` / `f"` / `d"` / `rc"`: `@app spotify`, `@file report`, `@folder`,
-//! `@recent`. A prefix counts once its word is complete (a space or the end
+//! `@recent`, `@bookmark` (or `@bm`). A prefix counts once its word is complete (a space or the end
 //! after it); while it is still being typed (`@`, `@f`) the matching ones
 //! are offered as rows, so they can be found without reading the docs.
 
@@ -14,10 +14,12 @@ pub enum SearchScope {
     Folders,
     /// Opened from cast lately, and files that recently landed on disk.
     Recent,
+    /// Bookmarked apps, commands, files and folders (see `bookmarks`).
+    Bookmarks,
 }
 
 impl SearchScope {
-    pub const ALL: [SearchScope; 4] = [Self::Apps, Self::Files, Self::Folders, Self::Recent];
+    pub const ALL: [SearchScope; 5] = [Self::Apps, Self::Files, Self::Folders, Self::Recent, Self::Bookmarks];
 
     /// What is typed for it, `@` included; also what a prefix row fills in.
     pub fn keyword(self) -> &'static str {
@@ -26,6 +28,7 @@ impl SearchScope {
             Self::Files => "@file",
             Self::Folders => "@folder",
             Self::Recent => "@recent",
+            Self::Bookmarks => "@bookmark",
         }
     }
 
@@ -36,6 +39,7 @@ impl SearchScope {
             Self::Files => &["file", "files"],
             Self::Folders => &["folder", "folders"],
             Self::Recent => &["recent"],
+            Self::Bookmarks => &["bookmark", "bookmarks", "bm"],
         }
     }
 }
@@ -76,6 +80,7 @@ mod tests {
         assert_eq!(split_scope("@app"), Some((SearchScope::Apps, "")));
         assert_eq!(split_scope("  @Recent x"), Some((SearchScope::Recent, "x")));
         assert_eq!(split_scope("@folders"), Some((SearchScope::Folders, "")));
+        assert_eq!(split_scope("@bm web"), Some((SearchScope::Bookmarks, "web")));
     }
 
     #[test]
