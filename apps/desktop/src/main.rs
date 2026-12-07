@@ -65,6 +65,8 @@ mod macos_hud_panel;
 #[cfg(target_os = "macos")]
 mod macos_login_item;
 #[cfg(target_os = "macos")]
+mod macos_menu_bar_item;
+#[cfg(target_os = "macos")]
 mod macos_native_window;
 #[cfg(target_os = "macos")]
 mod macos_paste_keystroke;
@@ -99,13 +101,18 @@ use launcher_view::{
 };
 
 fn main() {
-    gpui_platform::application()
-        .with_quit_mode(QuitMode::LastWindowClosed)
-        .run(|cx| {
-            // gpui_ce_macos 0.3.0 deadlocks if open_window runs inside this callback.
-            cx.spawn(async move |cx| cx.update(open_launcher_window))
-                .detach();
-        });
+    let app = gpui_platform::application().with_quit_mode(QuitMode::LastWindowClosed);
+    // Cast.app opened again while it runs in the background (Finder,
+    // Spotlight, Launchpad): bring the launcher up.
+    app.on_reopen(|cx| {
+        if let Some(handle) = cx.windows().into_iter().find_map(|window| window.downcast::<LauncherView>()) {
+            let _ = handle.update(cx, |view, window, cx| view.on_reopen(window, cx));
+        }
+    });
+    app.run(|cx| {
+        // gpui_ce_macos 0.3.0 deadlocks if open_window runs inside this callback.
+        cx.spawn(async move |cx| cx.update(open_launcher_window)).detach();
+    });
 }
 
 fn open_launcher_window(cx: &mut App) {
@@ -163,6 +170,8 @@ fn open_launcher_window(cx: &mut App) {
     let _ = window_handle.update(cx, |view, window, _| setup_native_window(view, window));
 
     listen_for_hotkey(window_handle, cx);
+    #[cfg(target_os = "macos")]
+    start_menu_bar(window_handle, cx);
     // Activates the app *and* makes the window key (after the activation
     // policy change above), so the first hotkey press already hides it.
     let _ = window_handle.update(cx, |view, window, cx| view.show_launcher_or_welcome(window, cx));
@@ -202,6 +211,30 @@ fn setup_native_window(view: &mut LauncherView, window: &mut gpui::Window) {
     {
         eprintln!("cast: could not hide the Dock icon: {error}");
     }
+}
+
+/// Cast's icon in the menu bar; its menu's clicks go to the launcher.
+#[cfg(target_os = "macos")]
+fn start_menu_bar(window_handle: WindowHandle<LauncherView>, cx: &mut App) {
+    let (sender, commands) = async_channel::unbounded();
+    let _ = window_handle.update(cx, |view, _, _| {
+        match macos_menu_bar_item::MenuBarItem::install(sender, view.settings().language) {
+            Ok(item) => {
+                view.attach_menu_bar(item);
+                // Reachable from the menu bar: no Dock icon, even without a hotkey.
+                if let Err(error) = macos_native_window::use_accessory_activation_policy() {
+                    eprintln!("cast: could not hide the Dock icon: {error}");
+                }
+            }
+            Err(error) => eprintln!("cast: no menu bar icon: {error}"),
+        }
+    });
+    cx.spawn(async move |cx| {
+        while let Ok(command) = commands.recv().await {
+            let _ = window_handle.update(cx, |view, window, cx| view.on_menu_bar_command(command, window, cx));
+        }
+    })
+    .detach();
 }
 
 /// Global hotkey presses: show/hide the launcher, or open the clipboard history.

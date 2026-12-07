@@ -56,6 +56,9 @@ impl LauncherView {
         if previous.web != self.settings.web {
             self.refresh_browser_search(cx);
         }
+        if previous.language != self.settings.language {
+            self.sync_menu_bar_language();
+        }
         self.settings_notice = None;
         self.sync_card_glass(window, cx);
         cx.notify();

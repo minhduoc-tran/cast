@@ -140,6 +140,11 @@ pub fn use_accessory_activation_policy() -> Result<(), String> {
     // SAFETY: main thread; `sharedApplication` is the live NSApp.
     unsafe {
         let app: *mut AnyObject = msg_send![app_class, sharedApplication];
+        // Already (Cast.app's `LSUIElement`): setting it again is refused.
+        let current: isize = msg_send![app, activationPolicy];
+        if current == NS_APPLICATION_ACTIVATION_POLICY_ACCESSORY {
+            return Ok(());
+        }
         let changed: Bool = msg_send![app, setActivationPolicy: NS_APPLICATION_ACTIVATION_POLICY_ACCESSORY];
         if !changed.as_bool() {
             return Err("NSApp refused the accessory activation policy".into());

@@ -41,6 +41,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
   <key>NSHighResolutionCapable</key><true/>
+  <!-- A background app, like Raycast: no Dock icon, never; the menu bar icon and the hotkey bring it up. -->
+  <key>LSUIElement</key><true/>
   <key>NSCameraUsageDescription</key><string>Open Camera shows your camera so you can check how you look, and copy or save a photo.</string>
   <key>NSBluetoothAlwaysUsageDescription</key><string>The home screen shows whether Bluetooth is on and turns it on or off.</string>
   <key>NSAppleEventsUsageDescription</key><string>System commands (empty Trash, log out, dark mode…) ask the system to run them.</string>

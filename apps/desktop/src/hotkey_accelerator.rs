@@ -68,6 +68,19 @@ pub fn accelerator_from_keystroke(keystroke: &Keystroke) -> Result<String, Hotke
         .map_err(|_| HotkeyRejection::UnsupportedKey)
 }
 
+/// `accelerator` (as written in the config, any order or alias) is one of
+/// the system chords a global hotkey must not take, like ⌘Q.
+pub fn is_reserved_accelerator(accelerator: &str) -> bool {
+    let tokens: Vec<String> = accelerator.split('+').map(|token| token.trim().to_lowercase()).collect();
+    let modifiers: Vec<&str> = tokens.iter().filter_map(|token| canonical_modifier(token)).collect();
+    let Some(key) = tokens.iter().find(|token| canonical_modifier(token).is_none()) else {
+        return false;
+    };
+    let mut parts: Vec<&str> = ["ctrl", "alt", "shift", "cmd"].into_iter().filter(|name| modifiers.contains(name)).collect();
+    parts.push(key);
+    RESERVED_ACCELERATORS.contains(&parts.join("+").as_str())
+}
+
 /// global-hotkey's modifier aliases (as a hand-edited config may use them),
 /// folded onto the names this module writes.
 fn canonical_modifier(token: &str) -> Option<&'static str> {
@@ -164,6 +177,12 @@ mod tests {
         let cmd = Modifiers { platform: true, ..Default::default() };
         assert_eq!(accelerator_from_keystroke(&keystroke("q", cmd)), Err(HotkeyRejection::Reserved));
         assert_eq!(accelerator_from_keystroke(&keystroke(",", cmd)), Err(HotkeyRejection::Reserved));
+        // As a hand-edited config may spell them.
+        assert!(is_reserved_accelerator("cmd+q"));
+        assert!(is_reserved_accelerator("Q + Command"));
+        assert!(is_reserved_accelerator("cmd+shift+z"));
+        assert!(!is_reserved_accelerator("cmd+space"));
+        assert!(!is_reserved_accelerator("alt+cmd+q"));
     }
 
     #[test]

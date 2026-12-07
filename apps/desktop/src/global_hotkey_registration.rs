@@ -61,6 +61,9 @@ impl GlobalHotkeys {
     /// If the new one can't be registered, the previous one is put back so
     /// the launcher stays reachable.
     pub fn register(&mut self, target: HotkeyTarget, accelerator: &str) -> Result<(), String> {
+        if crate::hotkey_accelerator::is_reserved_accelerator(accelerator) {
+            return Err(format!("{accelerator} is a system shortcut every app uses"));
+        }
         let hotkey: Option<HotKey> = match accelerator.trim() {
             "" if target == HotkeyTarget::Launcher => return Err("the launcher needs a hotkey".into()),
             "" => None,

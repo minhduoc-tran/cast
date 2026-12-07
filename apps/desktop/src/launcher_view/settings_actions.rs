@@ -4,14 +4,14 @@
 use std::path::PathBuf;
 
 use cast_config::{
-    Language, LauncherSettings, SettingsFileError, backup_settings_file, default_settings_path, load_settings,
+    DEFAULT_HOTKEY, Language, LauncherSettings, SettingsFileError, backup_settings_file, default_settings_path, load_settings,
     save_settings,
 };
 use gpui::{Context, Focusable, Keystroke, Window};
 
 use super::{LauncherView, RecordingHotkey};
 use crate::global_hotkey_registration::{GlobalHotkeys, HotkeyTarget};
-use crate::hotkey_accelerator::{HotkeyRejection, accelerator_from_keystroke};
+use crate::hotkey_accelerator::{HotkeyRejection, accelerator_from_keystroke, is_reserved_accelerator};
 use crate::settings_panel::{SettingsNotice, SettingsTab};
 
 /// Settings from disk, or the defaults if the file is missing or broken. A
@@ -38,9 +38,22 @@ pub(super) fn load_startup_settings() -> (LauncherSettings, Option<PathBuf>, Opt
     (settings, Some(path), notice)
 }
 
-/// Registers the configured hotkeys. On failure the notice tells the user in
-/// the settings card why a hotkey does nothing.
-pub(super) fn start_global_hotkeys(settings: &LauncherSettings) -> (Option<GlobalHotkeys>, Option<SettingsNotice>) {
+/// Registers the configured hotkeys. A system chord typed into the file
+/// (⌘Q would take quitting from every app, and quit Cast) is swapped for
+/// the default, and the notice says so. On failure the notice tells the
+/// user in the settings card why a hotkey does nothing.
+pub(super) fn start_global_hotkeys(settings: &mut LauncherSettings) -> (Option<GlobalHotkeys>, Option<SettingsNotice>) {
+    let mut notice = None;
+    if is_reserved_accelerator(&settings.hotkey) {
+        eprintln!("cast: hotkey {} is a system shortcut; using {DEFAULT_HOTKEY}", settings.hotkey);
+        settings.hotkey = DEFAULT_HOTKEY.to_owned();
+        notice = Some(SettingsNotice::HotkeyReserved);
+    }
+    if is_reserved_accelerator(&settings.clipboard_hotkey) {
+        eprintln!("cast: clipboard hotkey {} is a system shortcut; turned off", settings.clipboard_hotkey);
+        settings.clipboard_hotkey.clear();
+        notice = Some(SettingsNotice::HotkeyReserved);
+    }
     let mut hotkeys = match GlobalHotkeys::new() {
         Ok(hotkeys) => hotkeys,
         Err(error) => {
@@ -48,7 +61,6 @@ pub(super) fn start_global_hotkeys(settings: &LauncherSettings) -> (Option<Globa
             return (None, Some(SettingsNotice::HotkeyUnavailable));
         }
     };
-    let mut notice = None;
     for (target, accelerator) in
         [(HotkeyTarget::Launcher, &settings.hotkey), (HotkeyTarget::Clipboard, &settings.clipboard_hotkey)]
     {
@@ -108,6 +120,7 @@ impl LauncherView {
         if self.settings.language != language {
             self.settings.language = language;
             self.persist_settings();
+            self.sync_menu_bar_language();
             cx.notify();
         }
     }

@@ -5,6 +5,7 @@
 mod alias_actions;
 mod alias_manager_actions;
 mod appearance_actions;
+mod background_app_actions;
 mod camera_actions;
 mod camera_photo_actions;
 mod card_glass_sync;
@@ -217,6 +218,8 @@ pub struct LauncherView {
     settings_focus: FocusHandle,
     /// First launch: the welcome window comes up in place of the launcher.
     is_welcome_pending: bool,
+    #[cfg(target_os = "macos")]
+    menu_bar: Option<crate::macos_menu_bar_item::MenuBarItem>,
     welcome_window: Option<gpui::WindowHandle<crate::welcome_window::WelcomeWindow>>,
 
     /// `false` after Esc / launching / clicking away hid the app.
@@ -254,10 +257,10 @@ struct RecordingHotkey {
 impl LauncherView {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let query_input = cx.new(|cx| EditableTextState::new(StringStorage::default(), cx));
-        let (settings, settings_path, file_notice) = settings_actions::load_startup_settings();
+        let (mut settings, settings_path, file_notice) = settings_actions::load_startup_settings();
         // No config file yet: the first launch, which opens on the welcome window.
         let is_first_launch = settings_path.as_ref().is_some_and(|path| !path.exists());
-        let (hotkey, hotkey_notice) = settings_actions::start_global_hotkeys(&settings);
+        let (hotkey, hotkey_notice) = settings_actions::start_global_hotkeys(&mut settings);
         let settings_notice = file_notice.or(hotkey_notice);
         let font_filter_input = cx.new(|cx| EditableTextState::new(StringStorage::default(), cx));
         let weather_city = settings.home.weather_city.clone().unwrap_or_default();
@@ -355,6 +358,8 @@ impl LauncherView {
             settings_notice,
             settings_focus: cx.focus_handle(),
             is_welcome_pending: is_first_launch,
+            #[cfg(target_os = "macos")]
+            menu_bar: None,
             welcome_window: None,
             is_visible: true,
             has_been_active_since_show: false,

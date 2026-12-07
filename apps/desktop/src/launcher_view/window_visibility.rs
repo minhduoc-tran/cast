@@ -120,7 +120,8 @@ impl LauncherView {
             self.leave_every_mode(cx);
             self.clear_query(cx);
         }
-        if hide_app && !self.has_global_hotkey() && !self.has_own_window() {
+        // Nothing left to bring it back (no hotkey, no menu bar icon): quit.
+        if hide_app && !self.has_global_hotkey() && !self.has_menu_bar() && !self.has_own_window() {
             cx.quit();
             return;
         }
