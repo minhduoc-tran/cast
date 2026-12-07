@@ -11,7 +11,15 @@ use super::note_text_summary::{list_date, note_preview, note_title};
 use super::{NotesWindow, render_toolbar_strip, sidebar_color, unix_now};
 use crate::search_bar::SEARCH_ICON_SVG;
 
-const SIDEBAR_WIDTH: f32 = 264.;
+/// The sidebar's share of the window's width (264 of the 880 it opens
+/// at), between these bounds: it grows with the window, as in Notes.
+const SIDEBAR_SHARE: f32 = 0.3;
+const SIDEBAR_WIDTH: (f32, f32) = (220., 420.);
+
+fn sidebar_width(window: &Window) -> gpui::Pixels {
+    let window_width = f32::from(window.viewport_size().width);
+    px((window_width * SIDEBAR_SHARE).clamp(SIDEBAR_WIDTH.0, SIDEBAR_WIDTH.1))
+}
 
 impl NotesWindow {
     pub(super) fn render_sidebar(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -39,6 +47,8 @@ impl NotesWindow {
             .items_center()
             .gap(px(6.))
             .rounded(px(8.))
+            // A long search scrolls inside the field, not past it.
+            .overflow_hidden()
             .bg(theme.row_selected_bg)
             .child(svg().data(SEARCH_ICON_SVG).flex_none().size(px(14.)).text_color(theme.text_muted))
             .child(
@@ -48,6 +58,7 @@ impl NotesWindow {
                     .placeholder_color(theme.text_muted)
                     .caret_color(rgb_to_hsla(theme.accent))
                     .flex_1()
+                    .min_w_0()
                     .min_h_auto()
                     .max_h_auto()
                     .whitespace_nowrap()
@@ -88,7 +99,7 @@ impl NotesWindow {
 
         div()
             .flex_none()
-            .w(px(SIDEBAR_WIDTH))
+            .w(sidebar_width(window))
             .h_full()
             .flex()
             .flex_col()
