@@ -101,7 +101,7 @@ mod welcome_panel;
 mod welcome_strings;
 mod welcome_window;
 
-use gpui::{App, Bounds, KeyBinding, QuitMode, WindowBounds, WindowHandle, WindowOptions, prelude::*, px, size};
+use gpui::{App, Bounds, KeyBinding, QuitMode, WindowBounds, WindowHandle, WindowKind, WindowOptions, prelude::*, px, size};
 use gpui_ce_elements::editable_text::actions::{DEFAULT_INPUT_CONTEXT, default_bindings};
 
 use launcher_layout::{LAUNCHER_EXPANDED_HEIGHT, LAUNCHER_WIDTH};
@@ -151,6 +151,9 @@ fn open_launcher_window(cx: &mut App) {
     let mut options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
         titlebar: None,
+        // A non-activating panel on every Space, like Spotlight's: it comes up
+        // over a full-screen app (a video) instead of switching Spaces.
+        kind: WindowKind::PopUp,
         is_resizable: false,
         is_minimizable: false,
         ..Default::default()
@@ -202,8 +205,10 @@ fn setup_native_window(view: &mut LauncherView, window: &mut gpui::Window) {
     if let Err(error) = macos_native_window::limit_drawable_count(window) {
         eprintln!("cast: could not limit drawables: {error}");
     }
-    if let Err(error) = macos_native_window::follow_active_space(window) {
-        eprintln!("cast: could not make the launcher follow the active Space: {error}");
+    // On every Space already (a pop-up panel): only lowered from GPUI's
+    // pop-up menu level, so that dialogs can come over it.
+    if let Err(error) = macos_native_window::float_above_other_apps(window) {
+        eprintln!("cast: could not float the launcher: {error}");
     }
     // Older macOS (< 26) has no NSGlassEffectView: cards stay plain translucent.
     if macos_glass_backdrop::is_liquid_glass_supported() {

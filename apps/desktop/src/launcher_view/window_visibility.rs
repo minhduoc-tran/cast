@@ -48,6 +48,9 @@ impl LauncherView {
                 Ok(frame) => self.full_window_frame = Some(frame),
                 Err(error) => eprintln!("cast: could not shrink the hidden window: {error}"),
             }
+            if let Err(error) = crate::macos_native_window::set_click_through(window, true) {
+                eprintln!("cast: could not let clicks through the hidden window: {error}");
+            }
         }
         #[cfg(not(target_os = "macos"))]
         let _ = window;
@@ -60,6 +63,9 @@ impl LauncherView {
             let full_size = self.full_window_frame.take().map(|frame| frame.size);
             if let Err(error) = crate::macos_native_window::center_on_mouse_screen(window, full_size) {
                 eprintln!("cast: could not place the window: {error}");
+            }
+            if let Err(error) = crate::macos_native_window::set_click_through(window, false) {
+                eprintln!("cast: could not take clicks again: {error}");
             }
         }
         #[cfg(not(target_os = "macos"))]

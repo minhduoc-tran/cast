@@ -192,12 +192,15 @@ pub fn use_accessory_activation_policy() -> Result<(), String> {
 /// GPUI and the glass draw. GPUI's NSWindow subclass still answers YES to
 /// `canBecomeKeyWindow`, so the borderless window keeps keyboard focus.
 pub fn make_borderless(window: &gpui::Window) -> Result<(), String> {
-    const NS_WINDOW_STYLE_MASK_BORDERLESS: usize = 0;
+    // The one bit kept: the launcher's panel takes the keys without
+    // activating cast (see `WindowKind::PopUp`).
+    const NS_WINDOW_STYLE_MASK_NONACTIVATING_PANEL: usize = 1 << 7;
     let gpui_view = gpui_ns_view(window)?;
     let ns_window = gpui_ns_window(window)?;
     // SAFETY: main thread; `ns_window` is GPUI's live NSWindow.
     unsafe {
-        let _: () = msg_send![ns_window, setStyleMask: NS_WINDOW_STYLE_MASK_BORDERLESS];
+        let mask: usize = msg_send![ns_window, styleMask];
+        let _: () = msg_send![ns_window, setStyleMask: mask & NS_WINDOW_STYLE_MASK_NONACTIVATING_PANEL];
         // Changing the style mask rebuilds the window frame and resets the first
         // responder to the window itself. GPUI receives typed text through its
         // view (NSTextInputClient), so hand first responder back to it, or
@@ -214,15 +217,41 @@ pub fn make_borderless(window: &gpui::Window) -> Result<(), String> {
 
 
 
-/// Keeps the camera window above other apps' windows (`NSFloatingWindowLevel`),
-/// like a small mirror, until it is closed.
+/// Keeps the window above other apps' windows (`NSFloatingWindowLevel`)
+/// until it is closed: the camera, like a small mirror; the launcher, over
+/// a full-screen video too (its panel is on every Space, see
+/// `WindowKind::PopUp`). It stays when cast loses focus: cast hides it.
 pub fn float_above_other_apps(window: &gpui::Window) -> Result<(), String> {
-    const NS_FLOATING_WINDOW_LEVEL: isize = 3;
+    set_floating(window, true)?;
     let ns_window = gpui_ns_window(window)?;
     // SAFETY: main thread; `ns_window` is GPUI's live NSWindow.
     unsafe {
-        let _: () = msg_send![ns_window, setLevel: NS_FLOATING_WINDOW_LEVEL];
         let _: () = msg_send![ns_window, setHidesOnDeactivate: Bool::NO];
+    }
+    Ok(())
+}
+
+/// Floating, or back at the normal level, e.g. under the folder picker
+/// (a normal-level panel) while it is open.
+pub fn set_floating(window: &gpui::Window, floating: bool) -> Result<(), String> {
+    const NS_NORMAL_WINDOW_LEVEL: isize = 0;
+    const NS_FLOATING_WINDOW_LEVEL: isize = 3;
+    let ns_window = gpui_ns_window(window)?;
+    let level = if floating { NS_FLOATING_WINDOW_LEVEL } else { NS_NORMAL_WINDOW_LEVEL };
+    // SAFETY: main thread; `ns_window` is GPUI's live NSWindow.
+    unsafe {
+        let _: () = msg_send![ns_window, setLevel: level];
+    }
+    Ok(())
+}
+
+/// Clicks go through the window to what is under it: the hidden launcher,
+/// a 1-point strip floating over every app, must not catch them.
+pub fn set_click_through(window: &gpui::Window, click_through: bool) -> Result<(), String> {
+    let ns_window = gpui_ns_window(window)?;
+    // SAFETY: main thread; `ns_window` is GPUI's live NSWindow.
+    unsafe {
+        let _: () = msg_send![ns_window, setIgnoresMouseEvents: Bool::new(click_through)];
     }
     Ok(())
 }

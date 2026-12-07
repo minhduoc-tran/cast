@@ -34,10 +34,15 @@ impl LauncherView {
         let options = PathPromptOptions { files: false, directories: true, multiple: false, prompt: Some(prompt.into()) };
         let picked = cx.prompt_for_paths(options);
         self.is_picking_folder = true;
+        // The picker is a normal-level panel: under the floating launcher.
+        #[cfg(target_os = "macos")]
+        let _ = crate::macos_native_window::set_floating(window, false);
         cx.spawn_in(window, async move |this, cx| {
             let folder = picked.await.ok().and_then(Result::ok).flatten().and_then(|paths| paths.into_iter().next());
             let _ = this.update_in(cx, |this, window, cx| {
                 this.is_picking_folder = false;
+                #[cfg(target_os = "macos")]
+                let _ = crate::macos_native_window::set_floating(window, true);
                 // The picker took the focus; bring the launcher back in front.
                 cx.activate(true);
                 window.activate();
