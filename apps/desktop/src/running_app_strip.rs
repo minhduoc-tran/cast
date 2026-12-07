@@ -1,6 +1,6 @@
 //! The running apps at the right end of the search bar (see
 //! `running_apps`): each icon with its ⌘ digit as a badge on its top-right
-//! corner; a click switches to it too.
+//! corner; a click switches to it too, and a pause over it names it.
 
 use std::rc::Rc;
 
@@ -10,6 +10,7 @@ use gpui::{App, FontWeight, SharedString, Window, div, prelude::*, px, rgb};
 use crate::app_icon_cache::AppIconCache;
 use crate::launcher_theme::LauncherTheme;
 use crate::result_icon::render_hit_icon;
+use crate::text_tooltip::TextTooltip;
 
 const STRIP_ICON_SIZE: f32 = 24.;
 const BADGE_SIZE: f32 = 13.;
@@ -23,6 +24,8 @@ pub fn render_running_app_strip(
     let on_click = Rc::new(on_click);
     div().flex_none().flex().items_center().gap(px(4.)).children(apps.iter().enumerate().map(|(index, app)| {
         let on_click = on_click.clone();
+        let name = app.as_app().map(|app| app.name.clone()).unwrap_or_default();
+        let tooltip = TextTooltip::new(name, Some(format!("⌘{}", index + 1).into()), theme);
         div()
             .id(("running-app", index))
             .relative()
@@ -31,6 +34,7 @@ pub fn render_running_app_strip(
             .cursor_pointer()
             .hover(|item| item.bg(theme.row_selected_bg))
             .on_click(move |_, window, cx| on_click(index, window, cx))
+            .tooltip(move |_, cx| cx.new(|_| tooltip.clone()).into())
             .child(render_hit_icon(app, icons, STRIP_ICON_SIZE))
             .child(render_digit_badge(index + 1, theme))
     }))

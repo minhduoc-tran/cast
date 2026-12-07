@@ -93,6 +93,7 @@ mod settings_home_tab;
 mod settings_panel;
 mod settings_slider;
 mod system_permissions;
+mod text_tooltip;
 mod ui_strings;
 mod welcome_panel;
 mod welcome_strings;
