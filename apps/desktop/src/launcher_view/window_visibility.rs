@@ -53,12 +53,14 @@ impl LauncherView {
         let _ = window;
     }
 
+    /// Back to full size, in the middle of the screen the mouse is on.
     fn restore_window_size(&mut self, window: &mut Window) {
         #[cfg(target_os = "macos")]
-        if let Some(frame) = self.full_window_frame.take()
-            && let Err(error) = crate::macos_native_window::restore_window_frame(window, frame)
         {
-            eprintln!("cast: could not restore the window: {error}");
+            let full_size = self.full_window_frame.take().map(|frame| frame.size);
+            if let Err(error) = crate::macos_native_window::center_on_mouse_screen(window, full_size) {
+                eprintln!("cast: could not place the window: {error}");
+            }
         }
         #[cfg(not(target_os = "macos"))]
         let _ = window;

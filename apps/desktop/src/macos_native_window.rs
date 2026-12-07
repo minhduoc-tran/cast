@@ -79,7 +79,7 @@ pub fn limit_drawable_count(window: &gpui::Window) -> Result<(), String> {
 }
 
 /// Shrinks the window to `height` points while keeping its top edge where it
-/// is, and returns the frame to put back with [`restore_window_frame`].
+/// is, and returns its full frame (see [`center_on_mouse_screen`]).
 pub fn shrink_window_keeping_top(window: &gpui::Window, height: f64) -> Result<NSRect, String> {
     let ns_window = gpui_ns_window(window)?;
     // SAFETY: main thread; `ns_window` is GPUI's live NSWindow. AppKit frames
@@ -93,11 +93,46 @@ pub fn shrink_window_keeping_top(window: &gpui::Window, height: f64) -> Result<N
     }
 }
 
-pub fn restore_window_frame(window: &gpui::Window, frame: NSRect) -> Result<(), String> {
+/// Puts the window, at `size` (its own if `None`), in the middle of the
+/// screen the mouse is on, clear of the menu bar and Dock: the launcher
+/// comes up where the user is looking, and fits a screen that changed
+/// resolution since it was last shown.
+pub fn center_on_mouse_screen(window: &gpui::Window, size: Option<NSSize>) -> Result<(), String> {
     let ns_window = gpui_ns_window(window)?;
-    // SAFETY: main thread; `ns_window` is GPUI's live NSWindow.
+    let screen_class = AnyClass::get(c"NSScreen").ok_or("NSScreen class not found")?;
+    let event_class = AnyClass::get(c"NSEvent").ok_or("NSEvent class not found")?;
+    // SAFETY: main thread; `ns_window` is GPUI's live NSWindow, the screens
+    // array and its items are autoreleased objects read in place. All frames
+    // are in AppKit's global, bottom-left based coordinates.
     unsafe {
-        let _: () = msg_send![ns_window, setFrame: frame, display: Bool::NO];
+        let frame: NSRect = msg_send![ns_window, frame];
+        let size = size.unwrap_or(frame.size);
+        let mouse: NSPoint = msg_send![event_class, mouseLocation];
+        let screens: *mut AnyObject = msg_send![screen_class, screens];
+        let count: usize = if screens.is_null() { 0 } else { msg_send![screens, count] };
+        let mut screen: *mut AnyObject = std::ptr::null_mut();
+        for index in 0..count {
+            let candidate: *mut AnyObject = msg_send![screens, objectAtIndex: index];
+            let bounds: NSRect = msg_send![candidate, frame];
+            let (left, bottom) = (bounds.origin.x, bounds.origin.y);
+            let (right, top) = (left + bounds.size.width, bottom + bounds.size.height);
+            if (left..=right).contains(&mouse.x) && (bottom..=top).contains(&mouse.y) {
+                screen = candidate;
+                break;
+            }
+        }
+        if screen.is_null() {
+            screen = msg_send![screen_class, mainScreen];
+        }
+        if screen.is_null() {
+            return Err("no screen to show the window on".into());
+        }
+        let visible: NSRect = msg_send![screen, visibleFrame];
+        let origin = NSPoint::new(
+            (visible.origin.x + (visible.size.width - size.width) / 2.).round(),
+            (visible.origin.y + (visible.size.height - size.height) / 2.).round(),
+        );
+        let _: () = msg_send![ns_window, setFrame: NSRect::new(origin, size), display: Bool::NO];
     }
     Ok(())
 }
