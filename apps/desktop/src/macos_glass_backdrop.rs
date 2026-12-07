@@ -143,6 +143,14 @@ fn new_glass_view_below(
         }
         let _: () = msg_send![glass, setCornerRadius: f64::from(CARD_CORNER_RADIUS)];
         let _: () = msg_send![glass, setTintColor: tint_color];
+        // The glass casts a soft shadow past its frame, which shows as a smudge
+        // around the cards over light windows: clip it to the rounded card.
+        let _: () = msg_send![glass, setWantsLayer: Bool::YES];
+        let layer: *mut AnyObject = msg_send![glass, layer];
+        if !layer.is_null() {
+            let _: () = msg_send![layer, setCornerRadius: f64::from(CARD_CORNER_RADIUS)];
+            let _: () = msg_send![layer, setMasksToBounds: Bool::YES];
+        }
 
         // The glass draws nothing until it has a content view to embed.
         let content: *mut AnyObject = msg_send![view_class, new];
