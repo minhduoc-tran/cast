@@ -69,6 +69,8 @@ mod macos_menu_bar_item;
 #[cfg(target_os = "macos")]
 mod macos_native_window;
 #[cfg(target_os = "macos")]
+mod macos_reopen_events;
+#[cfg(target_os = "macos")]
 mod macos_paste_keystroke;
 #[cfg(target_os = "macos")]
 mod macos_pasteboard;
@@ -102,13 +104,6 @@ use launcher_view::{
 
 fn main() {
     let app = gpui_platform::application().with_quit_mode(QuitMode::LastWindowClosed);
-    // Cast.app opened again while it runs in the background (Finder,
-    // Spotlight, Launchpad): bring the launcher up.
-    app.on_reopen(|cx| {
-        if let Some(handle) = cx.windows().into_iter().find_map(|window| window.downcast::<LauncherView>()) {
-            let _ = handle.update(cx, |view, window, cx| view.on_reopen(window, cx));
-        }
-    });
     app.run(|cx| {
         // gpui_ce_macos 0.3.0 deadlocks if open_window runs inside this callback.
         cx.spawn(async move |cx| cx.update(open_launcher_window)).detach();
@@ -172,6 +167,8 @@ fn open_launcher_window(cx: &mut App) {
     listen_for_hotkey(window_handle, cx);
     #[cfg(target_os = "macos")]
     start_menu_bar(window_handle, cx);
+    #[cfg(target_os = "macos")]
+    listen_for_reopen(window_handle, cx);
     // Activates the app *and* makes the window key (after the activation
     // policy change above), so the first hotkey press already hides it.
     let _ = window_handle.update(cx, |view, window, cx| view.show_launcher_or_welcome(window, cx));
@@ -232,6 +229,27 @@ fn start_menu_bar(window_handle: WindowHandle<LauncherView>, cx: &mut App) {
     cx.spawn(async move |cx| {
         while let Ok(command) = commands.recv().await {
             let _ = window_handle.update(cx, |view, window, cx| view.on_menu_bar_command(command, window, cx));
+        }
+    })
+    .detach();
+}
+
+/// Cast.app opened again while it runs in the background (Finder, Spotlight,
+/// Launchpad): the launcher comes up, like Raycast.
+#[cfg(target_os = "macos")]
+fn listen_for_reopen(window_handle: WindowHandle<LauncherView>, cx: &mut App) {
+    let (sender, reopened) = async_channel::unbounded();
+    match macos_reopen_events::listen_for_reopen(sender) {
+        // Needed for as long as the app runs.
+        Ok(handler) => std::mem::forget(handler),
+        Err(error) => {
+            eprintln!("cast: reopening will not show the launcher: {error}");
+            return;
+        }
+    }
+    cx.spawn(async move |cx| {
+        while reopened.recv().await.is_ok() {
+            let _ = window_handle.update(cx, |view, window, cx| view.on_reopen(window, cx));
         }
     })
     .detach();

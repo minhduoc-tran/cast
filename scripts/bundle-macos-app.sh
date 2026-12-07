@@ -2,8 +2,11 @@
 # Builds Cast.app (release, this Mac's architecture) into bundle/, signs it
 # ad hoc, and zips it for a GitHub release / the Homebrew cask.
 #
-#   scripts/bundle-macos-app.sh            # bundle/Cast.app + bundle/Cast-<version>-<arch>.zip
-#   scripts/bundle-macos-app.sh --install  # same, then copies Cast.app to /Applications
+#   scripts/bundle-macos-app.sh            # bundle/Cast-<version>-<arch>.zip
+#   scripts/bundle-macos-app.sh --install  # same, and Cast.app in /Applications
+#
+# The built Cast.app is removed after zipping: left in the repo, Spotlight
+# and Launch Services would list a second Cast next to the installed one.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -66,3 +69,5 @@ if [[ "${1:-}" == "--install" ]]; then
   cp -R "$APP" /Applications/Cast.app
   echo "Installed /Applications/Cast.app"
 fi
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$PWD/$APP" 2>/dev/null || true
+rm -rf "$APP"

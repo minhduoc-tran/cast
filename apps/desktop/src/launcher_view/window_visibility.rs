@@ -21,7 +21,12 @@ impl LauncherView {
     /// and that must not hide the launcher before the user ever saw it.
     pub(super) fn on_window_activation_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if window.is_window_active() {
-            // Becoming active by any route (hotkey, Finder, `open -a`) counts as shown.
+            // Activated while hidden: Cast.app opened again from Finder,
+            // Spotlight or Launchpad, like Raycast. (gpui's reopen callback
+            // can't tell: the hidden launcher is a 1-point window, not gone.)
+            if !self.is_visible {
+                self.show_launcher(window, cx);
+            }
             self.is_visible = true;
             self.has_been_active_since_show = true;
         } else if self.has_been_active_since_show && !cfg!(feature = "scroll-bench") && !self.is_away_for_a_dialog() {
