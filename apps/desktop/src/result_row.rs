@@ -35,14 +35,27 @@ pub struct ResultRowProps<'a> {
     /// Under `@bookmark`, the name its bookmark was given: shown in place
     /// of its own, which moves to the dimmed note.
     pub bookmark_name: Option<&'a str>,
+    /// An app that is open: a dot under its icon, as in the Dock.
+    pub is_running: bool,
     pub icons: &'a AppIconCache,
     pub theme: &'a LauncherTheme,
     pub strings: &'static UiStrings,
 }
 
 pub fn render_result_row(props: ResultRowProps<'_>) -> impl IntoElement {
-    let ResultRowProps { hit, is_selected, armed_command, armed_trash, web_engine, alias, bookmark_name, icons, theme, strings } =
-        props;
+    let ResultRowProps {
+        hit,
+        is_selected,
+        armed_command,
+        armed_trash,
+        web_engine,
+        alias,
+        bookmark_name,
+        is_running,
+        icons,
+        theme,
+        strings,
+    } = props;
     let (name, kind): (SharedString, _) = match hit {
         SearchHit::App(app) => (app.name.clone().into(), strings.row_kind_app),
         SearchHit::Command(command) => (strings.command_text(*command).name.into(), strings.row_kind_command),
@@ -100,7 +113,7 @@ pub fn render_result_row(props: ResultRowProps<'_>) -> impl IntoElement {
         .py_2()
         .rounded_lg()
         .when(is_selected, |row| row.bg(theme.row_selected_bg))
-        .child(render_hit_icon(hit, icons, row_icon_size(theme.font_size)))
+        .child(render_icon_with_running_dot(hit, is_running, icons, theme))
         .child(
             div()
                 .flex_1()
@@ -113,6 +126,30 @@ pub fn render_result_row(props: ResultRowProps<'_>) -> impl IntoElement {
                 .children(folder),
         )
         .child(kind_label)
+}
+
+/// The row's icon; for a running app, a dot just under it (in the row's
+/// padding, so rows keep their height).
+fn render_icon_with_running_dot(
+    hit: &SearchHit,
+    is_running: bool,
+    icons: &AppIconCache,
+    theme: &LauncherTheme,
+) -> impl IntoElement {
+    const DOT_SIZE: f32 = 4.;
+    let size = row_icon_size(theme.font_size);
+    div().flex_none().relative().child(render_hit_icon(hit, icons, size)).when(is_running, |icon| {
+        icon.child(
+            div()
+                .absolute()
+                .bottom(px(-DOT_SIZE - 1.))
+                .left(px((size - DOT_SIZE) / 2.))
+                .size(px(DOT_SIZE))
+                .rounded_full()
+                .bg(theme.text_primary)
+                .opacity(0.75),
+        )
+    })
 }
 
 /// The alias after a name, in the look of the search bar's chip.

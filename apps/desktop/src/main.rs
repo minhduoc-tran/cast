@@ -75,10 +75,14 @@ mod macos_reopen_events;
 mod macos_paste_keystroke;
 #[cfg(target_os = "macos")]
 mod macos_pasteboard;
+#[cfg(target_os = "macos")]
+mod macos_running_apps;
 mod result_detail_panel;
 mod result_icon;
 mod result_list_panel;
 mod result_row;
+mod running_app_strip;
+mod running_apps;
 mod search_bar;
 mod search_scope_strings;
 mod web_search_strings;

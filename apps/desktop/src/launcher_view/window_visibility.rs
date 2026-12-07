@@ -97,6 +97,7 @@ impl LauncherView {
         window.focus(&self.query_input.focus_handle(cx), cx);
         self.rescan_files_if_stale(cx);
         self.refresh_browser_search(cx);
+        self.refresh_running_apps();
         cx.notify();
         // Glass only once the cards it sits under have been drawn.
         let view = cx.weak_entity();

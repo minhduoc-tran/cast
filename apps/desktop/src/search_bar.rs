@@ -1,7 +1,7 @@
 //! The search bar card: magnifier icon + query input, and a settings button on
 //! the right. While settings are open the input is replaced by their title.
 
-use gpui::{App, ClickEvent, Entity, FontWeight, MouseButton, SharedString, Window, div, prelude::*, px, rgb_to_hsla, svg};
+use gpui::{AnyElement, App, ClickEvent, Entity, FontWeight, MouseButton, SharedString, Window, div, prelude::*, px, rgb_to_hsla, svg};
 use gpui_ce_elements::editable_text::{EditableTextState, text_input};
 
 use crate::clipboard_strings::ClipboardStrings;
@@ -38,6 +38,8 @@ pub struct SearchBarProps<'a> {
     pub is_file_mode: bool,
     pub is_alias_mode: bool,
     pub chip: Option<ScopeChip>,
+    /// Before the settings button: the running apps (see `running_app_strip`).
+    pub trailing: Option<AnyElement>,
 }
 
 pub fn render_search_bar(
@@ -54,6 +56,7 @@ pub fn render_search_bar(
         is_file_mode,
         is_alias_mode,
         chip,
+        trailing,
     } = props;
     let is_settings_open = settings_title.is_some();
     let (leading_icon, placeholder) = if is_settings_open {
@@ -140,6 +143,7 @@ pub fn render_search_bar(
         )
         .children(chip)
         .child(middle)
+        .children(trailing)
         .child(settings_button)
 }
 

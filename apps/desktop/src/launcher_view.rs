@@ -28,6 +28,7 @@ mod home_actions;
 mod home_settings_actions;
 mod icon_load_actions;
 mod launcher_render;
+mod running_app_actions;
 #[cfg(feature = "scroll-bench")]
 mod scroll_bench;
 mod search_actions;
@@ -147,6 +148,8 @@ pub struct LauncherView {
     /// `bookmarks.db` next to the config file; `None` if it couldn't be
     /// opened (bookmarks then can't be added).
     bookmark_store: Option<cast_storage::BookmarkStore>,
+    /// Apps with a Dock icon, read each time the launcher shows.
+    running_apps: crate::running_apps::RunningApps,
     /// The ⌘K menu of the selected row (file, app or command), while open.
     file_action_menu: Option<crate::file_actions::FileActionMenu>,
     /// The file the first ⌃X armed for the Trash, and whether ⌃X has been
@@ -314,6 +317,8 @@ impl LauncherView {
             query_input,
             engine,
             bookmark_store,
+            // Read in `show_launcher`, which runs right after.
+            running_apps: Default::default(),
             name_edit: None,
             reselect: None,
             scope: None,

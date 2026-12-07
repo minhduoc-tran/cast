@@ -59,6 +59,8 @@ pub struct ResultListProps<'a> {
     pub aliases: &'a Aliases,
     /// Under `@bookmark` only: the names the rows' bookmarks were given.
     pub bookmarks: Option<&'a Bookmarks>,
+    /// Their rows get a dot under the icon.
+    pub running_apps: &'a crate::running_apps::RunningApps,
     /// An alias is being typed (⌘⇧A): Enter saves it, Esc cancels.
     pub is_typing_alias: bool,
     /// `Manage Aliases`: Enter sets an alias, ⌃X removes it.
@@ -81,6 +83,7 @@ pub fn render_result_list_panel(props: ResultListProps<'_>) -> impl IntoElement 
         web_engine,
         aliases,
         bookmarks,
+        running_apps,
         is_typing_alias,
         is_alias_mode,
         icons,
@@ -101,6 +104,7 @@ pub fn render_result_list_panel(props: ResultListProps<'_>) -> impl IntoElement 
                 web_engine,
                 alias: aliases.of(hit),
                 bookmark_name: bookmarks.and_then(|bookmarks| bookmarks.name_of(hit)),
+                is_running: matches!(hit, SearchHit::App(app) if running_apps.contains(app)),
                 icons,
                 theme,
                 strings,

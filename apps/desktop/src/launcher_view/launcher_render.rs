@@ -20,6 +20,7 @@ use crate::home_screen::{HomeScreenProps, render_home_screen};
 use crate::launcher_layout::LAUNCHER_PADDING;
 use crate::launcher_theme::LauncherTheme;
 use crate::result_detail_panel::{ResultDetailProps, render_result_detail_panel};
+use crate::running_app_strip::render_running_app_strip;
 use crate::result_list_panel::{ResultListProps, render_result_list_panel, scroll_offset_to_show, visible_row_count};
 use crate::command_icons::scope_icon;
 use crate::search_bar::{ScopeChip, SearchBarProps, render_search_bar};
@@ -94,6 +95,7 @@ impl LauncherView {
                 web_engine: &web_engine,
                 aliases: self.engine.aliases(),
                 bookmarks: self.is_bookmark_scope().then(|| self.engine.bookmarks()),
+                running_apps: &self.running_apps,
                 is_typing_alias: self.name_edit.is_some(),
                 is_alias_mode: self.is_alias_mode(),
                 icons: &self.icon_cache,
@@ -145,6 +147,15 @@ impl Render for LauncherView {
             self.request_file_preview(cx);
         }
 
+        let running_apps = self.shows_running_apps().then(|| {
+            let missing = self.icon_cache.start_missing(self.running_apps.strip());
+            self.load_missing_icons(missing, cx);
+            let view = cx.weak_entity();
+            let on_click = move |index, window: &mut Window, cx: &mut gpui::App| {
+                let _ = view.update(cx, |this, cx| this.switch_to_running_app(index, window, cx));
+            };
+            render_running_app_strip(self.running_apps.strip(), &self.icon_cache, &theme, on_click).into_any_element()
+        });
         let search_bar = render_search_bar(
             SearchBarProps {
                 query_input: &self.query_input,
@@ -156,6 +167,7 @@ impl Render for LauncherView {
                 is_file_mode: self.is_file_mode(),
                 is_alias_mode: self.is_alias_mode(),
                 chip: self.scope_chip(strings),
+                trailing: running_apps,
             },
             cx.listener(|this, _, window, cx| this.toggle_settings(window, cx)),
         )
@@ -240,6 +252,7 @@ impl Render for LauncherView {
             }))
             .on_action(cx.listener(|this, _: &Enter, window, cx| this.launch_selected(window, cx)))
             .on_key_up(cx.listener(|this, event, _, _| this.on_key_released(event)))
+            .on_key_down(cx.listener(|this, event, window, cx| this.on_running_app_key(event, window, cx)))
             .on_action(cx.listener(|this, _: &ToggleSettings, window, cx| this.toggle_settings(window, cx)))
             .on_action(cx.listener(|_, _: &QuitLauncher, _, cx| cx.quit()))
             .on_action(cx.listener(|this, _: &CopyWithoutPasting, window, cx| {

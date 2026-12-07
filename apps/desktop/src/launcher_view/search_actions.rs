@@ -36,6 +36,8 @@ impl LauncherView {
             return;
         }
         let query = self.full_query(query);
+        // Apps open and quit while the launcher is up too (dots, the strip).
+        self.refresh_running_apps();
         if !query.trim().is_empty() {
             self.scan_files_if_needed(cx);
         }

@@ -18,6 +18,9 @@ Raycast.
 - **Bookmarks**: `⌘D` bookmarks the selected app, command, file, folder or
   copied text (in the clipboard history, kept after a restart); `⌘⇧D` gives
   it a name to find it by. List them with `@bm`; `Enter` on a text pastes it.
+- **Running apps**: open apps get a dot under their icon in the results;
+  the empty bar shows them on its right (up to nine, alphabetical), and
+  `⌘1`…`⌘9` (or a click) switches to one.
 - **Web search**: the last row searches the web (default browser's engine,
   or one you choose).
 - **Aliases**: short names for apps and commands (`vs` → Visual Studio Code).
@@ -38,6 +41,7 @@ Raycast.
 | `⌘K` | Actions for the selected item |
 | `⌘D` | Bookmark (or remove the bookmark) |
 | `⌘⇧D` | Name the bookmark |
+| `⌘1`…`⌘9` | Switch to a running app (empty bar) |
 | `⌘,` | Settings |
 | `Esc` | Back / hide |
 | `⌘Q` | Quit |
