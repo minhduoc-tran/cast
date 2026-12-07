@@ -6,9 +6,10 @@
 //! deleted, on an unplugged drive) stays here and shows again once it is back.
 
 use std::path::Path;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use rusqlite::{Connection, OptionalExtension, params};
+
+use crate::sqlite_setup::{self, now};
 
 /// `PRAGMA user_version` of the schema below; bump it with a migration.
 const SCHEMA_VERSION: i64 = 1;
@@ -78,11 +79,7 @@ pub struct BookmarkStore {
 impl BookmarkStore {
     /// Opens (or creates, with its folder) the database at `path`.
     pub fn open(path: &Path) -> rusqlite::Result<Self> {
-        if let Some(folder) = path.parent() {
-            // A failure here shows up as the open's own error just below.
-            let _ = std::fs::create_dir_all(folder);
-        }
-        Self::set_up(Connection::open(path)?)
+        Self::set_up(sqlite_setup::open_file(path)?)
     }
 
     pub fn open_in_memory() -> rusqlite::Result<Self> {
@@ -90,18 +87,7 @@ impl BookmarkStore {
     }
 
     fn set_up(connection: Connection) -> rusqlite::Result<Self> {
-        // WAL + NORMAL: a bookmark saved on the UI thread costs no fsync wait.
-        connection.pragma_update(None, "journal_mode", "WAL")?;
-        connection.pragma_update(None, "synchronous", "NORMAL")?;
-        // The installed app and a dev build may write at the same moment.
-        connection.busy_timeout(Duration::from_secs(2))?;
-        connection.execute_batch(SCHEMA)?;
-        // Never lowered: a newer cast's schema stays marked as such.
-        let version: i64 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
-        if version < SCHEMA_VERSION {
-            connection.pragma_update(None, "user_version", SCHEMA_VERSION)?;
-        }
-        Ok(Self { connection })
+        Ok(Self { connection: sqlite_setup::set_up(connection, SCHEMA, SCHEMA_VERSION)? })
     }
 
     /// Every bookmark, newest first.
@@ -164,10 +150,6 @@ impl BookmarkStore {
         )?;
         Ok(())
     }
-}
-
-fn now() -> i64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |elapsed| elapsed.as_secs() as i64)
 }
 
 #[cfg(test)]

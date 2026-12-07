@@ -279,7 +279,8 @@ mod tests {
     #[test]
     fn ties_prefer_shorter_names() {
         let engine = SearchEngine::new(vec![app("Notes Helper"), app("Notes")]);
-        assert_eq!(names(&engine, "no"), vec!["Notes", "Notes Helper"]);
+        // The `Quick Notes` command matches at a word start only: after both.
+        assert_eq!(names(&engine, "no"), vec!["Notes", "Notes Helper", "Quick Notes"]);
     }
 
     #[test]
@@ -342,7 +343,7 @@ mod tests {
     fn files_follow_apps_and_commands_on_strong_matches_only() {
         let mut engine = SearchEngine::new(vec![app("Notes")]);
         engine.set_files(vec![file("notes.txt"), file("meeting notes.md"), file("footnotes.md")]);
-        assert_eq!(names(&engine, "notes"), ["Notes", "file notes.txt", "file meeting notes.md"]);
+        assert_eq!(names(&engine, "notes"), ["Notes", "Quick Notes", "file notes.txt", "file meeting notes.md"]);
         // One letter matches too much to list files in the main search.
         assert_eq!(names(&engine, "n")[..1], ["Notes"]);
         assert!(!names(&engine, "n").iter().any(|name| name.starts_with("file ")));

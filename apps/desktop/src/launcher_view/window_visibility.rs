@@ -5,6 +5,7 @@
 use gpui::{Context, Focusable, Window};
 
 use super::LauncherView;
+use crate::result_list_panel::scroll_offset_to_show;
 
 /// The window's height while hidden (see `hide_launcher`).
 const HIDDEN_WINDOW_HEIGHT: f64 = 1.;
@@ -157,5 +158,31 @@ impl LauncherView {
                 }
             });
         });
+    }
+
+    /// The camera or notes window closed. `back` (‹ or Esc): the search
+    /// comes back as it was left, query, results and selection. Otherwise
+    /// (⌘W) the search is reset and, unless the launcher is up, focus goes
+    /// back to the app before.
+    pub(super) fn return_from_own_window(&mut self, back: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_visible {
+            return;
+        }
+        if !back {
+            self.leave_every_mode(cx);
+            self.clear_query(cx);
+            // The other own window (camera or notes) would go with the app.
+            if !self.has_own_window() {
+                cx.hide();
+            }
+            return;
+        }
+        let selected = self.selected_index;
+        self.show_launcher(window, cx);
+        // Hidden, the launcher dropped its results: search again.
+        let query = self.query_input.read(cx).as_str().to_owned();
+        self.on_query_changed(&query, window, cx);
+        self.selected_index = selected.min(self.results.len().saturating_sub(1));
+        self.scroll_offset = scroll_offset_to_show(self.selected_index, 0, self.visible_rows());
     }
 }

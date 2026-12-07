@@ -43,6 +43,8 @@ mod launcher_theme_presets;
 mod launcher_view;
 mod local_clock;
 mod memory_relief;
+mod notes_strings;
+mod notes_window;
 #[cfg(target_os = "macos")]
 mod macos_app_icon;
 #[cfg(target_os = "macos")]
@@ -135,6 +137,7 @@ fn open_launcher_window(cx: &mut App) {
         KeyBinding::new("cmd-shift-d", NameBookmark, Some(LAUNCHER_KEY_CONTEXT)),
     ]);
     cx.bind_keys(camera_window::camera_key_bindings());
+    cx.bind_keys(notes_window::notes_key_bindings());
 
     // Always full size: with an empty query only the bar is drawn and the rest
     // of the transparent window shows nothing, so typing never resizes it.

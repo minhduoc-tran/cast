@@ -834,6 +834,7 @@ dependencies = [
  "cast-home",
  "cast-indexing",
  "cast-lunar",
+ "cast-matching",
  "cast-storage",
  "cast-system",
  "global-hotkey",

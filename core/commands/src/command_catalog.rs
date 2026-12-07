@@ -16,7 +16,7 @@ const fn command(
     CommandSpec { id, en, vi, keywords, needs_confirmation }
 }
 
-pub const COMMANDS: [CommandSpec; 23] = [
+pub const COMMANDS: [CommandSpec; 24] = [
     command(
         CommandId::LockScreen,
         text("Lock Screen", "Lock the Mac right away."),
@@ -141,6 +141,13 @@ pub const COMMANDS: [CommandSpec; 23] = [
         text("Open Camera", "See yourself before a call, and take a photo."),
         text("Mở camera", "Soi mình trước cuộc gọi, và chụp ảnh."),
         &["camera", "webcam", "selfie", "mirror", "facetime", "máy ảnh", "chụp ảnh", "soi gương", "gương"],
+        false,
+    ),
+    command(
+        CommandId::OpenNotes,
+        text("Quick Notes", "Jot things down in a notes window; they save as you type."),
+        text("Ghi chú nhanh", "Ghi lại mọi thứ trong cửa sổ ghi chú; tự lưu khi gõ."),
+        &["note", "notes", "memo", "notepad", "jot", "write", "ghi chú", "ghi nhớ", "sổ tay", "viết"],
         false,
     ),
     command(

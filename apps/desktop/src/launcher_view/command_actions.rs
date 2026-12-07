@@ -64,6 +64,10 @@ impl LauncherView {
                 self.open_camera_window(window, cx);
                 return;
             }
+            CommandId::OpenNotes => {
+                self.open_notes_window(window, cx);
+                return;
+            }
             CommandId::Welcome => {
                 self.clear_query(cx);
                 self.open_welcome_window(window, cx);
@@ -215,6 +219,7 @@ fn system_action(command: CommandId) -> Option<SystemAction> {
         | CommandId::SearchEmoji
         | CommandId::SearchFiles
         | CommandId::OpenCamera
+        | CommandId::OpenNotes
         | CommandId::ManageAliases
         | CommandId::Welcome
         | CommandId::ReloadConfig

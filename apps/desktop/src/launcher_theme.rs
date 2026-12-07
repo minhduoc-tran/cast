@@ -106,6 +106,14 @@ impl LauncherTheme {
     pub fn text_tiny(&self) -> Pixels {
         px((self.font_size - 4.).max(9.))
     }
+
+    /// `color` without its see-through: the launcher's cards sit on glass,
+    /// the welcome and notes windows on nothing.
+    pub fn solid(&self, color: Rgba) -> Rgba {
+        let base = if self.is_dark { 0.11 } else { 0.96 };
+        let mix = |channel: f32| channel * color.alpha + base * (1. - color.alpha);
+        Rgba::new(mix(color.color.red), mix(color.color.green), mix(color.color.blue), 1.)
+    }
 }
 
 fn color([red, green, blue]: [f32; 3], alpha: f32) -> Rgba {

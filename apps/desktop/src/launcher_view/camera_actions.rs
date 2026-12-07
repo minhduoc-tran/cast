@@ -7,7 +7,6 @@
 use gpui::{Context, Task, Window};
 
 use super::LauncherView;
-use crate::result_list_panel::scroll_offset_to_show;
 use crate::camera_capture::CameraEvent;
 use crate::camera_window::{CameraSetup, CameraWindow};
 
@@ -63,28 +62,11 @@ impl LauncherView {
         .detach();
     }
 
-    /// The camera window closed; `width` is kept for next time. `back`
-    /// (‹ or Esc): the search comes back as it was left, query, results and
-    /// selection. Otherwise (⌘W) the search is reset and, unless the
-    /// launcher is up, focus goes back to the app before.
+    /// The camera window closed; `width` is kept for next time.
     pub fn on_camera_window_closed(&mut self, width: f32, back: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.camera_window = None;
         self.camera_window_width = width;
-        if self.is_visible {
-            return;
-        }
-        if !back {
-            self.leave_every_mode(cx);
-            self.clear_query(cx);
-            return cx.hide();
-        }
-        let selected = self.selected_index;
-        self.show_launcher(window, cx);
-        // Hidden, the launcher dropped its results: search again.
-        let query = self.query_input.read(cx).as_str().to_owned();
-        self.on_query_changed(&query, window, cx);
-        self.selected_index = selected.min(self.results.len().saturating_sub(1));
-        self.scroll_offset = scroll_offset_to_show(self.selected_index, 0, self.visible_rows());
+        self.return_from_own_window(back, window, cx);
     }
 
     /// The camera last used and ⌘M's choice, for next time.

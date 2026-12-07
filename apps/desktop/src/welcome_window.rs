@@ -11,12 +11,11 @@
 use std::time::Duration;
 
 use gpui::{
-    App, Bounds, Context, Entity, FocusHandle, KeyDownEvent, MouseButton, Rgba, Subscription, Task, WeakEntity, Window,
+    App, Bounds, Context, Entity, FocusHandle, KeyDownEvent, MouseButton, Subscription, Task, WeakEntity, Window,
     WindowBounds, WindowHandle, WindowOptions, div, prelude::*, px, size,
 };
 
 use crate::launcher_layout::CARD_CORNER_RADIUS;
-use crate::launcher_theme::LauncherTheme;
 use crate::launcher_view::LauncherView;
 use crate::system_permissions::{LoginItemStatus, accessibility_granted, ask_for_accessibility, login_item_status};
 use crate::ui_strings::UiStrings;
@@ -174,14 +173,6 @@ fn setup_native_window(window: &mut Window, is_dark: bool) {
     }
 }
 
-/// The card colour without its see-through: the launcher's cards sit on
-/// glass, this window on nothing.
-fn solid(color: Rgba, theme: &LauncherTheme) -> Rgba {
-    let base = if theme.is_dark { 0.11 } else { 0.96 };
-    let mix = |channel: f32| channel * color.alpha + base * (1. - color.alpha);
-    Rgba::new(mix(color.color.red), mix(color.color.green), mix(color.color.blue), 1.)
-}
-
 impl Render for WelcomeWindow {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let Some(launcher) = self.launcher.upgrade() else {
@@ -215,7 +206,7 @@ impl Render for WelcomeWindow {
             .rounded(px(CARD_CORNER_RADIUS * 1.5))
             .border_1()
             .border_color(theme.panel_border)
-            .bg(solid(theme.panel_bg, &theme))
+            .bg(theme.solid(theme.panel_bg))
             .text_color(theme.text_primary)
             .text_size(theme.text_body())
             .when_some(theme.font_family.clone(), |root, family| root.font_family(family))

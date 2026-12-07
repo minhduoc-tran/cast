@@ -53,9 +53,10 @@ impl LauncherView {
         self.show_launcher(window, cx);
     }
 
-    /// The camera or welcome window is open: hiding the app would take it too.
+    /// The camera, notes or welcome window is open: hiding the app would
+    /// take it too.
     pub(super) fn has_own_window(&self) -> bool {
-        self.camera_window.is_some() || self.welcome_window.is_some()
+        self.camera_window.is_some() || self.notes_window.is_some() || self.welcome_window.is_some()
     }
 
     pub fn settings(&self) -> &LauncherSettings {
