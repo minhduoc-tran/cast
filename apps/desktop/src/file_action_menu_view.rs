@@ -11,13 +11,38 @@ use gpui::{AnyElement, Div, FontWeight, RenderImage, SharedString, div, img, pre
 
 use crate::file_actions::{FileAction, FileActionMenu, FileActionStrings};
 use crate::keycap_hint::render_keycap;
+use crate::launcher_layout::{LAUNCHER_EXPANDED_HEIGHT, LAUNCHER_PADDING, SEARCH_BAR_HEIGHT};
 use crate::launcher_theme::LauncherTheme;
-use crate::result_detail_panel::{detail_card, render_detail_header};
+use crate::result_detail_panel::{detail_card, detail_icon_size, render_detail_header};
 use crate::clipboard_strings::ClipboardStrings;
 use crate::ui_strings::UiStrings;
 
-/// Apps listed at once; the window follows the selection past them.
+/// Apps listed at once (fewer if they don't fit); the window follows the
+/// selection past them.
 const VISIBLE_APPS: usize = 9;
+// The spacing below, in points (`menu_row`, the rows' gap, `detail_card`'s
+// `p_4` and the header's `gap_3`), and gpui's default line height.
+const ROW_PADDING_Y: f32 = 6.;
+const ROW_GAP: f32 = 2.;
+const CARD_PADDING: f32 = 16.;
+const CARD_BORDERS: f32 = 2.;
+const HEADER_GAP: f32 = 12.;
+const LINE_HEIGHT: f32 = 1.618;
+
+/// How many menu rows fit under the header for this text size and card
+/// gap: a file has 11 actions, one more than the default size holds.
+fn visible_menu_rows(theme: &LauncherTheme) -> usize {
+    let card = LAUNCHER_EXPANDED_HEIGHT - 2. * LAUNCHER_PADDING - SEARCH_BAR_HEIGHT - theme.inner_gap;
+    let available = card - CARD_BORDERS - 2. * CARD_PADDING - detail_icon_size(theme) - HEADER_GAP;
+    let row = (theme.font_size - 2.) * LINE_HEIGHT + 2. * ROW_PADDING_Y;
+    // n rows have n - 1 gaps between them.
+    (((available + ROW_GAP) / (row + ROW_GAP)).floor() as usize).max(1)
+}
+
+/// The first of `visible` rows shown so that `selected` is among them.
+fn first_visible_row(selected: usize, visible: usize) -> usize {
+    selected.saturating_sub(visible.saturating_sub(1))
+}
 
 pub struct FileActionMenuProps<'a> {
     pub hit: &'a SearchHit,
@@ -51,9 +76,13 @@ pub fn render_file_action_menu(props: FileActionMenuProps<'_>) -> impl IntoEleme
     };
     let state = RowState { is_trash_armed, is_bookmarked, open_label };
 
+    let visible = visible_menu_rows(theme);
     let (badge, rows): (&'static str, Vec<Div>) = match menu.app_selected {
-        Some(selected) => (strings.open_with_title, render_app_rows(menu, selected, app_icons, strings, theme)),
-        None => (strings.menu_title, render_action_rows(hit, menu, state, language, strings, theme)),
+        Some(selected) => {
+            let visible = visible.min(VISIBLE_APPS);
+            (strings.open_with_title, render_app_rows(menu, selected, visible, app_icons, strings, theme))
+        }
+        None => (strings.menu_title, render_action_rows(hit, menu, state, visible, language, strings, theme)),
     };
     detail_card(theme)
         .gap_3()
@@ -74,6 +103,7 @@ fn render_action_rows(
     hit: &SearchHit,
     menu: &FileActionMenu,
     state: RowState,
+    visible: usize,
     language: Language,
     strings: &'static FileActionStrings,
     theme: &LauncherTheme,
@@ -81,6 +111,8 @@ fn render_action_rows(
     FileAction::rows_for(hit)
         .iter()
         .enumerate()
+        .skip(first_visible_row(menu.selected, visible))
+        .take(visible)
         .map(|(index, &action)| {
             let label: SharedString = match action {
                 FileAction::Open => state.open_label.map_or_else(|| menu.open_label(language).into(), Into::into),
@@ -102,6 +134,7 @@ fn render_action_rows(
 fn render_app_rows(
     menu: &FileActionMenu,
     selected: usize,
+    visible: usize,
     app_icons: Vec<Option<Arc<RenderImage>>>,
     strings: &'static FileActionStrings,
     theme: &LauncherTheme,
@@ -110,13 +143,12 @@ fn render_app_rows(
         return vec![div().px_3().py(px(6.)).text_color(theme.text_muted).child(strings.no_apps)];
     }
     let icon_size = theme.font_size * 1.4;
-    let first = selected.saturating_sub(VISIBLE_APPS - 1);
     menu.apps
         .iter()
         .zip(app_icons.into_iter().chain(std::iter::repeat(None)))
         .enumerate()
-        .skip(first)
-        .take(VISIBLE_APPS)
+        .skip(first_visible_row(selected, visible))
+        .take(visible)
         .map(|(index, (app, icon))| {
             let icon = match icon {
                 Some(icon) => img(icon).flex_none().size(px(icon_size)).into_any_element(),
@@ -148,4 +180,17 @@ fn menu_row(is_selected: bool, theme: &LauncherTheme) -> Div {
         .py(px(6.))
         .rounded_md()
         .when(is_selected, |row| row.bg(theme.row_selected_bg))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_window_follows_the_selection() {
+        assert_eq!(first_visible_row(0, 10), 0);
+        assert_eq!(first_visible_row(9, 10), 0);
+        assert_eq!(first_visible_row(10, 10), 1);
+        assert_eq!(first_visible_row(3, 1), 3);
+    }
 }
