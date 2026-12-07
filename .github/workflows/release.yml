@@ -51,6 +51,9 @@ jobs:
           security import "$RUNNER_TEMP/signing.p12" -k "$keychain" -P "$P12_PASSWORD" -T /usr/bin/codesign
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keychain_password" "$keychain" > /dev/null
           rm "$RUNNER_TEMP/signing.p12"
+          # codesign only finds identities in keychains on the search list.
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          security find-identity -p codesigning "$keychain"
           echo "CAST_SIGNING_KEYCHAIN=$keychain" >> "$GITHUB_ENV"
           echo "CAST_SIGNING_IDENTITY=Cast Code Signing" >> "$GITHUB_ENV"
 
