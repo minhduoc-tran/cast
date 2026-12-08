@@ -11,7 +11,6 @@ use gpui::{AnyElement, Div, FontWeight, RenderImage, SharedString, div, img, pre
 
 use crate::file_actions::{FileAction, FileActionMenu, FileActionStrings};
 use crate::keycap_hint::render_keycap;
-use crate::launcher_layout::{LAUNCHER_EXPANDED_HEIGHT, LAUNCHER_PADDING, SEARCH_BAR_HEIGHT};
 use crate::launcher_theme::LauncherTheme;
 use crate::result_detail_panel::{detail_card, detail_icon_size, render_detail_header};
 use crate::clipboard_strings::ClipboardStrings;
@@ -32,7 +31,7 @@ const LINE_HEIGHT: f32 = 1.618;
 /// How many menu rows fit under the header for this text size and card
 /// gap: a file has 11 actions, one more than the default size holds.
 fn visible_menu_rows(theme: &LauncherTheme) -> usize {
-    let card = LAUNCHER_EXPANDED_HEIGHT - 2. * LAUNCHER_PADDING - SEARCH_BAR_HEIGHT - theme.inner_gap;
+    let card = theme.geometry.content_height(theme.inner_gap);
     let available = card - CARD_BORDERS - 2. * CARD_PADDING - detail_icon_size(theme) - HEADER_GAP;
     let row = (theme.font_size - 2.) * LINE_HEIGHT + 2. * ROW_PADDING_Y;
     // n rows have n - 1 gaps between them.

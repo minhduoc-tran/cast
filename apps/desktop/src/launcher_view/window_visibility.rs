@@ -56,12 +56,15 @@ impl LauncherView {
         let _ = window;
     }
 
-    /// Back to full size, in the middle of the screen the mouse is on.
+    /// Back to full size (the launcher size picked in Settings →
+    /// Appearance), in the middle of the screen the mouse is on.
     fn restore_window_size(&mut self, window: &mut Window) {
         #[cfg(target_os = "macos")]
         {
-            let full_size = self.full_window_frame.take().map(|frame| frame.size);
-            if let Err(error) = crate::macos_native_window::center_on_mouse_screen(window, full_size) {
+            self.full_window_frame = None;
+            let geometry = self.theme().geometry;
+            let size = objc2_foundation::NSSize::new(geometry.width.into(), geometry.height.into());
+            if let Err(error) = crate::macos_native_window::center_on_mouse_screen(window, Some(size)) {
                 eprintln!("cast: could not place the window: {error}");
             }
             if let Err(error) = crate::macos_native_window::set_click_through(window, false) {
@@ -70,6 +73,41 @@ impl LauncherView {
         }
         #[cfg(not(target_os = "macos"))]
         let _ = window;
+    }
+
+    /// A new launcher size, while the launcher is up: the window takes it
+    /// right after this update, then the glass follows. (Hidden, it is
+    /// shrunk, and takes it when shown again.)
+    pub(super) fn fit_window_to_launcher_size(&self, window: &mut Window, cx: &mut Context<Self>) {
+        #[cfg(target_os = "macos")]
+        {
+            use crate::macos_native_window::{center_native_window_on_mouse_screen, native_window, window_size};
+            let geometry = self.theme().geometry;
+            let size = objc2_foundation::NSSize::new(geometry.width.into(), geometry.height.into());
+            let has_size = window_size(window).is_ok_and(|now| now.width == size.width && now.height == size.height);
+            if self.full_window_frame.is_some() || has_size {
+                return;
+            }
+            let ns_window = match native_window(window) {
+                Ok(ns_window) => ns_window,
+                Err(error) => return eprintln!("cast: could not resize the window: {error}"),
+            };
+            // Outside GPUI's update, so that GPUI sees the new size.
+            cx.spawn_in(window, async move |this, cx| {
+                // SAFETY: main thread (a foreground task); the launcher's
+                // window lives as long as the app.
+                if let Err(error) = unsafe { center_native_window_on_mouse_screen(ns_window, Some(size)) } {
+                    eprintln!("cast: could not resize the window: {error}");
+                }
+                let _ = this.update_in(cx, |this, window, cx| {
+                    this.apply_native_theme(window);
+                    cx.notify();
+                });
+            })
+            .detach();
+        }
+        #[cfg(not(target_os = "macos"))]
+        let _ = (window, cx);
     }
 
     /// Hidden is the launcher's usual state, so it holds as little as it can

@@ -99,11 +99,39 @@ pub fn shrink_window_keeping_top(window: &gpui::Window, height: f64) -> Result<N
 /// resolution since it was last shown.
 pub fn center_on_mouse_screen(window: &gpui::Window, size: Option<NSSize>) -> Result<(), String> {
     let ns_window = gpui_ns_window(window)?;
+    // SAFETY: GPUI's live NSWindow, on the main thread.
+    unsafe { center_native_window_on_mouse_screen(ns_window, size) }
+}
+
+/// The NSWindow behind `window`, for [`center_native_window_on_mouse_screen`]
+/// outside a GPUI update.
+pub fn native_window(window: &gpui::Window) -> Result<*mut AnyObject, String> {
+    gpui_ns_window(window)
+}
+
+/// The window's size in points (its frame: the launcher has no title bar).
+pub fn window_size(window: &gpui::Window) -> Result<NSSize, String> {
+    let ns_window = gpui_ns_window(window)?;
+    // SAFETY: main thread; `ns_window` is GPUI's live NSWindow.
+    let frame: NSRect = unsafe { msg_send![ns_window, frame] };
+    Ok(frame.size)
+}
+
+/// [`center_on_mouse_screen`] on a native window. Resizing from inside a
+/// GPUI update leaves GPUI at the old size (its resize handler can't get in
+/// then), so a resize while the window is up runs outside one.
+///
+/// # Safety
+/// Main thread; `ns_window` is a live NSWindow.
+pub unsafe fn center_native_window_on_mouse_screen(
+    ns_window: *mut AnyObject,
+    size: Option<NSSize>,
+) -> Result<(), String> {
     let screen_class = AnyClass::get(c"NSScreen").ok_or("NSScreen class not found")?;
     let event_class = AnyClass::get(c"NSEvent").ok_or("NSEvent class not found")?;
-    // SAFETY: main thread; `ns_window` is GPUI's live NSWindow, the screens
-    // array and its items are autoreleased objects read in place. All frames
-    // are in AppKit's global, bottom-left based coordinates.
+    // SAFETY: the caller's; the screens array and its items are autoreleased
+    // objects read in place. All frames are in AppKit's global, bottom-left
+    // based coordinates.
     unsafe {
         let frame: NSRect = msg_send![ns_window, frame];
         let size = size.unwrap_or(frame.size);

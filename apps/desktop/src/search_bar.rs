@@ -9,7 +9,7 @@ use crate::alias_strings::AliasStrings;
 use crate::command_icons::{CLIPBOARD, FILE_SEARCH, SMILEY, TAG};
 use crate::emoji_strings::EmojiStrings;
 use crate::file_search_strings::FileSearchStrings;
-use crate::launcher_layout::{CARD_CORNER_RADIUS, SEARCH_BAR_HEIGHT};
+use crate::launcher_layout::CARD_CORNER_RADIUS;
 use crate::launcher_theme::LauncherTheme;
 use crate::ui_strings::UiStrings;
 
@@ -100,7 +100,7 @@ pub fn render_search_bar(
             .min_h_auto()
             .max_h_auto()
             .whitespace_nowrap()
-            .text_size(theme.text_large())
+            .text_size(theme.text_query())
             .into_any_element()
     };
 
@@ -126,7 +126,7 @@ pub fn render_search_bar(
         .items_center()
         .gap_3()
         .flex_none()
-        .h(px(SEARCH_BAR_HEIGHT))
+        .h(px(theme.geometry.bar_height))
         .px_4()
         .rounded(px(CARD_CORNER_RADIUS))
         .border_1()

@@ -11,9 +11,7 @@ use gpui::{ClickEvent, Context, MouseButton, div, prelude::*, px, relative};
 
 use crate::home_strings::HomeStrings;
 use crate::home_tile_views::render_tile_content;
-use crate::launcher_layout::{
-    CARD_CORNER_RADIUS, HOME_ROW_HEIGHT, LAUNCHER_PADDING, LAUNCHER_WIDTH, SEARCH_BAR_HEIGHT, home_tile_rect,
-};
+use crate::launcher_layout::{CARD_CORNER_RADIUS, HOME_ROW_HEIGHT, LAUNCHER_PADDING, home_tile_rect};
 use crate::launcher_theme::LauncherTheme;
 use crate::launcher_view::LauncherView;
 
@@ -83,7 +81,7 @@ pub fn render_home_screen(props: HomeScreenProps<'_>, cx: &mut Context<LauncherV
     let strings = HomeStrings::for_language(props.language);
     // The grid container starts where the first tile row does.
     let origin_x = LAUNCHER_PADDING;
-    let origin_y = LAUNCHER_PADDING + SEARCH_BAR_HEIGHT + theme.inner_gap;
+    let origin_y = theme.geometry.content_top(theme.inner_gap);
 
     div()
         .relative()
@@ -94,7 +92,7 @@ pub fn render_home_screen(props: HomeScreenProps<'_>, cx: &mut Context<LauncherV
             let rect = home_tile_rect(
                 layout.columns,
                 (placed.col, placed.row, placed.col_span, placed.row_span),
-                LAUNCHER_WIDTH,
+                &theme.geometry,
                 theme.inner_gap,
             );
             div()

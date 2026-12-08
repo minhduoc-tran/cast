@@ -1,9 +1,10 @@
 //! Settings → Appearance, modeled on look's: a theme preset, then sliders
-//! that fine-tune it (card gap, tint colour and opacity, font, text colour).
+//! that fine-tune it (launcher size, card gap, tint colour and opacity, font,
+//! text colour).
 //! Sliders show the preset's value until moved; picking a preset resets the
 //! colours, Reset clears every override.
 
-use cast_config::ThemeId;
+use cast_config::{LauncherSize, ThemeId};
 use gpui::{ClickEvent, Context, Div, FontWeight, Rgba, SharedString, div, prelude::*, px};
 
 use crate::appearance_sliders::{AppearanceSlider, CHANNELS};
@@ -52,6 +53,12 @@ pub fn render_appearance_tab(props: &SettingsPanelProps<'_>, cx: &mut Context<La
         .pt_1()
         .child(theme_row)
         .child(section_title(strings.appearance_section_layout, None, theme))
+        .child(setting_row(
+            strings.appearance_launcher_size,
+            LABEL_WIDTH,
+            render_size_choices(props.settings.appearance.size.unwrap_or_default(), theme, strings, cx),
+            theme,
+        ))
         .child(slider(AppearanceSlider::InnerGap, cx))
         .child(section_title(strings.appearance_section_tint, Some(theme.panel_bg), theme))
         .children(CHANNELS.map(|channel| slider(AppearanceSlider::Tint(channel), cx)))
@@ -116,6 +123,20 @@ fn render_slider_row(
     setting_row(slider.label(strings), LABEL_WIDTH, control, theme)
         .text_color(theme.text_muted)
         .child(value_label)
+}
+
+/// Small, medium, large: the window and its search bar together.
+fn render_size_choices(
+    current: LauncherSize,
+    theme: &LauncherTheme,
+    strings: &'static UiStrings,
+    cx: &mut Context<LauncherView>,
+) -> impl IntoElement {
+    div().flex().gap_2().children(LauncherSize::ALL.into_iter().enumerate().map(|(index, size)| {
+        choice_chip(("launcher-size", index), size == current, theme)
+            .child(strings.launcher_size_name(size))
+            .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| this.set_launcher_size(size, window, cx)))
+    }))
 }
 
 fn render_theme_choices(

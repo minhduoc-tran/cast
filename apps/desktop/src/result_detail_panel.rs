@@ -18,7 +18,7 @@ use crate::clipboard_strings::ClipboardStrings;
 use crate::file_preview::FilePreview;
 use crate::file_preview_view::render_file_preview;
 use crate::file_search_strings::{FileSearchStrings, parent_folder};
-use crate::launcher_layout::{CARD_CORNER_RADIUS, result_panel_width};
+use crate::launcher_layout::CARD_CORNER_RADIUS;
 use crate::launcher_theme::LauncherTheme;
 use crate::result_icon::render_hit_icon;
 use crate::search_scope_strings::ScopeStrings;
@@ -155,7 +155,7 @@ pub fn render_bookmark_row(bookmark: &Bookmark, language: Language, theme: &Laun
 pub fn detail_card(theme: &LauncherTheme) -> gpui::Div {
     div()
         .flex_none()
-        .w(px(result_panel_width(theme.inner_gap)))
+        .w(px(theme.geometry.result_panel_width(theme.inner_gap)))
         .flex()
         .flex_col()
         .text_size(theme.text_body())

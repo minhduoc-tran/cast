@@ -124,6 +124,10 @@ pub struct AppearanceOverrides {
     /// Primary text colour, sRGB 0.0..=1.0.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub text_color: Option<[f32; 3]>,
+    /// The launcher's size: the search bar's height and the window's width
+    /// and height grow together; `None` = medium.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub size: Option<LauncherSize>,
 }
 
 impl AppearanceOverrides {
@@ -153,6 +157,19 @@ impl Language {
             Language::En => "English",
         }
     }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum LauncherSize {
+    Small,
+    #[default]
+    Medium,
+    Large,
+}
+
+impl LauncherSize {
+    pub const ALL: [LauncherSize; 3] = [LauncherSize::Small, LauncherSize::Medium, LauncherSize::Large];
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -199,6 +216,7 @@ mod tests {
                 inner_gap: Some(12.),
                 tint: Some([0.1, 0.2, 0.3]),
                 font_name: Some("Menlo".into()),
+                size: Some(LauncherSize::Large),
                 ..Default::default()
             },
             home: HomeSettings { enabled: false, ..Default::default() },
@@ -230,10 +248,17 @@ mod tests {
             tint_opacity: Some(0.5),
             font_size: Some(13.),
             text_color: Some([1.; 3]),
+            size: Some(LauncherSize::Small),
             ..Default::default()
         };
         appearance.clear_colors();
-        assert_eq!(appearance, AppearanceOverrides { inner_gap: Some(4.), font_size: Some(13.), ..Default::default() });
+        let kept = AppearanceOverrides {
+            inner_gap: Some(4.),
+            font_size: Some(13.),
+            size: Some(LauncherSize::Small),
+            ..Default::default()
+        };
+        assert_eq!(appearance, kept);
     }
 
     #[test]

@@ -29,7 +29,6 @@ use crate::camera_strings::CameraStrings;
 use crate::launcher_theme::LauncherTheme;
 use crate::launcher_view::LauncherView;
 
-pub use camera_window_size::DEFAULT_WIDTH as DEFAULT_CAMERA_WINDOW_WIDTH;
 
 const CAMERA_KEY_CONTEXT: &str = "CameraWindow";
 

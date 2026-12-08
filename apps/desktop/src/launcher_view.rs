@@ -200,8 +200,9 @@ pub struct LauncherView {
     /// ⌘M's choice and the camera last opened, kept while cast runs.
     camera_mirrored: bool,
     last_camera_id: Option<String>,
-    /// The camera window's width when it last closed.
-    camera_window_width: f32,
+    /// The camera window's width when it last closed; until then, as wide
+    /// as the launcher's cards, like Raycast's camera.
+    camera_window_width: Option<f32>,
     /// `Notes`'s window, while open (see `notes_window`), and where it was
     /// when it last closed (it opens there again).
     notes_window: Option<gpui::WindowHandle<crate::notes_window::NotesWindow>>,
@@ -363,7 +364,7 @@ impl LauncherView {
             pending_photos: Default::default(),
             camera_mirrored: true,
             last_camera_id: None,
-            camera_window_width: crate::camera_window::DEFAULT_CAMERA_WINDOW_WIDTH,
+            camera_window_width: None,
             notes_window: None,
             notes_window_bounds: None,
             clip_action_menu: None,
@@ -419,6 +420,6 @@ impl LauncherView {
     /// Result rows that fit with the current text size and card gap.
     fn visible_rows(&self) -> usize {
         let theme = self.theme();
-        visible_row_count(theme.font_size, theme.inner_gap)
+        visible_row_count(theme.font_size, theme.inner_gap, &theme.geometry)
     }
 }

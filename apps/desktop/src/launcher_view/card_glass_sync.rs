@@ -1,7 +1,7 @@
 //! Keeps the native glass (AppKit) in step with the cards GPUI draws (Metal).
 //!
-//! The window never resizes: it is always full size and transparent, and only
-//! the visible cards are drawn. (Resizing per keystroke flashed squashed and
+//! The window never resizes while in use (only for a new launcher size): it
+//! is always full size and transparent, and only the visible cards are drawn. (Resizing per keystroke flashed squashed and
 //! stretched frames while typing fast.) Glass and cards are separate layers,
 //! so the order is chosen to never show *empty* glass: hide the panel glass
 //! right away, and show the new glass from a next-frame callback, which runs
@@ -11,7 +11,7 @@
 use gpui::{Context, Window};
 
 use super::LauncherView;
-use crate::launcher_layout::{CardRect, CardSurface, LAUNCHER_EXPANDED_HEIGHT, LAUNCHER_WIDTH, card_rects, home_tile_rect};
+use crate::launcher_layout::{CardRect, CardSurface, card_rects, home_tile_rect};
 
 impl LauncherView {
     pub(super) fn card_surface(&self) -> CardSurface {
@@ -29,8 +29,9 @@ impl LauncherView {
     /// The card rectangles of `surface`, search bar first (what the glass
     /// pool lays out). Same geometry the GPUI layout uses.
     pub(super) fn card_rects_for(&self, surface: CardSurface) -> Vec<CardRect> {
-        let gap = self.theme().inner_gap;
-        let rects = card_rects(LAUNCHER_WIDTH, LAUNCHER_EXPANDED_HEIGHT, gap);
+        let theme = self.theme();
+        let (gap, geometry) = (theme.inner_gap, theme.geometry);
+        let rects = card_rects(&geometry, gap);
         let mut cards = vec![rects.search_bar];
         match surface {
             CardSurface::BarOnly => {}
@@ -39,7 +40,7 @@ impl LauncherView {
             CardSurface::Home => {
                 let layout = self.home_layout().visible;
                 cards.extend(layout.tiles.iter().map(|tile| {
-                    home_tile_rect(layout.columns, (tile.col, tile.row, tile.col_span, tile.row_span), LAUNCHER_WIDTH, gap)
+                    home_tile_rect(layout.columns, (tile.col, tile.row, tile.col_span, tile.row_span), &geometry, gap)
                 }));
             }
         }

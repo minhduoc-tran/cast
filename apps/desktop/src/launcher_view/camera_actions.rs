@@ -30,8 +30,9 @@ impl LauncherView {
     /// launcher hides without hiding the app (that would take the window).
     pub(super) fn open_camera_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         // Where the cards start, before the window shrinks away.
-        let padding = gpui::px(crate::launcher_layout::LAUNCHER_PADDING);
-        let origin = window.bounds().origin + gpui::point(padding, padding);
+        let padding = crate::launcher_layout::LAUNCHER_PADDING;
+        let origin = window.bounds().origin + gpui::point(gpui::px(padding), gpui::px(padding));
+        let card_width = self.theme().geometry.width - 2. * padding;
         let launcher_window = window.window_handle().downcast::<LauncherView>();
         self.put_launcher_away(false, window, cx);
         if let Some(handle) = self.camera_window {
@@ -44,7 +45,7 @@ impl LauncherView {
             events: self.camera_events_sender(cx),
             mirrored: self.camera_mirrored,
             last_camera_id: self.last_camera_id.clone(),
-            width: self.camera_window_width,
+            width: self.camera_window_width.unwrap_or(card_width),
             origin: Some(origin),
             launcher_window: match launcher_window {
                 Some(handle) => handle,
@@ -65,7 +66,7 @@ impl LauncherView {
     /// The camera window closed; `width` is kept for next time.
     pub fn on_camera_window_closed(&mut self, width: f32, back: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.camera_window = None;
-        self.camera_window_width = width;
+        self.camera_window_width = Some(width);
         self.return_from_own_window(back, window, cx);
     }
 

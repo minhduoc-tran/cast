@@ -7,7 +7,7 @@ use cast_engine::{Aliases, Bookmarks, SearchHit};
 use gpui::{Div, MouseButton, div, prelude::*, px, svg};
 
 use crate::launcher_layout::{
-    CARD_CORNER_RADIUS, LAUNCHER_EXPANDED_HEIGHT, LAUNCHER_PADDING, SEARCH_BAR_HEIGHT, result_panel_width,
+    CARD_CORNER_RADIUS, LauncherGeometry,
 };
 use crate::launcher_theme::LauncherTheme;
 use crate::alias_strings::AliasStrings;
@@ -31,12 +31,13 @@ const LIST_PADDING: f32 = 8.;
 const FOOTER_PADDING_Y: f32 = 8.;
 const CARD_BORDERS: f32 = 2.;
 
-/// How many rows fit above the footer for this text size and card gap.
-pub fn visible_row_count(font_size: f32, inner_gap: f32) -> usize {
+/// How many rows fit above the footer for this text size, card gap and
+/// launcher size.
+pub fn visible_row_count(font_size: f32, inner_gap: f32, geometry: &LauncherGeometry) -> usize {
     let row = (font_size * LINE_HEIGHT).max(row_icon_size(font_size)) + 2. * ROW_PADDING_Y;
     // + 1: the footer's top border.
     let footer = (font_size - 2.) * LINE_HEIGHT + 2. * FOOTER_PADDING_Y + 1.;
-    let panel = LAUNCHER_EXPANDED_HEIGHT - 2. * LAUNCHER_PADDING - SEARCH_BAR_HEIGHT - inner_gap - CARD_BORDERS;
+    let panel = geometry.content_height(inner_gap) - CARD_BORDERS;
     let available = panel - footer - LIST_PADDING;
     // n rows have n - 1 gaps between them.
     (((available + ROW_GAP) / (row + ROW_GAP)).floor() as usize).max(1)
@@ -154,7 +155,7 @@ pub fn render_result_list_panel(props: ResultListProps<'_>) -> impl IntoElement 
 pub fn list_card(theme: &LauncherTheme) -> Div {
     div()
         .flex_none()
-        .w(px(result_panel_width(theme.inner_gap)))
+        .w(px(theme.geometry.result_panel_width(theme.inner_gap)))
         .flex()
         .flex_col()
         .text_size(theme.text_body())
@@ -218,15 +219,24 @@ mod tests {
 
     const ROWS: usize = 9;
 
+    const MEDIUM: LauncherGeometry = LauncherGeometry::MEDIUM;
+
     #[test]
     fn default_text_and_gap_fit_nine_rows() {
-        assert_eq!(visible_row_count(14., 8.), 9);
+        assert_eq!(visible_row_count(14., 8., &MEDIUM), 9);
     }
 
     #[test]
     fn bigger_text_fits_fewer_rows() {
-        assert!(visible_row_count(18., 8.) < visible_row_count(14., 8.));
-        assert!(visible_row_count(11., 8.) > visible_row_count(14., 8.));
+        assert!(visible_row_count(18., 8., &MEDIUM) < visible_row_count(14., 8., &MEDIUM));
+        assert!(visible_row_count(11., 8., &MEDIUM) > visible_row_count(14., 8., &MEDIUM));
+    }
+
+    #[test]
+    fn a_bigger_launcher_fits_more_rows() {
+        let [small, medium, large] = cast_config::LauncherSize::ALL.map(LauncherGeometry::for_size);
+        assert!(visible_row_count(14., 8., &small) < visible_row_count(14., 8., &medium));
+        assert!(visible_row_count(14., 8., &large) > visible_row_count(14., 8., &medium));
     }
 
     #[test]

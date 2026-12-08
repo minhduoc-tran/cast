@@ -9,6 +9,7 @@ use std::ops::RangeInclusive;
 use cast_config::LauncherSettings;
 use gpui::{Pixels, Rgba, SharedString, px};
 
+use crate::launcher_layout::LauncherGeometry;
 use crate::launcher_theme_presets::theme_preset;
 
 /// Allowed ranges; hand-edited values outside them are clamped.
@@ -44,6 +45,8 @@ pub struct LauncherTheme {
     pub font_family: Option<SharedString>,
     /// Result text size; the rest of the type scale derives from it.
     pub font_size: f32,
+    /// The window's and the search bar's size (Settings → Appearance).
+    pub geometry: LauncherGeometry,
 }
 
 impl LauncherTheme {
@@ -84,7 +87,13 @@ impl LauncherTheme {
             inner_gap: clamp_to(overrides.inner_gap.unwrap_or(DEFAULT_INNER_GAP), INNER_GAP_RANGE),
             font_family,
             font_size: clamp_to(overrides.font_size.unwrap_or(DEFAULT_FONT_SIZE), FONT_SIZE_RANGE),
+            geometry: LauncherGeometry::for_size(overrides.size.unwrap_or_default()),
         }
+    }
+
+    /// What is typed in the search bar: larger in a larger launcher.
+    pub fn text_query(&self) -> Pixels {
+        self.text_large() + px(self.geometry.query_text_boost)
     }
 
     /// Query input and card titles.

@@ -3,7 +3,7 @@
 //! compiler then points at every missing piece.
 
 use cast_commands::{CommandId, CommandLanguage, CommandText};
-use cast_config::{Language, ThemeId};
+use cast_config::{Language, LauncherSize, ThemeId};
 
 pub struct UiStrings {
     pub language: Language,
@@ -62,6 +62,7 @@ pub struct UiStrings {
     pub home_layout_compact: &'static str,
     pub appearance_reset: &'static str,
     pub appearance_section_layout: &'static str,
+    pub appearance_launcher_size: &'static str,
     pub appearance_inner_gap: &'static str,
     pub appearance_section_tint: &'static str,
     pub appearance_tint_opacity: &'static str,
@@ -83,6 +84,9 @@ pub struct UiStrings {
     pub notice_save_failed: &'static str,
     pub notice_settings_file_invalid: &'static str,
     theme_light: &'static str,
+    size_small: &'static str,
+    size_medium: &'static str,
+    size_large: &'static str,
 }
 
 impl UiStrings {
@@ -96,6 +100,14 @@ impl UiStrings {
     /// A built-in command's name and description in this language.
     pub fn command_text(&self, command: CommandId) -> &'static CommandText {
         command.spec().text(command_language(self.language))
+    }
+
+    pub fn launcher_size_name(&self, size: LauncherSize) -> &'static str {
+        match size {
+            LauncherSize::Small => self.size_small,
+            LauncherSize::Medium => self.size_medium,
+            LauncherSize::Large => self.size_large,
+        }
     }
 
     pub fn theme_name(&self, theme: ThemeId) -> &'static str {
@@ -168,6 +180,7 @@ const VIETNAMESE: UiStrings = UiStrings {
     home_layout_compact: "Gọn",
     appearance_reset: "Đặt lại",
     appearance_section_layout: "Bố cục",
+    appearance_launcher_size: "Cỡ launcher",
     appearance_inner_gap: "Khoảng cách thẻ",
     appearance_section_tint: "Màu nền",
     appearance_tint_opacity: "Độ đậm nền",
@@ -188,6 +201,9 @@ const VIETNAMESE: UiStrings = UiStrings {
     notice_save_failed: "Không lưu được file cài đặt.",
     notice_settings_file_invalid: "File cài đặt bị lỗi: đang dùng mặc định, bản cũ đã sao lưu sang config.toml.bak.",
     theme_light: "Sáng",
+    size_small: "Nhỏ",
+    size_medium: "Vừa",
+    size_large: "Lớn",
 };
 
 const ENGLISH: UiStrings = UiStrings {
@@ -242,6 +258,7 @@ const ENGLISH: UiStrings = UiStrings {
     home_layout_compact: "Compact",
     appearance_reset: "Reset",
     appearance_section_layout: "Layout",
+    appearance_launcher_size: "Launcher size",
     appearance_inner_gap: "Inner gap",
     appearance_section_tint: "Tint color",
     appearance_tint_opacity: "Tint opacity",
@@ -262,4 +279,7 @@ const ENGLISH: UiStrings = UiStrings {
     notice_save_failed: "Couldn't save the settings file.",
     notice_settings_file_invalid: "The settings file is invalid: using defaults; the old one was backed up to config.toml.bak.",
     theme_light: "Light",
+    size_small: "Small",
+    size_medium: "Medium",
+    size_large: "Large",
 };

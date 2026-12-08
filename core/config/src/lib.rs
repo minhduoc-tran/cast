@@ -12,7 +12,7 @@ mod web_search_settings;
 pub use file_search_settings::{DEFAULT_FILE_SCAN_DEPTH, FILE_SCAN_DEPTHS, FileSearchSettings, ScanFolder};
 pub use launcher_settings::{
     AppearanceOverrides, CUSTOM_HOME_LAYOUT, DEFAULT_CLIPBOARD_HOTKEY, DEFAULT_HOME_LAYOUT, DEFAULT_HOTKEY, HomeSettings, Language, LauncherSettings,
-    ThemeId,
+    LauncherSize, ThemeId,
 };
 pub use settings_file::{
     SettingsFileError, backup_settings_file, default_settings_path, load_settings, save_settings,

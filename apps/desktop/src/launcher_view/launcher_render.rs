@@ -55,7 +55,7 @@ impl LauncherView {
         strings: &'static UiStrings,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let visible_rows = visible_row_count(theme.font_size, theme.inner_gap);
+        let visible_rows = visible_row_count(theme.font_size, theme.inner_gap, &theme.geometry);
         // A bigger font can leave the selection below the (now shorter) list.
         self.scroll_offset = scroll_offset_to_show(self.selected_index, self.scroll_offset, visible_rows);
         // Only the rows on screen need icons; the selection is always one of them.

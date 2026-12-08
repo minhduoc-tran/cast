@@ -1,7 +1,7 @@
 //! Settings → Appearance: theme presets, the fine-tuning sliders, the font
 //! name and Reset. Changes show at once; a slider saves when released.
 
-use cast_config::{AppearanceOverrides, ThemeId};
+use cast_config::{AppearanceOverrides, LauncherSize, ThemeId};
 use gpui::{Context, Window};
 
 use super::LauncherView;
@@ -42,6 +42,21 @@ impl LauncherView {
     pub(crate) fn reset_appearance(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.settings.appearance = AppearanceOverrides::default();
         self.apply_native_theme(window);
+        self.fit_window_to_launcher_size(window, cx);
+        self.persist_settings();
+        cx.notify();
+    }
+
+    /// Small, medium or large: the window and the search bar grow together.
+    /// Medium, the default, is left out of the file.
+    pub(crate) fn set_launcher_size(&mut self, size: LauncherSize, window: &mut Window, cx: &mut Context<Self>) {
+        let size = (size != LauncherSize::default()).then_some(size);
+        if self.settings.appearance.size == size {
+            return;
+        }
+        self.settings.appearance.size = size;
+        // The glass follows once the window has its new size.
+        self.fit_window_to_launcher_size(window, cx);
         self.persist_settings();
         cx.notify();
     }

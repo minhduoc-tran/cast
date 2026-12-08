@@ -60,6 +60,9 @@ impl LauncherView {
             self.sync_menu_bar_language();
         }
         self.settings_notice = None;
+        // Colours, card gap, launcher size: whatever the file changed.
+        self.apply_native_theme(window);
+        self.fit_window_to_launcher_size(window, cx);
         self.sync_card_glass(window, cx);
         cx.notify();
         Ok(())

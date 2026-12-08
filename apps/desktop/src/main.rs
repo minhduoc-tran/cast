@@ -104,7 +104,7 @@ mod welcome_window;
 use gpui::{App, Bounds, KeyBinding, QuitMode, WindowBounds, WindowHandle, WindowKind, WindowOptions, prelude::*, px, size};
 use gpui_ce_elements::editable_text::actions::{DEFAULT_INPUT_CONTEXT, default_bindings};
 
-use launcher_layout::{LAUNCHER_EXPANDED_HEIGHT, LAUNCHER_WIDTH};
+use launcher_layout::LauncherGeometry;
 use launcher_view::{
     CopyFile, CopyPath, CopyWithoutPasting, DeleteAllClips, DeleteClip, LAUNCHER_KEY_CONTEXT, LauncherView, OpenInTerminal, OpenWith,
     NameBookmark, QuickLook, QuitLauncher, SetAlias, ToggleActions, ToggleBookmark, ToggleSettings,
@@ -143,7 +143,7 @@ fn open_launcher_window(cx: &mut App) {
     // of the transparent window shows nothing, so typing never resizes it.
     let bounds = Bounds::centered(
         None,
-        size(px(LAUNCHER_WIDTH), px(LAUNCHER_EXPANDED_HEIGHT)),
+        size(px(LauncherGeometry::MEDIUM.width), px(LauncherGeometry::MEDIUM.height)),
         cx,
     );
 

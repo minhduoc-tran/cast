@@ -9,8 +9,6 @@ use crate::launcher_layout::CardRect;
 
 /// 16:9, the shape of most cameras' video.
 pub const ASPECT: (f32, f32) = (16., 9.);
-/// As wide as the launcher's cards, like Raycast's camera.
-pub const DEFAULT_WIDTH: f32 = crate::launcher_layout::LAUNCHER_WIDTH - 2. * crate::launcher_layout::LAUNCHER_PADDING;
 pub const MIN_WIDTH: f32 = 360.;
 const MAX_WIDTH: f32 = 1920.;
 /// Each ⌘= makes it this much wider (⌘- the inverse).
