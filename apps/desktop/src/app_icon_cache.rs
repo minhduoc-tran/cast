@@ -9,6 +9,11 @@
 //! each on its own (see `LauncherView::load_missing_icons`), and decoded
 //! there into GPUI's `RenderImage`. Until it lands a row keeps the icon's
 //! place empty, so it fills in rather than swapping from a letter tile.
+//!
+//! Each icon is kept at a few pixel sizes (`ICON_PIXEL_SIZES`), and drawn
+//! from the smallest one at least as big as needed: GPUI samples an image
+//! without mipmaps, so one shrunk more than 2× (a 64-pixel icon in a 24-point
+//! slot on a 1× screen) comes out jagged.
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -42,14 +47,37 @@ fn icon_key(hit: &SearchHit) -> Option<IconKey> {
     }
 }
 
-#[derive(Default)]
+/// The pixel sizes each icon is drawn at, smallest first: an icon is never
+/// shrunk more than 2× from the next size up, from 16-point rows on a 1×
+/// screen to the 48-point detail header on a 2× one.
+const ICON_PIXEL_SIZES: [u32; 3] = [32, 64, 128];
+
+/// One icon at `ICON_PIXEL_SIZES`, smallest first.
+pub struct IconImages(Vec<(u32, Arc<RenderImage>)>);
+
+impl IconImages {
+    /// The smallest image at least `pixels` wide (else the biggest).
+    fn for_pixels(&self, pixels: f32) -> Option<Arc<RenderImage>> {
+        let fits = self.0.iter().find(|(size, _)| *size as f32 >= pixels);
+        fits.or(self.0.last()).map(|(_, image)| image.clone())
+    }
+}
+
 pub struct AppIconCache {
     /// `None` = loading failed; remembered so we don't retry every frame.
-    icons: HashMap<IconKey, Option<Arc<RenderImage>>>,
+    icons: HashMap<IconKey, Option<IconImages>>,
     /// Being loaded in the background.
     loading: HashSet<IconKey>,
     /// Bumped when the cache is emptied: a load started before is dropped.
     generation: u64,
+    /// The window's pixels per point, to pick an icon's size by.
+    scale_factor: f32,
+}
+
+impl Default for AppIconCache {
+    fn default() -> Self {
+        Self { icons: HashMap::new(), loading: HashSet::new(), generation: 0, scale_factor: 2. }
+    }
 }
 
 impl AppIconCache {
@@ -71,7 +99,7 @@ impl AppIconCache {
 
     /// A background load finished; `false` when it is stale (the cache was
     /// emptied since) and was dropped.
-    pub fn finish_load(&mut self, generation: u64, key: IconKey, icon: Option<Arc<RenderImage>>) -> bool {
+    pub fn finish_load(&mut self, generation: u64, key: IconKey, icon: Option<IconImages>) -> bool {
         if generation != self.generation {
             return false;
         }
@@ -80,8 +108,14 @@ impl AppIconCache {
         true
     }
 
-    pub fn get(&self, hit: &SearchHit) -> Option<Arc<RenderImage>> {
-        self.icons.get(&icon_key(hit)?).cloned().flatten()
+    /// The screen's scale (1× or 2×), set as each frame is drawn.
+    pub fn set_scale_factor(&mut self, scale_factor: f32) {
+        self.scale_factor = scale_factor;
+    }
+
+    /// `hit`'s icon for a `size`-point slot.
+    pub fn get(&self, hit: &SearchHit, size: f32) -> Option<Arc<RenderImage>> {
+        self.icons.get(&icon_key(hit)?)?.as_ref()?.for_pixels(size * self.scale_factor)
     }
 
     /// Still on its way: the row leaves the icon's place empty for now.
@@ -91,9 +125,10 @@ impl AppIconCache {
 
     /// The icon of the app bundle at `path` (the "Open With" list), loaded
     /// on first use.
-    pub fn app_icon(&mut self, path: &std::path::Path) -> Option<Arc<RenderImage>> {
+    pub fn app_icon(&mut self, path: &std::path::Path, size: f32) -> Option<Arc<RenderImage>> {
         let key = IconKey::App(path.to_path_buf());
-        self.icons.entry(key).or_insert_with_key(load_icon).clone()
+        let pixels = size * self.scale_factor;
+        self.icons.entry(key).or_insert_with_key(load_icon).as_ref()?.for_pixels(pixels)
     }
 
     /// Empties the cache, handing back the images so their GPU textures can
@@ -101,25 +136,30 @@ impl AppIconCache {
     pub fn take_all(&mut self) -> Vec<Arc<RenderImage>> {
         self.generation += 1;
         self.loading.clear();
-        self.icons.drain().filter_map(|(_, icon)| icon).collect()
+        let icons = self.icons.drain().filter_map(|(_, icon)| icon);
+        icons.flat_map(|icon| icon.0.into_iter().map(|(_, image)| image)).collect()
     }
 }
 
-/// Blocking (AppKit draws it): run it off the main thread.
+/// Blocking (AppKit draws it, once per size): run it off the main thread.
 #[cfg(target_os = "macos")]
-pub fn load_icon(key: &IconKey) -> Option<Arc<RenderImage>> {
+pub fn load_icon(key: &IconKey) -> Option<IconImages> {
     use crate::macos_app_icon::{load_app_icon_png, load_type_icon_png};
-    let png = match key {
-        IconKey::App(path) => load_app_icon_png(path)?,
-        IconKey::Folder => load_type_icon_png("public.folder")?,
-        IconKey::FileType(extension) if extension.is_empty() => load_type_icon_png("public.data")?,
-        IconKey::FileType(extension) => load_type_icon_png(extension)?,
+    let load = |pixels| match key {
+        IconKey::App(path) => load_app_icon_png(path, pixels),
+        IconKey::Folder => load_type_icon_png("public.folder", pixels),
+        IconKey::FileType(extension) if extension.is_empty() => load_type_icon_png("public.data", pixels),
+        IconKey::FileType(extension) => load_type_icon_png(extension, pixels),
     };
-    decode_png_to_render_image(&png)
+    let images: Vec<_> = ICON_PIXEL_SIZES
+        .into_iter()
+        .filter_map(|pixels| Some((pixels, decode_png_to_render_image(&load(pixels)?)?)))
+        .collect();
+    (!images.is_empty()).then_some(IconImages(images))
 }
 
 #[cfg(not(target_os = "macos"))]
-pub fn load_icon(_key: &IconKey) -> Option<Arc<RenderImage>> {
+pub fn load_icon(_key: &IconKey) -> Option<IconImages> {
     None
 }
 
@@ -162,6 +202,17 @@ mod tests {
 
         let decoded = decode_png_to_render_image(&png).expect("valid png decodes");
         assert_eq!(decoded.as_bytes(0), Some(&[0u8, 0, 255, 255][..]));
+    }
+
+    #[test]
+    fn the_smallest_icon_at_least_as_big_is_drawn() {
+        let image = |side| Arc::new(RenderImage::new(vec![image::Frame::new(image::RgbaImage::new(side, side))]));
+        let icon = IconImages(ICON_PIXEL_SIZES.map(|side| (side, image(side))).to_vec());
+        let side = |pixels| icon.for_pixels(pixels).unwrap().size(0).width.0;
+        assert_eq!(side(24.), 32);
+        assert_eq!(side(56.), 64);
+        assert_eq!(side(96.), 128);
+        assert_eq!(side(300.), 128);
     }
 
     #[test]

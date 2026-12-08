@@ -30,7 +30,7 @@ pub fn render_hit_icon(hit: &SearchHit, icons: &AppIconCache, size: f32) -> AnyE
             let (glyph, color) = scope_icon(*scope);
             render_glyph_icon(glyph, color, size).into_any_element()
         }
-        SearchHit::File(file) => match icons.get(hit) {
+        SearchHit::File(file) => match icons.get(hit, size) {
             Some(icon) => img(icon).flex_none().size(px(size)).into_any_element(),
             None if icons.is_loading(hit) => div().flex_none().size(px(size)).into_any_element(),
             None => render_glyph_icon(if file.is_folder { FOLDER } else { DOCUMENT }, FILE_COLOR, size).into_any_element(),
@@ -74,7 +74,7 @@ const ICON_COLORS: [u32; 8] = [
 /// The bundle's icon; its place kept empty while it loads; a letter tile
 /// when it has none.
 fn render_app_icon(hit: &SearchHit, app: &AppEntry, icons: &AppIconCache, size: f32) -> AnyElement {
-    match icons.get(hit) {
+    match icons.get(hit, size) {
         Some(icon) => img(icon).flex_none().w(px(size)).h(px(size)).into_any_element(),
         None if icons.is_loading(hit) => div().flex_none().size(px(size)).into_any_element(),
         None => render_letter_icon(&app.name, size).into_any_element(),

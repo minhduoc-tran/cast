@@ -12,7 +12,6 @@ use crate::launcher_theme::LauncherTheme;
 use crate::result_icon::render_hit_icon;
 use crate::text_tooltip::TextTooltip;
 
-const STRIP_ICON_SIZE: f32 = 24.;
 const BADGE_SIZE: f32 = 13.;
 
 pub fn render_running_app_strip(
@@ -22,6 +21,8 @@ pub fn render_running_app_strip(
     on_click: impl Fn(usize, &mut Window, &mut App) + 'static,
 ) -> impl IntoElement {
     let on_click = Rc::new(on_click);
+    // Grows with the bar: 24 points small, 28 medium, 34 large.
+    let icon_size = (theme.geometry.bar_height * 0.6).round();
     div().flex_none().flex().items_center().gap(px(4.)).children(apps.iter().enumerate().map(|(index, app)| {
         let on_click = on_click.clone();
         let name = app.as_app().map(|app| app.name.clone()).unwrap_or_default();
@@ -35,7 +36,7 @@ pub fn render_running_app_strip(
             .hover(|item| item.bg(theme.row_selected_bg))
             .on_click(move |_, window, cx| on_click(index, window, cx))
             .tooltip(move |_, cx| cx.new(|_| tooltip.clone()).into())
-            .child(render_hit_icon(app, icons, STRIP_ICON_SIZE))
+            .child(render_hit_icon(app, icons, icon_size))
             .child(render_digit_badge(index + 1, theme))
     }))
 }

@@ -129,6 +129,11 @@ fn render_action_rows(
         .collect()
 }
 
+/// An app's icon in the "Open With" list.
+pub fn open_with_icon_size(theme: &LauncherTheme) -> f32 {
+    theme.font_size * 1.4
+}
+
 /// The apps, each with its icon; the default one tagged.
 fn render_app_rows(
     menu: &FileActionMenu,
@@ -141,7 +146,7 @@ fn render_app_rows(
     if menu.apps.is_empty() {
         return vec![div().px_3().py(px(6.)).text_color(theme.text_muted).child(strings.no_apps)];
     }
-    let icon_size = theme.font_size * 1.4;
+    let icon_size = open_with_icon_size(theme);
     menu.apps
         .iter()
         .zip(app_icons.into_iter().chain(std::iter::repeat(None)))

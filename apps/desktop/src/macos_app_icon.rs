@@ -1,6 +1,6 @@
 //! Real icons on macOS: the same icon Finder shows for an app, file or
-//! folder (via NSWorkspace), rasterised to a small PNG that GPUI can decode
-//! and draw.
+//! folder (via NSWorkspace), rasterised to a small PNG of a given pixel size
+//! that GPUI can decode and draw.
 
 use std::ffi::c_void;
 use std::path::Path;
@@ -12,9 +12,6 @@ use objc2::rc::autoreleasepool;
 use objc2::runtime::{AnyClass, AnyObject};
 use objc2_foundation::{NSPoint, NSRect, NSSize, NSString};
 
-/// Requested raster size in points; AppKit picks the closest icon representation
-/// (and doubles it on Retina), so rows and the detail header both stay sharp.
-const ICON_SIZE: f64 = 64.;
 const NS_BITMAP_IMAGE_FILE_TYPE_PNG: usize = 4;
 
 /// Opaque `CGImage`. Declared so objc2's debug-mode message verification sees
@@ -29,23 +26,24 @@ unsafe impl RefEncode for CGImage {
     const ENCODING_REF: Encoding = Encoding::Pointer(&Encoding::Struct("CGImage", &[]));
 }
 
-/// PNG bytes of the icon for the app, file or folder at `path`, or `None`
-/// if AppKit cannot produce one. Blocking (~10 ms); safe on any thread, and
-/// on several at once (each call draws its own NSImage), so the launcher
-/// runs it in the background.
-pub fn load_app_icon_png(path: &Path) -> Option<Vec<u8>> {
+/// PNG bytes of the icon for the app, file or folder at `path`, `pixels`
+/// square (AppKit draws it from the icon's closest representation), or
+/// `None` if AppKit cannot produce one. Blocking (~10 ms); safe on any
+/// thread, and on several at once (each call draws its own NSImage), so the
+/// launcher runs it in the background.
+pub fn load_app_icon_png(path: &Path, pixels: u32) -> Option<Vec<u8>> {
     let path = NSString::from_str(path.to_str()?);
     // Drains the autoreleased NSImage/NSData right away instead of at the end
     // of the run-loop turn, so loading many icons doesn't pile up memory.
-    autoreleasepool(|_| unsafe { icon_png(&path, IconOf::File) })
+    autoreleasepool(|_| unsafe { icon_png(&path, IconOf::File, pixels) })
 }
 
 /// PNG bytes of Finder's icon for a kind of file: an extension (`"pdf"`) or
 /// a type identifier (`"public.folder"`). The same for every file of that
 /// kind, whatever one file's custom icon or alias badge. Any thread.
-pub fn load_type_icon_png(type_name: &str) -> Option<Vec<u8>> {
+pub fn load_type_icon_png(type_name: &str, pixels: u32) -> Option<Vec<u8>> {
     let type_name = NSString::from_str(type_name);
-    autoreleasepool(|_| unsafe { icon_png(&type_name, IconOf::Type) })
+    autoreleasepool(|_| unsafe { icon_png(&type_name, IconOf::Type, pixels) })
 }
 
 enum IconOf {
@@ -57,7 +55,7 @@ enum IconOf {
 /// `CGImageForProposedRect:`, `dictionary` and `representationUsingType:`
 /// return non-owned (autoreleased) objects; only the `alloc`/`init` bitmap
 /// rep is ours to release.
-unsafe fn icon_png(target: &NSString, of: IconOf) -> Option<Vec<u8>> {
+unsafe fn icon_png(target: &NSString, of: IconOf, pixels: u32) -> Option<Vec<u8>> {
     let workspace_class = AnyClass::get(c"NSWorkspace")?;
     let bitmap_class = AnyClass::get(c"NSBitmapImageRep")?;
     let dictionary_class = AnyClass::get(c"NSDictionary")?;
@@ -74,7 +72,9 @@ unsafe fn icon_png(target: &NSString, of: IconOf) -> Option<Vec<u8>> {
             return None;
         }
 
-        let mut rect = NSRect::new(NSPoint::new(0., 0.), NSSize::new(ICON_SIZE, ICON_SIZE));
+        // No context: the rect is in pixels.
+        let side = f64::from(pixels);
+        let mut rect = NSRect::new(NSPoint::new(0., 0.), NSSize::new(side, side));
         let no_object: *mut AnyObject = ptr::null_mut();
         let cg_image: *mut CGImage = msg_send![
             image,

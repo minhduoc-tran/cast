@@ -64,7 +64,8 @@ impl LauncherView {
         // The "Open With" list's app icons, while it shows.
         let app_icons: Vec<_> = match &self.file_action_menu {
             Some(menu) if menu.app_selected.is_some() => {
-                menu.apps.iter().map(|app| self.icon_cache.app_icon(&app.path)).collect()
+                let size = crate::file_action_menu_view::open_with_icon_size(theme);
+                menu.apps.iter().map(|app| self.icon_cache.app_icon(&app.path, size)).collect()
             }
             _ => Vec::new(),
         };
@@ -134,7 +135,8 @@ impl LauncherView {
 }
 
 impl Render for LauncherView {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.icon_cache.set_scale_factor(window.scale_factor());
         // Hidden: draw nothing, so the frame left on screen is empty (see
         // `hide_launcher`, which shrinks the window right after).
         if !self.is_visible {
