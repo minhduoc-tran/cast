@@ -34,6 +34,10 @@ pub struct Expansion {
     pub caret: usize,
 }
 
+/// The fenced starter flowchart, split at the caret: it lands on the end of the first node's label ("Start").
+const MERMAID_BEFORE_CARET: &str = "```mermaid\nflowchart TD\n    A[Start";
+const MERMAID_AFTER_CARET: &str = "] --> B{Decision}\n    B -->|Yes| C[Do it]\n    B -->|No| D[Skip]\n```\n";
+
 /// The text for `kind` in `context`. Block entries start on a new line when
 /// the insertion is mid-line; a divider also gets a blank line above text,
 /// else the text would become a heading (`text\n---`).
@@ -50,6 +54,8 @@ pub fn expand(kind: QuickInsert, context: &ExpansionContext) -> Expansion {
         QuickInsert::Divider => ("---\n", ""),
         // The caret goes in the first body cell.
         QuickInsert::Table => ("| Column | Column |\n| --- | --- |\n| ", "| |"),
+        // A starter flowchart; the caret ends the first node's label.
+        QuickInsert::Mermaid => (MERMAID_BEFORE_CARET, MERMAID_AFTER_CARET),
         QuickInsert::Link => ("[", "](https://)"),
         QuickInsert::Date => (context.today.as_str(), ""),
     };
@@ -89,6 +95,16 @@ mod tests {
         for (kind, text, caret) in cases {
             assert_eq!(expand(kind, &start()), Expansion { text: text.into(), caret }, "{kind:?}");
         }
+    }
+
+    #[test]
+    fn the_mermaid_starter_is_a_fenced_flowchart_with_the_caret_in_the_first_label() {
+        let diagram = expand(QuickInsert::Mermaid, &start());
+        assert!(diagram.text.starts_with("```mermaid\nflowchart TD\n    A[Start] --> B{Decision}\n"));
+        assert!(diagram.text.ends_with("    B -->|No| D[Skip]\n```\n"));
+        assert_eq!(&diagram.text[..diagram.caret], "```mermaid\nflowchart TD\n    A[Start");
+        let mid = ExpansionContext { at_line_start: false, ..start() };
+        assert!(expand(QuickInsert::Mermaid, &mid).text.starts_with("\n```mermaid"));
     }
 
     #[test]

@@ -9,8 +9,8 @@ use cast_notes::QuickInsert;
 
 use super::NotesWindow;
 use super::notes_icons::{
-    QI_BULLET, QI_CODE, QI_DATE, QI_DIVIDER, QI_HEADING1, QI_HEADING2, QI_HEADING3, QI_LINK, QI_NUMBERED, QI_QUOTE,
-    QI_TABLE, QI_TODO,
+    QI_BULLET, QI_CODE, QI_DATE, QI_DIVIDER, QI_HEADING1, QI_HEADING2, QI_HEADING3, QI_LINK, QI_MERMAID, QI_NUMBERED,
+    QI_QUOTE, QI_TABLE, QI_TODO,
 };
 
 const POPUP_WIDTH: f32 = 280.;
@@ -28,6 +28,7 @@ fn glyph(entry: QuickInsert) -> &'static [u8] {
         QuickInsert::Quote => QI_QUOTE,
         QuickInsert::Divider => QI_DIVIDER,
         QuickInsert::Table => QI_TABLE,
+        QuickInsert::Mermaid => QI_MERMAID,
         QuickInsert::Link => QI_LINK,
         QuickInsert::Date => QI_DATE,
     }

@@ -16,13 +16,14 @@ pub enum QuickInsert {
     Quote,
     Divider,
     Table,
+    Mermaid,
     Link,
     Date,
 }
 
 impl QuickInsert {
     /// Every entry, in menu order.
-    pub const ALL: [QuickInsert; 12] = [
+    pub const ALL: [QuickInsert; 13] = [
         Self::Heading1,
         Self::Heading2,
         Self::Heading3,
@@ -33,6 +34,7 @@ impl QuickInsert {
         Self::Quote,
         Self::Divider,
         Self::Table,
+        Self::Mermaid,
         Self::Link,
         Self::Date,
     ];
@@ -50,6 +52,7 @@ impl QuickInsert {
             Self::Quote => &["quote", "blockquote"],
             Self::Divider => &["divider", "hr", "line"],
             Self::Table => &["table"],
+            Self::Mermaid => &["mermaid", "flow", "diagram", "flowchart"],
             Self::Link => &["link", "url"],
             Self::Date => &["date", "today"],
         }
@@ -110,6 +113,13 @@ mod tests {
         assert_eq!(matching("check"), [QuickInsert::Todo]);
         assert_eq!(matching("tab"), [QuickInsert::Table]);
         assert_eq!(matching("num"), [QuickInsert::Numbered]);
+    }
+
+    #[test]
+    fn mermaid_is_found_by_its_aliases() {
+        assert_eq!(matching("mermaid"), [QuickInsert::Mermaid]);
+        assert_eq!(matching("flow"), [QuickInsert::Mermaid]);
+        assert_eq!(matching("diag"), [QuickInsert::Mermaid]);
     }
 
     #[test]

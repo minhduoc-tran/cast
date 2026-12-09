@@ -35,7 +35,9 @@ Raycast.
   note on the right with a title field and a Markdown editor (syntax
   highlighting, line numbers) in Edit, Split or Preview mode. Saved as you
   type. Type `/` in the text for commands (heading 1–3, bullet, numbered,
-  todo, code, quote, divider, table, link, date). `⌘⌫` moves a note to the
+  todo, code, quote, divider, table, Mermaid diagram, link, date). A
+  ```` ```mermaid ```` code block renders as a flowchart or sequence diagram
+  in the preview. `⌘⌫` moves a note to the
   Trash (restore or delete it there); `⌘[` / `⌘]` go back and forward
   through the notes you opened.
 - **Home screen**: clock with lunar date, toggles, battery, disk, RAM, weather.

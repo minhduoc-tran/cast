@@ -55,3 +55,14 @@ pub enum Block {
     Table { aligns: Vec<Align>, header: Vec<Vec<InlineSpan>>, rows: Vec<Vec<Vec<InlineSpan>>> },
     Rule,
 }
+
+impl Block {
+    /// The diagram source when this is a fenced ```` ```mermaid ```` code block
+    /// (the info string's first word, case-insensitive), else `None`.
+    pub fn mermaid_source(&self) -> Option<&str> {
+        match self {
+            Block::CodeBlock { lang: Some(lang), text } if lang.eq_ignore_ascii_case("mermaid") => Some(text),
+            _ => None,
+        }
+    }
+}

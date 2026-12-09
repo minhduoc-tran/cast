@@ -26,7 +26,8 @@ fn run(work: impl FnOnce(&Library) -> Result<String, String>) -> Result<CallTool
 #[tool_router]
 impl NotesServer {
     #[tool(description = "Create a note in the user's cast Notes. Use it whenever the user says to note/save/remember \
-        something (\"note this\", \"ghi chú lại\"). `body` is Markdown. Goes to the Inbox unless `notebook` \
+        something (\"note this\", \"ghi chú lại\"). `body` is Markdown (a ```mermaid fenced block renders as a \
+        diagram in the app). Goes to the Inbox unless `notebook` \
         (a path like \"Work/Projects\") is given; tags that do not exist are created. Returns the new note id.")]
     async fn create_note(&self, Parameters(p): Parameters<CreateNoteParams>) -> Result<CallToolResult, ErrorData> {
         run(|library| note_write_ops::create_note(library, p))
@@ -76,7 +77,8 @@ impl NotesServer {
     instructions = "Read and write the user's cast Notes (a Markdown notebook app). \
         When the user asks you to note, save or remember something (\"note this\", \"ghi chú lại\"), \
         call create_note. Unless the user names a notebook, leave `notebook` out so it goes to the Inbox. \
-        Write the note in the user's language. Bodies are Markdown. Use search_notes and get_note to find and \
+        Write the note in the user's language. Bodies are Markdown; a ```mermaid code block \
+        (flowchart, sequenceDiagram…) renders as a diagram in the app. Use search_notes and get_note to find and \
         re-read notes, append_to_note to add to one that exists. You cannot delete or overwrite notes."
 )]
 impl ServerHandler for NotesServer {}

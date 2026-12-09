@@ -7,7 +7,8 @@ use serde::Deserialize;
 pub struct CreateNoteParams {
     /// Note title, one line, plain text (no leading `#`).
     pub title: String,
-    /// Note body in Markdown (may be empty if the title says it all).
+    /// Note body in Markdown (may be empty if the title says it all). A ```mermaid fenced block renders
+    /// as a diagram in the app.
     #[serde(default)]
     pub body: String,
     /// Notebook path such as "Work/Projects" (case-insensitive). Omit for the Inbox.

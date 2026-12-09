@@ -160,3 +160,16 @@ fn rules_split_blocks() {
 fn vietnamese_text_is_kept() {
     assert_eq!(first_spans("# Đi chợ **sữa**")[0], plain("Đi chợ "));
 }
+
+#[test]
+fn mermaid_fences_expose_their_source() {
+    let blocks = parse_markdown("```mermaid\nflowchart TD\n    A --> B\n```\n\n```Mermaid title\ngraph LR\n```\n");
+    assert_eq!(blocks[0].mermaid_source(), Some("flowchart TD\n    A --> B"));
+    assert_eq!(blocks[1].mermaid_source(), Some("graph LR"));
+}
+
+#[test]
+fn other_code_is_not_mermaid() {
+    let blocks = parse_markdown("```rust\nfn main() {}\n```\n\n```\nmermaid\n```\n\n    indented\n\ntext\n");
+    assert!(blocks.iter().all(|block| block.mermaid_source().is_none()), "{blocks:?}");
+}

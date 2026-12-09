@@ -10,7 +10,7 @@ use gpui_ce_elements::editable_text::{text_area, text_input};
 
 use super::editor_mode::EditorMode;
 use super::markdown_editor_style::EDITOR_MONO_FONT;
-use super::markdown_preview::render_preview;
+use super::markdown_preview::{DiagramLookup, render_preview};
 use super::notes_window_chrome::column_divider;
 use super::{NotesWindow, OpenNote};
 
@@ -119,13 +119,15 @@ impl NotesWindow {
             .get_or_insert_with(|| Rc::new(parse_markdown(open.input.read(cx).as_str())))
             .clone();
         let view = cx.weak_entity();
+        let diagrams = DiagramLookup::new(theme.is_dark, cx);
         let content = if blocks.is_empty() {
             div().text_color(theme.text_muted).child(self.strings().preview_empty)
         } else {
-            render_preview(&blocks, theme, move |offset, window, cx| {
+            render_preview(&blocks, theme, diagrams.clone(), move |offset, window, cx| {
                 let _ = view.update(cx, |this, cx| this.toggle_task_at(offset, window, cx));
             })
         };
+        diagrams.render_missing(cx);
         div()
             .id(("note-preview", open.id as u64))
             .flex_1()

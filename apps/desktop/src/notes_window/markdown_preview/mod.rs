@@ -1,7 +1,11 @@
 //! The Markdown preview: maps `cast_notes` blocks to gpui elements. Pure
 //! rendering; the note window decides when to show it and what a task click does.
 
+mod diagram_cache;
+mod diagram_lookup;
+mod diagram_render;
 mod preview_blocks;
+mod preview_diagram;
 mod preview_inline;
 mod preview_lists;
 mod preview_table;
@@ -12,6 +16,8 @@ use std::rc::Rc;
 use cast_notes::Block;
 use gpui::{AnyElement, App, Div, ElementId, IntoElement, ParentElement, Styled, Window, div, px};
 
+pub(super) use diagram_lookup::DiagramLookup;
+
 use crate::launcher_theme::LauncherTheme;
 
 /// Called with the byte offset of a task's `[ ]` / `[x]` when its checkbox is clicked.
@@ -20,6 +26,8 @@ type ToggleTask = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 /// What every block renderer shares: the theme, the task callback and an id source.
 pub(super) struct PreviewCx {
     pub theme: LauncherTheme,
+    /// Where mermaid blocks get their rendered diagrams.
+    pub diagrams: DiagramLookup,
     on_toggle_task: ToggleTask,
     next_id: Cell<usize>,
 }
@@ -38,13 +46,16 @@ impl PreviewCx {
 }
 
 /// The preview of `blocks`. Links open (http, https, mailto only) on click;
-/// a task checkbox click calls `on_toggle_task` with its marker offset.
+/// a task checkbox click calls `on_toggle_task` with its marker offset. Mermaid blocks draw
+/// the diagrams `diagrams` has; the caller starts the ones it lacks (`DiagramLookup::render_missing`).
 pub(super) fn render_preview(
     blocks: &[Block],
     theme: &LauncherTheme,
+    diagrams: DiagramLookup,
     on_toggle_task: impl Fn(usize, &mut Window, &mut App) + 'static,
 ) -> Div {
-    let cx = PreviewCx { theme: theme.clone(), on_toggle_task: Rc::new(on_toggle_task), next_id: Cell::new(0) };
+    let on_toggle_task = Rc::new(on_toggle_task);
+    let cx = PreviewCx { theme: theme.clone(), diagrams, on_toggle_task, next_id: Cell::new(0) };
     div()
         .flex()
         .flex_col()
@@ -66,6 +77,9 @@ pub(super) fn render_block_at(block: &Block, cx: &PreviewCx, depth: usize) -> An
         Block::Heading { level, spans } => preview_blocks::heading(*level, spans, cx),
         Block::Paragraph(spans) => preview_inline::inline_text(spans, cx).into_any_element(),
         Block::List { ordered, items } => preview_lists::list(*ordered, items, cx, depth),
+        Block::CodeBlock { .. } if block.mermaid_source().is_some() => {
+            preview_diagram::mermaid_block(block.mermaid_source().unwrap_or_default(), cx)
+        }
         Block::CodeBlock { text, .. } => preview_blocks::code_block(text, &cx.theme),
         Block::Quote(blocks) => preview_blocks::quote(blocks, cx, depth),
         Block::Table { aligns, header, rows } => preview_table::table(aligns, header, rows, cx),

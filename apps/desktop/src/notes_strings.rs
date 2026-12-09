@@ -29,7 +29,7 @@ pub struct NotesStrings {
     /// A note with no text, in the preview.
     pub preview_empty: &'static str,
     /// The "/" menu's entries, in `QuickInsert::ALL` order.
-    pub quick_insert_names: [&'static str; 12],
+    pub quick_insert_names: [&'static str; 13],
     pub back_tooltip: &'static str,
     pub forward_tooltip: &'static str,
     /// "1 note", "3 notes".
@@ -173,6 +173,7 @@ static ENGLISH: NotesStrings = NotesStrings {
         "Quote",
         "Divider",
         "Table",
+        "Mermaid diagram",
         "Link",
         "Today's date",
     ],
@@ -272,6 +273,7 @@ static VIETNAMESE: NotesStrings = NotesStrings {
         "Trích dẫn",
         "Đường kẻ ngang",
         "Bảng",
+        "Sơ đồ Mermaid",
         "Liên kết",
         "Ngày hôm nay",
     ],

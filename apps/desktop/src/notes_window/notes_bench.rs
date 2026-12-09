@@ -75,6 +75,12 @@ async fn drive(
             if let Some(id) = big.filter(|_| bench.borrow().mode != "scroll") {
                 this.select(id, cx);
             }
+            // `idle` can show the note rendered: CAST_BENCH_EDITOR_MODE=preview|split.
+            let wanted = std::env::var("CAST_BENCH_EDITOR_MODE").unwrap_or_default();
+            if bench.borrow().mode == "idle" && matches!(wanted.as_str(), "preview" | "split") {
+                let mode = if wanted == "split" { EditorMode::Split } else { EditorMode::Preview };
+                this.set_editor_mode(mode, window, cx);
+            }
             if bench.borrow().mode == "typing" {
                 // Split, unless `CAST_BENCH_EDITOR_MODE=edit`.
                 let edit_only = std::env::var("CAST_BENCH_EDITOR_MODE").is_ok_and(|mode| mode == "edit");
