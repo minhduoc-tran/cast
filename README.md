@@ -90,7 +90,7 @@ allow Cast under Privacy & Security → Accessibility.
 (stdio) that lets an AI chat write to and read your Notes. Add it once:
 
 ```bash
-claude mcp add cast -- /Applications/Cast.app/Contents/MacOS/cast-mcp
+claude mcp add cast -s user -- /Applications/Cast.app/Contents/MacOS/cast-mcp
 codex mcp add cast -- /Applications/Cast.app/Contents/MacOS/cast-mcp
 ```
 
@@ -100,6 +100,9 @@ Then say "note this" or "ghi chú lại" in the chat. Tools: `create_note`
 `list_statuses`. There is no delete or overwrite tool. It uses the same
 `notes-library.db` as the app (`$CAST_CONFIG_PATH` is honoured), and the Notes
 window shows the changes when you switch back to it.
+
+Step-by-step setup for Claude Code, Claude Desktop and Codex (CLI and desktop), with troubleshooting:
+[docs/mcp-notes-setup.md](docs/mcp-notes-setup.md) (Vietnamese).
 
 ## Run from source
 
