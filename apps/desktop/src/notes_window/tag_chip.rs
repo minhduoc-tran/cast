@@ -2,11 +2,13 @@
 //! the colour a new tag gets, and the coloured chip and dot.
 
 use cast_storage::StoredTag;
+pub use cast_storage::next_palette_color;
 use gpui::{Rgba, SharedString, div, prelude::*, px, rgb};
 
 use crate::launcher_theme::LauncherTheme;
 
-pub const TAG_COLORS: [u32; 8] = [0xef4444, 0xf97316, 0xd99a06, 0x16a34a, 0x14b8a6, 0x3b82f6, 0x8b5cf6, 0xec4899];
+pub const TAG_COLORS: [u32; cast_storage::PALETTE_SIZE] =
+    [0xef4444, 0xf97316, 0xd99a06, 0x16a34a, 0x14b8a6, 0x3b82f6, 0x8b5cf6, 0xec4899];
 
 /// The palette's colour at `index` (a stored index past the end wraps).
 pub fn tag_color(index: u8) -> Rgba {
@@ -16,16 +18,6 @@ pub fn tag_color(index: u8) -> Rgba {
 /// The first palette colour the fewest tags use.
 pub fn next_tag_color(tags: &[StoredTag]) -> u8 {
     next_palette_color(tags.iter().map(|tag| tag.color))
-}
-
-/// The first palette colour the fewest of `used` have.
-pub fn next_palette_color(used: impl Iterator<Item = u8>) -> u8 {
-    let mut uses = [0usize; TAG_COLORS.len()];
-    for color in used {
-        uses[usize::from(color) % TAG_COLORS.len()] += 1;
-    }
-    let least = uses.iter().copied().min().unwrap_or(0);
-    uses.iter().position(|&used| used == least).unwrap_or(0) as u8
 }
 
 /// A row of the tag picker.

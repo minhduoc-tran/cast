@@ -1,0 +1,19 @@
+[package]
+name = "cast-mcp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "MCP server (stdio): lets AI chats write to and read the user's cast Notes"
+
+[[bin]]
+name = "cast-mcp"
+path = "src/main.rs"
+
+[dependencies]
+cast-config = { version = "0.1.0", path = "../../core/config" }
+cast-storage = { version = "0.1.0", path = "../../core/storage" }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+rmcp = { version = "3", features = ["server", "macros", "transport-io"] }
+schemars = "1"
+serde = { version = "1", features = ["derive"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "io-std"] }

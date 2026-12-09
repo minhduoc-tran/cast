@@ -84,6 +84,23 @@ Apple Silicon only. Or build it yourself: `scripts/bundle-macos-app.sh --install
 puts `Cast.app` in `/Applications`. For paste (clipboard, emoji, calculator),
 allow Cast under Privacy & Security → Accessibility.
 
+## MCP (AI notes)
+
+`Cast.app` ships `cast-mcp`, an [MCP](https://modelcontextprotocol.io) server
+(stdio) that lets an AI chat write to and read your Notes. Add it once:
+
+```bash
+claude mcp add cast -- /Applications/Cast.app/Contents/MacOS/cast-mcp
+codex mcp add cast -- /Applications/Cast.app/Contents/MacOS/cast-mcp
+```
+
+Then say "note this" or "ghi chú lại" in the chat. Tools: `create_note`
+(Markdown body, notebook path, tags, status, pin; the Inbox by default),
+`append_to_note`, `search_notes`, `get_note`, `list_notebooks`, `list_tags`,
+`list_statuses`. There is no delete or overwrite tool. It uses the same
+`notes-library.db` as the app (`$CAST_CONFIG_PATH` is honoured), and the Notes
+window shows the changes when you switch back to it.
+
 ## Run from source
 
 ```bash
@@ -121,4 +138,5 @@ core/lunar      Vietnamese lunar calendar
 core/system     macOS system readouts and toggles
 cli             debug CLI (cargo run -p cast-cli -- <query>)
 apps/desktop    the launcher app (gpui-ce)
+apps/mcp        cast-mcp, the MCP server for Notes
 ```

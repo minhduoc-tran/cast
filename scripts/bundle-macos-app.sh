@@ -16,12 +16,15 @@ APP=bundle/Cast.app
 ZIP="bundle/Cast-$VERSION-$ARCH.zip"
 BUNDLE_ID=io.github.minhduoc-tran.cast
 
-cargo build --release -p cast-desktop
-BIN="$(cargo metadata --format-version 1 --no-deps | sed -n 's/.*"target_directory":"\([^"]*\)".*/\1/p')/release/cast-desktop"
+cargo build --release -p cast-desktop -p cast-mcp
+RELEASE_DIR="$(cargo metadata --format-version 1 --no-deps | sed -n 's/.*"target_directory":"\([^"]*\)".*/\1/p')/release"
+BIN="$RELEASE_DIR/cast-desktop"
 
 rm -rf "$APP" "$ZIP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/cast"
+# The MCP server AI chats run (see README); signed with the app below, --deep covers it.
+cp "$RELEASE_DIR/cast-mcp" "$APP/Contents/MacOS/cast-mcp"
 cp apps/desktop/assets/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 
 # The usage descriptions are what macOS shows when it asks for access. A
@@ -65,6 +68,7 @@ PLIST
 SIGN_IDENTITY="${CAST_SIGNING_IDENTITY:--}"
 codesign --force --deep --sign "$SIGN_IDENTITY" ${CAST_SIGNING_KEYCHAIN:+--keychain "$CAST_SIGNING_KEYCHAIN"} \
   --identifier "$BUNDLE_ID" "$APP"
+codesign --verify --deep --strict "$APP"
 codesign -dr - "$APP" 2>&1 | tail -1
 ditto -c -k --keepParent "$APP" "$ZIP"
 

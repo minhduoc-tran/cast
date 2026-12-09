@@ -4,6 +4,7 @@
 mod bookmark_store;
 mod note_store;
 mod sqlite_setup;
+mod tag_palette;
 
 pub use bookmark_store::{BookmarkKey, BookmarkKind, BookmarkStore, StoredBookmark};
 pub use note_store::{
@@ -11,3 +12,4 @@ pub use note_store::{
     StoredTag, is_note_gone,
 };
 pub use rusqlite::Error as StorageError;
+pub use tag_palette::{PALETTE_SIZE, next_palette_color};

@@ -1,7 +1,7 @@
 # Workspace root: does not build anything itself (virtual manifest), it only groups crates.
 [workspace]
 resolver = "3"
-members = ["core/*", "cli", "apps/desktop"]
+members = ["core/*", "cli", "apps/desktop", "apps/mcp"]
 # A patched copy of a crates.io crate, built through [patch.crates-io] below, not a member.
 exclude = ["vendor/gpui_ce_elements"]
 
