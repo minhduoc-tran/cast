@@ -16,8 +16,8 @@ pub struct NavCounts {
     pub trash: usize,
     /// By notebook id, its descendants' notes included.
     pub notebooks: HashMap<i64, usize>,
-    /// By `NoteStatus as usize` (`None`'s slot is unused).
-    pub statuses: [usize; 5],
+    /// By status id (notes with no status are left out).
+    pub statuses: HashMap<i64, usize>,
     pub tags: HashMap<i64, usize>,
 }
 
@@ -44,7 +44,9 @@ impl NavCounts {
                     }
                 }
             }
-            counts.statuses[note.status as usize] += 1;
+            if note.status != 0 {
+                *counts.statuses.entry(note.status).or_default() += 1;
+            }
             for tag in &note.tag_ids {
                 *counts.tags.entry(*tag).or_default() += 1;
             }
@@ -68,11 +70,11 @@ impl NotesWindow {
 
 #[cfg(test)]
 mod tests {
-    use cast_storage::{NoteStatus, StoredNote};
+    use cast_storage::StoredNote;
 
     use super::*;
 
-    fn note(notebook_id: Option<i64>, status: NoteStatus, tags: &[i64], trashed: bool) -> NoteEntry {
+    fn note(notebook_id: Option<i64>, status: i64, tags: &[i64], trashed: bool) -> NoteEntry {
         NoteEntry::new(StoredNote {
             id: 0,
             title: String::new(),
@@ -97,10 +99,10 @@ mod tests {
         // 1 > 2 > 3, and 4 apart.
         let books = [book(1, None), book(2, Some(1)), book(3, Some(2)), book(4, None)];
         let notes = [
-            note(None, NoteStatus::Active, &[7], false),
-            note(Some(3), NoteStatus::Active, &[7, 8], false),
-            note(Some(2), NoteStatus::None, &[], false),
-            note(Some(4), NoteStatus::Dropped, &[], true),
+            note(None, 1, &[7], false),
+            note(Some(3), 1, &[7, 8], false),
+            note(Some(2), 0, &[], false),
+            note(Some(4), 4, &[], true),
         ];
         let counts = NavCounts::compute(&books, &notes);
         assert_eq!((counts.all, counts.inbox, counts.trash), (3, 1, 1));
@@ -108,15 +110,15 @@ mod tests {
         assert_eq!(counts.notebooks.get(&2), Some(&2));
         assert_eq!(counts.notebooks.get(&3), Some(&1));
         assert_eq!(counts.notebooks.get(&4), None);
-        assert_eq!(counts.statuses[NoteStatus::Active as usize], 2);
-        assert_eq!(counts.statuses[NoteStatus::Dropped as usize], 0);
+        assert_eq!(counts.statuses.get(&1), Some(&2));
+        assert_eq!(counts.statuses.get(&4), None);
         assert_eq!((counts.tags.get(&7), counts.tags.get(&8)), (Some(&2), Some(&1)));
     }
 
     #[test]
     fn a_looped_notebook_chain_ends() {
         let books = [book(1, Some(2)), book(2, Some(1))];
-        let counts = NavCounts::compute(&books, &[note(Some(1), NoteStatus::None, &[], false)]);
+        let counts = NavCounts::compute(&books, &[note(Some(1), 0, &[], false)]);
         assert_eq!((counts.notebooks.get(&1), counts.notebooks.get(&2)), (Some(&1), Some(&1)));
     }
 }

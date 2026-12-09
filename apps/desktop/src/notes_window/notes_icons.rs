@@ -1,7 +1,6 @@
 //! Line glyphs for the notes window's navigation (24×24, see
 //! `home_tile_icons`); the trash and compose glyphs come from `command_icons`.
 
-use cast_storage::NoteStatus;
 use gpui::{Rgba, rgb};
 
 use crate::home_tile_icons::line_icon;
@@ -70,23 +69,24 @@ const ON_HOLD: &[u8] = line_icon!(r#"<path d="M8 5v14M16 5v14"/>"#);
 const COMPLETED: &[u8] = line_icon!(r#"<path d="M5 12l5 5 9-10"/>"#);
 const NO_STATUS: &[u8] = line_icon!(r#"<circle cx="12" cy="12" r="8"/>"#);
 
-pub fn status_glyph(status: NoteStatus) -> &'static [u8] {
-    match status {
-        NoteStatus::None => NO_STATUS,
-        NoteStatus::Active => ACTIVE,
-        NoteStatus::OnHold => ON_HOLD,
-        NoteStatus::Completed => COMPLETED,
-        NoteStatus::Dropped => CLOSE,
+/// A built-in status' glyph by id (1 Active … 4 Dropped); anything else (no status, a custom one) is the ring.
+pub fn status_glyph(status_id: i64) -> &'static [u8] {
+    match status_id {
+        1 => ACTIVE,
+        2 => ON_HOLD,
+        3 => COMPLETED,
+        4 => CLOSE,
+        _ => NO_STATUS,
     }
 }
 
-/// Blue, amber, green, red; grey for none.
-pub fn status_color(status: NoteStatus) -> Rgba {
-    match status {
-        NoteStatus::None => rgb(0x8e8e93),
-        NoteStatus::Active => rgb(0x3b82f6),
-        NoteStatus::OnHold => rgb(0xf59e0b),
-        NoteStatus::Completed => rgb(0x22c55e),
-        NoteStatus::Dropped => rgb(0xef4444),
+/// Blue, amber, green, red for the built-ins; grey for none.
+pub fn status_color(status_id: i64) -> Rgba {
+    match status_id {
+        1 => rgb(0x3b82f6),
+        2 => rgb(0xf59e0b),
+        3 => rgb(0x22c55e),
+        4 => rgb(0xef4444),
+        _ => rgb(0x8e8e93),
     }
 }

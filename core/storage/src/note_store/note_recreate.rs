@@ -20,7 +20,7 @@ impl NoteStore {
                 note.updated_at,
                 note.notebook_id,
                 note.pinned,
-                note.status.as_i64(),
+                note.status,
                 note.deleted_at,
                 note.revision
             ],
@@ -44,7 +44,7 @@ impl NoteStore {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{NoteStatus, is_note_gone};
+    use super::super::is_note_gone;
     use super::*;
 
     #[test]
@@ -55,7 +55,7 @@ mod tests {
         let note = store.create(Some(work.id)).unwrap();
         store.save(note.id, "text").unwrap();
         store.set_pinned(note.id, true).unwrap();
-        store.set_status(note.id, NoteStatus::OnHold).unwrap();
+        store.set_status(note.id, 2).unwrap();
         store.add_tag(note.id, tag.id).unwrap();
         let known = store.list().unwrap().remove(0);
         assert!(store.delete(note.id).unwrap());
@@ -64,7 +64,7 @@ mod tests {
 
         let back = store.recreate(&known).unwrap();
         assert_eq!(store.list().unwrap(), std::slice::from_ref(&back));
-        assert_eq!((back.body.as_str(), back.pinned, back.status), ("text", true, NoteStatus::OnHold));
+        assert_eq!((back.body.as_str(), back.pinned, back.status), ("text", true, 2));
         assert_eq!((back.notebook_id, back.tag_ids.clone()), (Some(work.id), vec![tag.id]));
         assert!(store.save(back.id, "again").is_ok());
 

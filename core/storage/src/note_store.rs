@@ -10,7 +10,6 @@ mod note_conflict_tests;
 mod note_migration_tests;
 mod note_recreate;
 mod note_schema;
-mod note_status;
 #[cfg(test)]
 mod note_store_tests;
 mod note_title_split;
@@ -18,6 +17,9 @@ mod note_trash_queries;
 mod notebook_queries;
 #[cfg(test)]
 mod notebook_tree_tests;
+mod status_queries;
+#[cfg(test)]
+mod status_tests;
 mod tag_queries;
 
 use std::collections::HashMap;
@@ -28,7 +30,7 @@ use rusqlite::{Connection, Row, params};
 use crate::sqlite_setup::{self, now};
 use note_schema::{SCHEMA, SCHEMA_VERSION};
 pub use note_conflict_safe_save::SaveOutcome;
-pub use note_status::NoteStatus;
+pub use status_queries::{BUILTIN_STATUS_COUNT, StoredStatus};
 pub use notebook_queries::StoredNotebook;
 pub use tag_queries::StoredTag;
 
@@ -45,7 +47,8 @@ pub struct StoredNote {
     /// `None`: the Inbox.
     pub notebook_id: Option<i64>,
     pub pinned: bool,
-    pub status: NoteStatus,
+    /// A `StoredStatus` id; 0: no status (also what an unknown id reads as).
+    pub status: i64,
     pub tag_ids: Vec<i64>,
     /// Unix seconds it went to the Trash; `None`: not in the Trash.
     pub deleted_at: Option<i64>,
@@ -90,11 +93,9 @@ impl NoteStore {
             let (note_id, tag_id) = link?;
             links.entry(note_id).or_default().push(tag_id);
         }
-        let mut statement = self.connection.prepare(
-            "SELECT id, title, body, created_at, updated_at, notebook_id, pinned, status, deleted_at, revision
-             FROM notes
-             ORDER BY pinned DESC, updated_at DESC, id DESC",
-        )?;
+        let mut statement = self.connection.prepare(&format!(
+            "SELECT {NOTE_COLUMNS} FROM notes ORDER BY pinned DESC, updated_at DESC, id DESC"
+        ))?;
         let rows = statement.query_map([], note_from_row)?;
         let mut notes = rows.collect::<rusqlite::Result<Vec<_>>>()?;
         for note in &mut notes {
@@ -118,7 +119,7 @@ impl NoteStore {
             updated_at: now,
             notebook_id,
             pinned: false,
-            status: NoteStatus::None,
+            status: 0,
             tag_ids: Vec::new(),
             deleted_at: None,
             revision: 0,
@@ -148,11 +149,6 @@ impl NoteStore {
         Ok(())
     }
 
-    pub fn set_status(&self, id: i64, status: NoteStatus) -> rusqlite::Result<()> {
-        self.connection.execute("UPDATE notes SET status = ?1 WHERE id = ?2", params![status.as_i64(), id])?;
-        Ok(())
-    }
-
     /// `None` moves the note to the Inbox.
     pub fn set_notebook(&self, id: i64, notebook_id: Option<i64>) -> rusqlite::Result<()> {
         self.connection.execute("UPDATE notes SET notebook_id = ?1 WHERE id = ?2", params![notebook_id, id])?;
@@ -176,6 +172,10 @@ impl NoteStore {
     }
 }
 
+/// The columns `note_from_row` reads, in order; a status no `statuses` row has (a newer cast's) reads as 0.
+const NOTE_COLUMNS: &str = "id, title, body, created_at, updated_at, notebook_id, pinned,
+     CASE WHEN status IN (SELECT id FROM statuses) THEN status ELSE 0 END, deleted_at, revision";
+
 /// How old a blank note must be for `delete_empty` on open to drop it.
 pub const EMPTY_NOTE_GRACE_SECS: i64 = 10 * 60;
 
@@ -198,7 +198,7 @@ fn note_from_row(row: &Row) -> rusqlite::Result<StoredNote> {
         updated_at: row.get(4)?,
         notebook_id: row.get(5)?,
         pinned: row.get(6)?,
-        status: NoteStatus::from_i64(row.get(7)?),
+        status: row.get(7)?,
         tag_ids: Vec::new(),
         deleted_at: row.get(8)?,
         revision: row.get(9)?,

@@ -93,6 +93,16 @@ pub struct NotesStrings {
     /// After the first press of a tag's trash button.
     pub confirm_delete_tag: &'static str,
     pub remove_tag_tooltip: &'static str,
+    /// The sidebar's "+" buttons and the name fields they open.
+    pub new_status_tooltip: &'static str,
+    pub new_tag_tooltip: &'static str,
+    pub status_name_placeholder: &'static str,
+    pub tag_name_placeholder: &'static str,
+    /// A status row's buttons.
+    pub rename_status_tooltip: &'static str,
+    pub delete_status_tooltip: &'static str,
+    /// After the first press of a status' trash button.
+    pub confirm_delete_status: &'static str,
     /// January first; `None` writes the month as a number ("tháng 12").
     pub months: Option<[&'static str; 12]>,
     /// HUD when `notes-library.db` can't be opened.
@@ -212,6 +222,13 @@ static ENGLISH: NotesStrings = NotesStrings {
     delete_tag_tooltip: "Delete Tag",
     confirm_delete_tag: "Delete tag?",
     remove_tag_tooltip: "Remove Tag",
+    new_status_tooltip: "New Status",
+    new_tag_tooltip: "New Tag",
+    status_name_placeholder: "Status name",
+    tag_name_placeholder: "Tag name",
+    rename_status_tooltip: "Rename Status",
+    delete_status_tooltip: "Delete Status",
+    confirm_delete_status: "Delete status?",
     months: Some([
         "January",
         "February",
@@ -304,6 +321,13 @@ static VIETNAMESE: NotesStrings = NotesStrings {
     delete_tag_tooltip: "Xoá thẻ",
     confirm_delete_tag: "Xoá thẻ?",
     remove_tag_tooltip: "Gỡ thẻ",
+    new_status_tooltip: "Trạng thái mới",
+    new_tag_tooltip: "Thẻ mới",
+    status_name_placeholder: "Tên trạng thái",
+    tag_name_placeholder: "Tên thẻ",
+    rename_status_tooltip: "Đổi tên trạng thái",
+    delete_status_tooltip: "Xoá trạng thái",
+    confirm_delete_status: "Xoá trạng thái?",
     months: None,
     open_failed: "Không mở được ghi chú",
 };

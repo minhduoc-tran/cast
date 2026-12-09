@@ -31,7 +31,7 @@ impl LauncherView {
             self.is_visible = true;
             self.has_been_active_since_show = true;
         } else if self.has_been_active_since_show && !cfg!(feature = "scroll-bench") && !self.is_away_for_a_dialog() {
-            self.hide_launcher(window, cx);
+            self.dismiss_launcher(window, cx);
         }
     }
 
@@ -128,7 +128,7 @@ impl LauncherView {
     /// The global hotkey: hide if in front, otherwise bring to front.
     pub fn toggle_visibility(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.is_visible && window.is_window_active() {
-            self.hide_launcher(window, cx);
+            self.dismiss_launcher(window, cx);
         } else {
             self.show_launcher(window, cx);
         }
@@ -139,6 +139,7 @@ impl LauncherView {
         self.restore_window_size(window);
         self.is_visible = true;
         self.has_been_active_since_show = false;
+        self.restore_dismissed_search(window, cx);
         cx.activate(true);
         window.activate();
         window.focus(&self.query_input.focus_handle(cx), cx);
@@ -153,8 +154,9 @@ impl LauncherView {
         });
     }
 
-    /// Resets to an empty bar, then hides the whole app, which hands focus
-    /// back to the app that was in front before.
+    /// After running something: resets to an empty bar, then hides the whole app, which hands
+    /// focus back to the app that was in front before. (Hiding without running anything keeps the
+    /// search: `dismiss_launcher`.)
     pub(super) fn hide_launcher(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.put_launcher_away(true, window, cx);
     }
@@ -172,7 +174,13 @@ impl LauncherView {
             self.close_settings(window, cx);
             self.leave_every_mode(cx);
             self.clear_query(cx);
+            self.dismissed_at = None;
         }
+        self.hide_window(hide_app, window, cx);
+    }
+
+    /// Hides the launcher window as it is; with `hide_app`, the whole app too (see `put_launcher_away`).
+    pub(super) fn hide_window(&mut self, hide_app: bool, window: &mut Window, cx: &mut Context<Self>) {
         // Nothing left to bring it back (no hotkey, no menu bar icon): quit.
         if hide_app && !self.has_global_hotkey() && !self.has_menu_bar() && !self.has_own_window() {
             cx.quit();

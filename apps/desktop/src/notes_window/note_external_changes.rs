@@ -23,16 +23,18 @@ impl NotesWindow {
         }
     }
 
-    /// Reads the notes, notebooks and tags again; the open note takes the stored text if it changed.
+    /// Reads the notes, notebooks, tags and statuses again; the open note takes the stored text if it changed.
     fn reload_from_store(&mut self, cx: &mut Context<Self>) {
         self.flush_open_note(cx);
-        let (notes, notebooks, tags) = (self.store.list(), self.store.list_notebooks(), self.store.list_tags());
-        let (Ok(notes), Ok(notebooks), Ok(tags)) = (notes, notebooks, tags) else {
+        let (notes, notebooks) = (self.store.list(), self.store.list_notebooks());
+        let (tags, statuses) = (self.store.list_tags(), self.store.list_statuses());
+        let (Ok(notes), Ok(notebooks), Ok(tags), Ok(statuses)) = (notes, notebooks, tags, statuses) else {
             return eprintln!("cast: could not read the notes again");
         };
         self.notes = notes.into_iter().map(NoteEntry::new).collect();
         self.notebooks = notebooks;
         self.tags = tags;
+        self.statuses = statuses;
         self.invalidate_counts();
         self.refresh_scope();
         // Still dirty: the flush above could not write, so the fields keep what was typed here.

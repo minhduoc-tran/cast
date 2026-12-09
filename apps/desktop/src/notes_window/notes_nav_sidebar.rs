@@ -8,6 +8,7 @@ use gpui_ce_elements::editable_text::text_input;
 
 use super::NotesWindow;
 use super::note_filter::NotesFilter;
+use super::notebook_editing::DraftTarget;
 use super::notes_icons::{ALL_NOTES, INBOX, PLUS};
 use super::notes_window_chrome::{nav_color, render_toolbar_strip, toolbar_button};
 use crate::command_icons::TRASH;
@@ -20,6 +21,7 @@ pub const NAV_WIDTH: f32 = 200.;
 pub(super) enum NavRowKey {
     Notebook(i64),
     Tag(i64),
+    Status(i64),
 }
 /// A sub-notebook's step in, from the row's own padding.
 const INDENT: f32 = 14.;
@@ -163,11 +165,16 @@ impl NotesWindow {
         let invalid = self.notebook_draft.as_ref().is_some_and(|draft| draft.invalid);
         let field = div().flex_1().min_w_0().h(px(22.)).px(px(6.)).flex().items_center().rounded(px(4.)).border_1();
         let field = field.border_color(if invalid { theme.danger } else { theme.accent }).overflow_hidden();
+        let placeholder = match self.notebook_draft.as_ref().map(|draft| draft.target) {
+            Some(DraftTarget::RenameTag(_) | DraftTarget::NewTag) => strings.tag_name_placeholder,
+            Some(DraftTarget::RenameStatus(_) | DraftTarget::NewStatus) => strings.status_name_placeholder,
+            _ => strings.notebook_name_placeholder,
+        };
         match &self.notebook_draft {
             Some(draft) => field.child(
                 text_input("notebook-name")
                     .state(draft.input.downgrade())
-                    .placeholder(strings.notebook_name_placeholder)
+                    .placeholder(placeholder)
                     .placeholder_color(theme.text_muted)
                     .caret_color(rgb_to_hsla(theme.accent))
                     .flex_1()

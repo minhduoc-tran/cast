@@ -1,12 +1,12 @@
 //! One row of the note list: the title, how long ago it was edited with the
 //! checklist's progress ("2 of 5" and a thin bar), then a line of preview.
 
-use cast_storage::NoteStatus;
 use gpui::{FontWeight, MouseButton, Rgba, SharedString, div, prelude::*, px, relative, rgb, svg};
 
 use super::note_filter::NoteEntry;
 use super::note_text_summary::relative_age;
-use super::notes_icons::{PIN, status_color, status_glyph};
+use super::notes_icons::PIN;
+use super::status_display::status_mark;
 use super::tag_chip::{tag_chip, tag_color};
 use super::notes_window_chrome::unix_now;
 use super::NotesWindow;
@@ -124,10 +124,8 @@ impl NotesWindow {
                     .when(note.stored.pinned, |line| {
                         line.child(svg().data(PIN).flex_none().size(px(12.)).text_color(meta_color))
                     })
-                    .when(note.stored.status != NoteStatus::None, |line| {
-                        let color = if is_lit { rgb(0xffffff) } else { status_color(note.stored.status) };
-                        let glyph = status_glyph(note.stored.status);
-                        line.child(svg().data(glyph).flex_none().size(px(12.)).text_color(color))
+                    .when_some(self.status_by_id(note.stored.status), |line, status| {
+                        line.child(status_mark(status, 12., is_lit.then(|| rgb(0xffffff))))
                     })
                     .child(
                         div()

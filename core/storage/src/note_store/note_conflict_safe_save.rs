@@ -2,7 +2,7 @@
 
 use rusqlite::{OptionalExtension, params};
 
-use super::{NoteStore, StoredNote, note_from_row, now};
+use super::{NOTE_COLUMNS, NoteStore, StoredNote, note_from_row, now};
 
 /// What `NoteStore::save_text` did.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -39,8 +39,7 @@ impl NoteStore {
         let note = self
             .connection
             .query_row(
-                "SELECT id, title, body, created_at, updated_at, notebook_id, pinned, status, deleted_at, revision
-                 FROM notes WHERE id = ?1",
+                &format!("SELECT {NOTE_COLUMNS} FROM notes WHERE id = ?1"),
                 [id],
                 note_from_row,
             )

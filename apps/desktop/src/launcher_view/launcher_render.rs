@@ -226,7 +226,7 @@ impl Render for LauncherView {
             .text_color(theme.text_primary)
             .when_some(theme.font_family.clone(), |root, family| root.font_family(family))
             // The cards stop this, so it only fires on the transparent area around them.
-            .on_mouse_down(MouseButton::Left, cx.listener(|this, _, window, cx| this.hide_launcher(window, cx)))
+            .on_mouse_down(MouseButton::Left, cx.listener(|this, _, window, cx| this.dismiss_launcher(window, cx)))
             .capture_action(cx.listener(|this, _: &NavUp, _, cx| {
                 this.move_selection(-1, cx);
                 cx.stop_propagation();

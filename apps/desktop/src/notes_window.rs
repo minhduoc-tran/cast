@@ -33,6 +33,7 @@ mod note_editor_pane;
 mod note_filter;
 mod note_history;
 mod note_list_pane;
+mod note_list_resize;
 mod note_list_row;
 mod note_text_summary;
 mod notebook_editing;
@@ -57,9 +58,13 @@ mod note_list_header;
 mod note_meta_row;
 mod note_metadata_actions;
 mod nav_counts;
+mod nav_section_buttons;
 mod nav_status_and_tags;
+mod nav_status_rows;
 mod notes_popover;
+mod status_display;
 mod status_picker_popover;
+mod status_sidebar_actions;
 mod tag_chip;
 mod tag_picker_popover;
 mod tag_sidebar_actions;
@@ -71,7 +76,7 @@ use std::rc::Rc;
 use cast_notes::Block;
 
 use cast_config::Language;
-use cast_storage::{EMPTY_NOTE_GRACE_SECS, NoteStore, StoredNotebook, StoredTag};
+use cast_storage::{EMPTY_NOTE_GRACE_SECS, NoteStore, StoredNotebook, StoredStatus, StoredTag};
 use gpui::{
     AppContext, Bounds, Context, Entity, FocusHandle, Focusable, Pixels, Subscription, UniformListScrollHandle, Window,
     WindowHandle,
@@ -104,6 +109,8 @@ pub struct NotesSetup {
     pub editor_mode: EditorMode,
     /// The notebooks open in the sidebar's tree when it last closed.
     pub expanded_notebooks: HashSet<i64>,
+    /// The note list's width when it last closed, if its edge was dragged.
+    pub list_width: Option<f32>,
     /// To go back to it.
     pub launcher_window: WindowHandle<LauncherView>,
     pub theme: LauncherTheme,
@@ -154,6 +161,10 @@ pub struct NotesWindow {
     history: NoteHistory,
     /// The notebooks shown open in the tree.
     expanded: HashSet<i64>,
+    /// The note list's dragged width; `None`: a share of the window (see `note_list_resize`).
+    list_width: Option<f32>,
+    /// The list's right edge is held.
+    dragging_list_edge: bool,
     /// The filtered notebook and everything below it (empty for All and the Inbox).
     filter_scope: HashSet<i64>,
     /// The popover open, if any (only one at a time).
@@ -161,6 +172,10 @@ pub struct NotesWindow {
     /// The "/" menu in the text.
     quick_insert: quick_insert_controller::QuickInsertState,
     tags: Vec<StoredTag>,
+    /// By position: the built-ins, then the ones the user added.
+    statuses: Vec<StoredStatus>,
+    /// The status whose trash button was pressed once.
+    armed_status_delete: Option<i64>,
     /// The tag list's filter field.
     tag_input: Entity<EditableTextState>,
     /// The sidebar's Status and Tags sections are unfolded.
@@ -204,6 +219,10 @@ impl NotesWindow {
             eprintln!("cast: could not read the tags: {error}");
             Vec::new()
         });
+        let statuses = setup.store.list_statuses().unwrap_or_else(|error| {
+            eprintln!("cast: could not read the statuses: {error}");
+            Vec::new()
+        });
         let tag_input = cx.new(|cx| EditableTextState::new(StringStorage::default(), cx));
         let tag_changes = cx.subscribe(&tag_input, |this, _, _: &TextChanged, cx| {
             // A new filter starts at its first row.
@@ -233,10 +252,14 @@ impl NotesWindow {
             trash_arm: None,
             history: NoteHistory::default(),
             expanded: setup.expanded_notebooks,
+            list_width: setup.list_width,
+            dragging_list_edge: false,
             filter_scope: HashSet::new(),
             popover: None,
             quick_insert: Default::default(),
             tags,
+            statuses,
+            armed_status_delete: None,
             tag_input,
             status_section_open: true,
             tags_section_open: true,

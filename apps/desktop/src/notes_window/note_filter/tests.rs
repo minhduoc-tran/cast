@@ -1,5 +1,3 @@
-use cast_storage::NoteStatus;
-
 use super::*;
 
 fn entry(id: i64, body: &str, notebook_id: Option<i64>, pinned: bool) -> NoteEntry {
@@ -11,7 +9,7 @@ fn entry(id: i64, body: &str, notebook_id: Option<i64>, pinned: bool) -> NoteEnt
         updated_at: 0,
         notebook_id,
         pinned,
-        status: NoteStatus::None,
+        status: 0,
         tag_ids: Vec::new(),
         deleted_at: None,
         revision: 0,
@@ -164,17 +162,17 @@ fn a_note_is_found_under_its_notebook_or_the_inbox() {
 #[test]
 fn status_and_tag_filters_keep_their_notes_pinned_first_and_count_without_the_trash() {
     let mut notes = sample();
-    notes[0].stored.status = NoteStatus::Active;
-    notes[2].stored.status = NoteStatus::Active;
+    notes[0].stored.status = 1;
+    notes[2].stored.status = 1;
     notes[2].stored.tag_ids = vec![5, 6];
     notes[3].stored.tag_ids = vec![5];
-    notes[3].stored.status = NoteStatus::Active;
+    notes[3].stored.status = 1;
     let none = HashSet::new();
-    let active = NotesFilter::Status(NoteStatus::Active);
+    let active = NotesFilter::Status(1);
     assert_eq!(ids(&visible(&notes, active, &none, "")), [3, 1, 4]);
     assert_eq!(ids(&visible(&notes, NotesFilter::Tag(5), &none, "")), [3, 4]);
     assert_eq!(ids(&visible(&notes, NotesFilter::Tag(6), &none, "hop")), [3]);
-    assert_eq!(count(&notes, NotesFilter::Status(NoteStatus::Dropped), &none), 0);
+    assert_eq!(count(&notes, NotesFilter::Status(4), &none), 0);
     notes[3].stored.deleted_at = Some(1);
     assert_eq!(count(&notes, active, &none), 2);
     assert_eq!(count(&notes, NotesFilter::Tag(5), &none), 1);
@@ -182,10 +180,10 @@ fn status_and_tag_filters_keep_their_notes_pinned_first_and_count_without_the_tr
 
 #[test]
 fn new_notes_inherit_the_filtered_status_or_tag() {
-    let active = NotesFilter::Status(NoteStatus::Active);
-    assert_eq!(active.metadata_for_new_note(), (NoteStatus::Active, None));
-    assert_eq!(NotesFilter::Tag(4).metadata_for_new_note(), (NoteStatus::None, Some(4)));
-    assert_eq!(NotesFilter::Notebook(4).metadata_for_new_note(), (NoteStatus::None, None));
-    assert_eq!(NotesFilter::All.metadata_for_new_note(), (NoteStatus::None, None));
+    let active = NotesFilter::Status(1);
+    assert_eq!(active.metadata_for_new_note(), (1, None));
+    assert_eq!(NotesFilter::Tag(4).metadata_for_new_note(), (0, Some(4)));
+    assert_eq!(NotesFilter::Notebook(4).metadata_for_new_note(), (0, None));
+    assert_eq!(NotesFilter::All.metadata_for_new_note(), (0, None));
     assert_eq!(active.notebook_for_new_note(), None);
 }

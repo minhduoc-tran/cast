@@ -20,6 +20,7 @@ impl NotesWindow {
         self.cancel_notebook_draft();
         self.armed_delete = None;
         self.armed_tag_delete = None;
+        self.armed_status_delete = None;
         self.trash_arm = None;
         self.close_popovers();
         self.filter = filter;
@@ -46,6 +47,7 @@ impl NotesWindow {
             nav_collapsed: self.nav_collapsed,
             editor_mode: self.editor_mode,
             expanded_notebooks: self.expanded.clone(),
+            list_width: self.list_width,
         }
     }
 
@@ -56,7 +58,9 @@ impl NotesWindow {
             NotesFilter::All => strings.all_notes.to_owned(),
             NotesFilter::Inbox => strings.inbox.to_owned(),
             NotesFilter::Trash => strings.trash.to_owned(),
-            NotesFilter::Status(status) => strings.status_names[status as usize].to_owned(),
+            NotesFilter::Status(id) => self
+                .status_by_id(id)
+                .map_or_else(|| strings.status.to_owned(), |status| self.status_name(status).to_string()),
             NotesFilter::Tag(id) => {
                 self.tags.iter().find(|tag| tag.id == id).map_or_else(|| strings.tags.to_owned(), |t| t.name.clone())
             }

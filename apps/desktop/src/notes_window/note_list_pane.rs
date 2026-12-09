@@ -5,7 +5,7 @@
 
 use std::rc::Rc;
 
-use gpui::{Context, Pixels, Window, div, prelude::*, px, rgb_to_hsla, svg, uniform_list};
+use gpui::{Context, Window, div, prelude::*, px, rgb_to_hsla, svg, uniform_list};
 use gpui_ce_elements::editable_text::text_input;
 
 use super::notes_icons::SIDEBAR;
@@ -14,16 +14,9 @@ use super::NotesWindow;
 use crate::search_bar::SEARCH_ICON_SVG;
 use crate::text_tooltip::TextTooltip;
 
-/// The list's share of the window's width, between these bounds.
-const LIST_SHARE: f32 = 0.28;
-const LIST_WIDTH: (f32, f32) = (240., 380.);
 /// The strip's left padding: past the traffic lights when the nav column
 /// (which holds them) is hidden.
 const LIGHTS_CLEARANCE: f32 = 92.;
-
-fn list_width(window: &Window) -> Pixels {
-    px((f32::from(window.viewport_size().width) * LIST_SHARE).clamp(LIST_WIDTH.0, LIST_WIDTH.1))
-}
 
 impl NotesWindow {
     pub(super) fn render_list_pane(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -98,7 +91,7 @@ impl NotesWindow {
 
         div()
             .flex_none()
-            .w(list_width(window))
+            .w(self.list_width(window))
             .h_full()
             .flex()
             .flex_col()

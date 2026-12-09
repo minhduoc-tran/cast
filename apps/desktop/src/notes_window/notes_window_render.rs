@@ -1,7 +1,7 @@
 //! The notes window's root: the key actions, then the navigation column
 //! (unless hidden), the note list and the editor side by side.
 
-use gpui::{Context, Window, div, prelude::*};
+use gpui::{Context, DispatchPhase, Window, div, prelude::*};
 use gpui_ce_elements::editable_text::actions::{Enter, Escape, NavDown, NavUp, Tab};
 
 use super::notes_window_chrome::{column_divider, editor_color};
@@ -83,6 +83,16 @@ impl Render for NotesWindow {
             }))
             .on_action(cx.listener(|this, _: &HistoryBack, _, cx| this.step_history(true, cx)))
             .on_action(cx.listener(|this, _: &HistoryForward, _, cx| this.step_history(false, cx)))
+            // Capture phase: the editor or list under the pointer can't swallow a drag of the list's edge.
+            .on_mouse_move_all({
+                let this = cx.entity().downgrade();
+                move |event, phase, _, window, cx| {
+                    if phase == DispatchPhase::Capture {
+                        let _ = this.update(cx, |this, cx| this.on_list_edge_drag(event, window, cx));
+                    }
+                }
+            })
+            .capture_any_mouse_up(cx.listener(Self::on_list_edge_release))
             .on_key_up(cx.listener(|this, _, _, _| this.awaits_key_release = false))
             .on_action(cx.listener(|this, _: &DeleteNote, window, cx| {
                 if !std::mem::replace(&mut this.awaits_key_release, true) {
@@ -98,7 +108,7 @@ impl Render for NotesWindow {
                 root.child(self.render_nav_sidebar(cx)).child(column_divider(&self.theme))
             })
             .child(self.render_list_pane(window, cx))
-            .child(column_divider(&self.theme))
+            .child(self.render_list_resize_edge(cx))
             .child(self.render_editor_pane(window, cx))
     }
 }

@@ -15,9 +15,14 @@ pub fn tag_color(index: u8) -> Rgba {
 
 /// The first palette colour the fewest tags use.
 pub fn next_tag_color(tags: &[StoredTag]) -> u8 {
+    next_palette_color(tags.iter().map(|tag| tag.color))
+}
+
+/// The first palette colour the fewest of `used` have.
+pub fn next_palette_color(used: impl Iterator<Item = u8>) -> u8 {
     let mut uses = [0usize; TAG_COLORS.len()];
-    for tag in tags {
-        uses[usize::from(tag.color) % TAG_COLORS.len()] += 1;
+    for color in used {
+        uses[usize::from(color) % TAG_COLORS.len()] += 1;
     }
     let least = uses.iter().copied().min().unwrap_or(0);
     uses.iter().position(|&used| used == least).unwrap_or(0) as u8

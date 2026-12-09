@@ -35,6 +35,7 @@ mod running_app_actions;
 #[cfg(feature = "scroll-bench")]
 mod scroll_bench;
 mod search_actions;
+mod search_kept_while_hidden;
 mod search_scope_actions;
 mod settings_actions;
 mod settings_reload_actions;
@@ -215,6 +216,8 @@ pub struct LauncherView {
     notes_editor_mode: crate::notes_window::EditorMode,
     /// The notebooks left open in the notes window's tree, for this session.
     notes_expanded_notebooks: std::collections::HashSet<i64>,
+    /// The notes window's dragged list width, for this session.
+    notes_list_width: Option<f32>,
     /// The selected clip's ⌘K menu, while open.
     clip_action_menu: Option<crate::clip_action_menu::ClipActionMenu>,
     /// Only while the emoji picker is open.
@@ -264,6 +267,8 @@ pub struct LauncherView {
     home_snapshot_in_flight: bool,
     home_snapshot_loaded: bool,
     last_costly_read: Option<std::time::Instant>,
+    /// When the launcher was put away with its search kept (see `search_kept_while_hidden`).
+    dismissed_at: Option<std::time::Instant>,
     /// The minute the clock tile last drew, to redraw once per minute.
     shown_clock_minute: Option<u32>,
     weather_fetch: Option<home_actions::WeatherFetch>,
@@ -378,6 +383,7 @@ impl LauncherView {
             notes_nav_collapsed: false,
             notes_editor_mode: Default::default(),
             notes_expanded_notebooks: std::collections::HashSet::new(),
+            notes_list_width: None,
             clip_action_menu: None,
             emoji_picker: None,
             recent_emojis: RecentEmojis::default(),
@@ -408,6 +414,7 @@ impl LauncherView {
             home_snapshot_in_flight: false,
             home_snapshot_loaded: false,
             last_costly_read: None,
+            dismissed_at: None,
             shown_clock_minute: None,
             weather_fetch: None,
             keep_awake: KeepAwake::new(),

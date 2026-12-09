@@ -25,7 +25,7 @@ impl NotesWindow {
         let counts = self.nav_counts();
         let new_under = self.notebook_draft.as_ref().and_then(|draft| match draft.target {
             DraftTarget::New(parent) => Some(parent),
-            DraftTarget::Rename(_) | DraftTarget::RenameTag(_) => None,
+            _ => None,
         });
         let mut elements = Vec::new();
         if new_under == Some(None) {

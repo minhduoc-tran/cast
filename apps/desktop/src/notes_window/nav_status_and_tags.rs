@@ -1,6 +1,6 @@
-//! The navigation column's Status and Tags sections: a folding header, then
-//! a row per status (glyph, name, count) or tag (colour dot, name, count; under
-//! the pointer a pencil and a trash button). Rows filter the list.
+//! The navigation column's Tags section and the headers of it and the Status section (see
+//! `nav_status_rows`): a folding title with its "+" button, then a row per tag (colour dot,
+//! name, count; under the pointer a pencil and a trash button). Rows filter the list.
 
 use gpui::{
     AnyElement, Context, FontWeight, MouseButton, MouseDownEvent, SharedString, Window, div, prelude::*, px, svg,
@@ -9,29 +9,45 @@ use gpui::{
 use super::NotesWindow;
 use super::note_filter::NotesFilter;
 use super::notebook_editing::DraftTarget;
-use super::notes_icons::{CHEVRON_DOWN, CHEVRON_RIGHT, PENCIL, status_color, status_glyph};
+use super::notes_icons::{CHEVRON_DOWN, CHEVRON_RIGHT, PENCIL, PLUS, TAG};
 use super::notes_nav_sidebar::NavRowKey;
 use super::notes_popover::NotesPopover;
 use super::tag_chip::{tag_color, tag_dot};
 use crate::command_icons::TRASH;
-use crate::text_tooltip::TextTooltip;
-use cast_storage::NoteStatus;
-
-const STATUSES: [NoteStatus; 4] = [NoteStatus::Active, NoteStatus::OnHold, NoteStatus::Completed, NoteStatus::Dropped];
 
 impl NotesWindow {
-    /// A section's title with a chevron; a press folds it.
-    fn section_header(&self, id: &'static str, label: &'static str, open: bool, cx: &mut Context<Self>) -> AnyElement {
+    /// A section's title with a chevron (a press folds it) and its buttons on the right.
+    pub(super) fn section_header(
+        &self,
+        id: &'static str,
+        label: &'static str,
+        open: bool,
+        buttons: Vec<AnyElement>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let theme = &self.theme;
         let chevron = if open { CHEVRON_DOWN } else { CHEVRON_RIGHT };
-        div()
-            .id(id)
-            .flex_none()
-            .mt(px(14.))
-            .px(px(6.))
+        let title = div()
             .flex()
             .items_center()
             .gap(px(4.))
+            .child(svg().data(chevron).flex_none().size(px(12.)).text_color(theme.text_muted))
+            .child(
+                div()
+                    .text_size(theme.text_small())
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(theme.text_muted)
+                    .child(label),
+            );
+        div()
+            .id(id)
+            .flex_none()
+            .mt(px(10.))
+            .px(px(6.))
+            .h(px(24.))
+            .flex()
+            .items_center()
+            .justify_between()
             .cursor_pointer()
             .on_click(cx.listener(move |this, _, _, cx| {
                 match id {
@@ -40,44 +56,31 @@ impl NotesWindow {
                 }
                 cx.notify();
             }))
-            .child(svg().data(chevron).flex_none().size(px(12.)).text_color(theme.text_muted))
-            .child(
-                div()
-                    .text_size(theme.text_small())
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(theme.text_muted)
-                    .child(label),
-            )
+            .child(title)
+            .child(div().flex_none().flex().items_center().children(buttons))
             .into_any_element()
-    }
-
-    /// The Status section (empty when there is nothing to show).
-    pub(super) fn render_status_section(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let strings = self.strings();
-        let mut elements = vec![self.section_header("nav-status-header", strings.status, self.status_section_open, cx)];
-        if !self.status_section_open {
-            return elements;
-        }
-        for status in STATUSES {
-            let filter = NotesFilter::Status(status);
-            let row = self
-                .nav_frame(("nav-status", status as u64), self.filter == filter)
-                .on_mouse_down(MouseButton::Left, cx.listener(move |this, _, _, cx| this.set_filter(filter, cx)))
-                .child(svg().data(status_glyph(status)).flex_none().size(px(16.)).text_color(status_color(status)))
-                .child(self.nav_label(SharedString::from(strings.status_names[status as usize])))
-                .child(self.nav_count(self.nav_counts().statuses[status as usize]));
-            elements.push(row.into_any_element());
-        }
-        elements
     }
 
     /// The Tags section.
     pub(super) fn render_tags_section(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let strings = self.strings();
-        let mut elements = vec![self.section_header("nav-tags-header", strings.tags, self.tags_section_open, cx)];
-        if self.tags_section_open {
-            elements.extend(self.tags.iter().map(|tag| self.render_tag_row(tag.id, cx)));
+        let add = self.header_button(
+            "new-tag",
+            PLUS,
+            strings.new_tag_tooltip,
+            false,
+            cx.listener(|this, _, window, cx| this.start_new_tag(window, cx)),
+        );
+        let header = self.section_header("nav-tags-header", strings.tags, self.tags_section_open, vec![add], cx);
+        let mut elements = vec![header];
+        if !self.tags_section_open {
+            return elements;
         }
+        if self.notebook_draft.as_ref().is_some_and(|draft| draft.target == DraftTarget::NewTag) {
+            let icon = svg().data(TAG).flex_none().size(px(16.)).text_color(self.theme.text_muted);
+            elements.push(self.nav_frame("nav-new-tag", true).child(icon).child(self.name_field()).into_any_element());
+        }
+        elements.extend(self.tags.iter().map(|tag| self.render_tag_row(tag.id, cx)));
         elements
     }
 
@@ -104,20 +107,8 @@ impl NotesWindow {
         }
 
         let armed = self.armed_tag_delete == Some(id);
-        let hover_button = |key: &'static str, glyph: &'static [u8], tip: &'static str, danger: bool| {
-            let tooltip = TextTooltip::new(tip, None, theme);
-            div()
-                .id((key, id as u64))
-                .flex_none()
-                .p(px(3.))
-                .rounded(px(4.))
-                .cursor_pointer()
-                .hover(|button| button.bg(theme.badge_bg))
-                .tooltip(move |_, cx| cx.new(|_| tooltip.clone()).into())
-                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .child(svg().data(glyph).size(px(14.)).text_color(if danger { theme.danger } else { theme.text_muted }))
-        };
-        let delete = hover_button("delete-tag", TRASH, strings.delete_tag_tooltip, true)
+        let delete = self
+            .row_hover_button("delete-tag", id, TRASH, strings.delete_tag_tooltip, true)
             .on_click(cx.listener(move |this, _, _, cx| this.press_delete_tag(id, cx)));
         let trailing = if armed {
             div()
@@ -133,7 +124,7 @@ impl NotesWindow {
                 .flex()
                 .items_center()
                 .child(
-                    hover_button("rename-tag", PENCIL, strings.rename_tag_tooltip, false)
+                    self.row_hover_button("rename-tag", id, PENCIL, strings.rename_tag_tooltip, false)
                         .on_click(cx.listener(move |this, _, window, cx| this.start_rename_tag(id, window, cx))),
                 )
                 .child(delete)

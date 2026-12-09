@@ -6,7 +6,7 @@ use std::collections::HashSet;
 
 use cast_matching::fold;
 use cast_notes::{NoteDigest, digest};
-use cast_storage::{NoteStatus, StoredNote, StoredNotebook};
+use cast_storage::{StoredNote, StoredNotebook};
 
 /// A note and what the list shows of it, worked out when it changes.
 pub struct NoteEntry {
@@ -37,8 +37,8 @@ pub enum NotesFilter {
     /// Notes in no notebook.
     Inbox,
     Notebook(i64),
-    /// Notes with this status (never `None`: it has no row).
-    Status(NoteStatus),
+    /// Notes with this status id (never 0: no status has no row).
+    Status(i64),
     /// Notes carrying this tag.
     Tag(i64),
     /// The notes moved to the Trash: in no other list.
@@ -75,11 +75,11 @@ impl NotesFilter {
     }
 
     /// The status and tag a new note starts with: the filtered ones.
-    pub fn metadata_for_new_note(self) -> (NoteStatus, Option<i64>) {
+    pub fn metadata_for_new_note(self) -> (i64, Option<i64>) {
         match self {
             Self::Status(status) => (status, None),
-            Self::Tag(id) => (NoteStatus::None, Some(id)),
-            Self::All | Self::Inbox | Self::Notebook(_) | Self::Trash => (NoteStatus::None, None),
+            Self::Tag(id) => (0, Some(id)),
+            Self::All | Self::Inbox | Self::Notebook(_) | Self::Trash => (0, None),
         }
     }
 }

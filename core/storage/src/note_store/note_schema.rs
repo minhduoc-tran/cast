@@ -5,7 +5,7 @@ use rusqlite::{Transaction, params};
 use super::note_title_split::split_title;
 
 /// `PRAGMA user_version` of the schema below; bump it with a migration.
-pub(super) const SCHEMA_VERSION: i64 = 4;
+pub(super) const SCHEMA_VERSION: i64 = 5;
 
 /// Creates what is missing; older `notes` and `notebooks` tables are
 /// reshaped by `migrate` first.
@@ -41,6 +41,13 @@ pub(super) const SCHEMA: &str = "
         tag_id  INTEGER NOT NULL REFERENCES tags(id)  ON DELETE CASCADE,
         PRIMARY KEY (note_id, tag_id)
     );
+    CREATE TABLE IF NOT EXISTS statuses (
+        id       INTEGER PRIMARY KEY,
+        name     TEXT    NOT NULL DEFAULT '',
+        color    INTEGER,
+        position INTEGER NOT NULL
+    );
+    INSERT OR IGNORE INTO statuses (id, position) VALUES (1, 1), (2, 2), (3, 3), (4, 4);
 ";
 
 /// Brings a database marked `from` (non-zero) up to the current version.
@@ -66,6 +73,7 @@ pub(super) fn migrate(transaction: &Transaction, from: i64) -> rusqlite::Result<
     if from < 4 {
         transaction.execute_batch("ALTER TABLE notes ADD COLUMN revision INTEGER NOT NULL DEFAULT 0;")?;
     }
+    // v5 only adds the `statuses` table and its built-in rows, both made by `SCHEMA`.
     Ok(())
 }
 

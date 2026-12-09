@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use cast_storage::{NoteStatus, NoteStore};
+use cast_storage::NoteStore;
 
 const NOTE_COUNT: usize = 1000;
 const BIG_NOTE_BYTES: usize = 200_000;
@@ -74,7 +74,7 @@ pub fn seed_library(path: &Path) -> Result<(), Box<dyn std::error::Error>> {
             store.set_pinned(note.id, true)?;
         }
         if index % 7 == 0 {
-            store.set_status(note.id, NoteStatus::Active)?;
+            store.set_status(note.id, 1)?;
         }
         for _ in 0..rng.next(4) {
             store.add_tag(note.id, tags[rng.next(tags.len())])?;

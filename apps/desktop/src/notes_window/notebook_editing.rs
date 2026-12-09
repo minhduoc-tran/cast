@@ -18,6 +18,11 @@ pub enum DraftTarget {
     Rename(i64),
     /// A tag's name, in the Tags section.
     RenameTag(i64),
+    /// A new tag, in the Tags section.
+    NewTag,
+    /// A new status, in the Status section.
+    NewStatus,
+    RenameStatus(i64),
 }
 
 /// The name being typed.
@@ -53,6 +58,7 @@ impl NotesWindow {
         cx: &mut Context<Self>,
     ) {
         self.armed_delete = None;
+        self.armed_status_delete = None;
         self.close_popovers();
         let input = cx.new(|cx| {
             let mut input = EditableTextState::new(StringStorage::from(name.as_str()), cx);
@@ -86,8 +92,13 @@ impl NotesWindow {
         };
         let name = draft.input.read(cx).as_str().trim().to_owned();
         let target = draft.target;
-        if let DraftTarget::RenameTag(id) = target {
-            return self.commit_tag_rename(id, &name, window, cx);
+        match target {
+            DraftTarget::RenameTag(id) => return self.commit_tag_draft(Some(id), &name, window, cx),
+            DraftTarget::NewTag => return self.commit_tag_draft(None, &name, window, cx),
+            DraftTarget::NewStatus | DraftTarget::RenameStatus(_) => {
+                return self.commit_status_draft(target, &name, window, cx);
+            }
+            DraftTarget::New(_) | DraftTarget::Rename(_) => {}
         }
         let (parent, except) = match target {
             DraftTarget::Rename(id) => {
@@ -95,7 +106,7 @@ impl NotesWindow {
                 (parent, Some(id))
             }
             DraftTarget::New(parent) => (parent, None),
-            DraftTarget::RenameTag(_) => (None, None),
+            _ => (None, None),
         };
         let refused = name.is_empty() || notebook_name_taken(&self.notebooks, &name, parent, except);
         let saved = if refused {
@@ -103,9 +114,8 @@ impl NotesWindow {
         } else {
             match target {
                 DraftTarget::New(parent) => self.store.create_notebook(&name, parent).map(|notebook| Some(notebook.id)),
-                DraftTarget::Rename(id) | DraftTarget::RenameTag(id) => {
-                    self.store.rename_notebook(id, &name).map(|_| None)
-                }
+                DraftTarget::Rename(id) => self.store.rename_notebook(id, &name).map(|_| None),
+                _ => Ok(None),
             }
             .map_err(|error| eprintln!("cast: could not save the notebook: {error}"))
             .ok()

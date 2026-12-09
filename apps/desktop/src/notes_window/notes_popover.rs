@@ -5,7 +5,6 @@ use gpui::{Context, Window};
 
 use super::NotesWindow;
 use super::tag_chip::{TagPick, tag_picks};
-use cast_storage::NoteStatus;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NotesPopover {
@@ -15,12 +14,14 @@ pub enum NotesPopover {
     Icons(i64),
     /// The notebook whose "move to" list is open.
     MoveNotebook(i64),
-    /// The open note's status list; `highlight` indexes `NoteStatus::ALL`.
+    /// The open note's status list; `highlight` indexes `picker_status_ids`.
     Status { highlight: usize },
     /// The open note's tag list; `highlight` indexes `tag_picks`.
     Tags { highlight: usize },
     /// The colours of this tag.
     TagColor(i64),
+    /// The colours of this custom status.
+    StatusColor(i64),
 }
 
 impl NotesWindow {
@@ -45,7 +46,8 @@ impl NotesWindow {
         let same = match (self.popover, popover) {
             (Some(Icons(a)), Icons(b))
             | (Some(MoveNotebook(a)), MoveNotebook(b))
-            | (Some(TagColor(a)), TagColor(b)) => a == b,
+            | (Some(TagColor(a)), TagColor(b))
+            | (Some(StatusColor(a)), StatusColor(b)) => a == b,
             (Some(NotebookPicker), NotebookPicker) | (Some(Status { .. }), Status { .. }) => true,
             (Some(Tags { .. }), Tags { .. }) => true,
             _ => false,
@@ -64,7 +66,7 @@ impl NotesWindow {
     /// says it did, so the key goes no further).
     pub(super) fn step_popover(&mut self, step: isize, cx: &mut Context<Self>) -> bool {
         let rows = match self.popover {
-            Some(NotesPopover::Status { .. }) => NoteStatus::ALL.len(),
+            Some(NotesPopover::Status { .. }) => self.picker_status_ids().len(),
             Some(NotesPopover::Tags { .. }) => self.current_tag_picks(cx).len(),
             _ => return false,
         };
@@ -80,7 +82,7 @@ impl NotesWindow {
     pub(super) fn commit_popover(&mut self, cx: &mut Context<Self>) -> bool {
         match self.popover {
             Some(NotesPopover::Status { highlight }) => {
-                let status = NoteStatus::ALL.get(highlight).copied().unwrap_or_default();
+                let status = self.picker_status_ids().get(highlight).copied().unwrap_or(0);
                 self.set_open_note_status(status, cx);
                 true
             }

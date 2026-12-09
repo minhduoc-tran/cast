@@ -6,7 +6,7 @@ use gpui::{Context, MouseButton, SharedString, Window, div, prelude::*, px};
 use super::NotesWindow;
 use super::note_filter::NotesFilter;
 use super::notebook_editing::DraftTarget;
-use super::tag_chip::{TAG_COLORS, tag_color, tag_dot};
+use super::tag_chip::{TAG_COLORS, next_tag_color, tag_color, tag_dot};
 
 const COLUMNS: usize = 4;
 const CELL: f32 = 30.;
@@ -20,17 +20,33 @@ impl NotesWindow {
         self.begin_draft(DraftTarget::RenameTag(id), name, window, cx);
     }
 
-    /// Enter in a tag's name field: refused (red border) when empty or another tag has it.
-    pub(super) fn commit_tag_rename(&mut self, id: i64, name: &str, window: &mut Window, cx: &mut Context<Self>) {
+    /// The Tags header's "+": a name field at the top of the section.
+    pub(super) fn start_new_tag(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.nav_collapsed = false;
+        self.tags_section_open = true;
+        self.armed_tag_delete = None;
+        self.begin_draft(DraftTarget::NewTag, String::new(), window, cx);
+    }
+
+    /// Enter in a tag's name field (`Some(id)`: a rename, `None`: a new tag in the next palette
+    /// colour): refused (red border) when empty or another tag has it.
+    pub(super) fn commit_tag_draft(
+        &mut self,
+        renaming: Option<i64>,
+        name: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let lowered = name.to_lowercase();
-        let taken = self.tags.iter().any(|tag| tag.id != id && tag.name.to_lowercase() == lowered);
+        let taken = self.tags.iter().any(|tag| Some(tag.id) != renaming && tag.name.to_lowercase() == lowered);
         let saved = !name.is_empty()
             && !taken
-            && self
-                .store
-                .rename_tag(id, name)
-                .map_err(|error| eprintln!("cast: could not rename the tag: {error}"))
-                .is_ok();
+            && match renaming {
+                Some(id) => self.store.rename_tag(id, name).map(|_| ()),
+                None => self.store.create_tag(name, next_tag_color(&self.tags)).map(|_| ()),
+            }
+            .map_err(|error| eprintln!("cast: could not save the tag: {error}"))
+            .is_ok();
         if !saved {
             if let Some(draft) = &mut self.notebook_draft {
                 draft.invalid = true;
@@ -89,9 +105,20 @@ impl NotesWindow {
 
     /// The palette under a tag's dot.
     pub(super) fn render_tag_colour_popover(&self, id: i64, current: u8, cx: &mut Context<Self>) -> impl IntoElement {
+        self.render_colour_popover(current, move |this, color, cx| this.set_tag_colour(id, color, cx), cx)
+    }
+
+    /// The palette popover; `pick` gets the chosen colour's index.
+    pub(super) fn render_colour_popover(
+        &self,
+        current: u8,
+        pick: impl Fn(&mut Self, u8, &mut Context<Self>) + Clone + 'static,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let theme = &self.theme;
         let cells = (0..TAG_COLORS.len()).map(|index| {
             let color = index as u8;
+            let pick = pick.clone();
             div()
                 .id(SharedString::from(format!("tag-colour-{index}")))
                 .flex()
@@ -103,7 +130,7 @@ impl NotesWindow {
                 .hover(|cell| cell.bg(theme.row_selected_bg))
                 .when(color == current, |cell| cell.bg(theme.row_selected_bg).border_1().border_color(theme.accent))
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .on_click(cx.listener(move |this, _, _, cx| this.set_tag_colour(id, color, cx)))
+                .on_click(cx.listener(move |this, _, _, cx| pick(this, color, cx)))
                 .child(tag_dot(tag_color(color), 16.))
         });
         let title = div()

@@ -2,7 +2,7 @@
 //! in-memory note (errors are printed and leave the note as it was). None of
 //! it counts as an edit (`updated_at` stays).
 
-use cast_storage::{NoteStatus, StoredNote};
+use cast_storage::StoredNote;
 use gpui::{Context, Window};
 
 use super::NotesWindow;
@@ -37,7 +37,7 @@ impl NotesWindow {
     }
 
     /// Sets the open note's status and closes the list.
-    pub(super) fn set_open_note_status(&mut self, status: NoteStatus, cx: &mut Context<Self>) {
+    pub(super) fn set_open_note_status(&mut self, status: i64, cx: &mut Context<Self>) {
         self.close_popovers();
         if let Some(id) = self.editable_note_id() {
             match self.store.set_status(id, status) {
@@ -48,13 +48,18 @@ impl NotesWindow {
         cx.notify();
     }
 
+    /// The open note's status id (0: none).
+    pub(super) fn open_note_status(&self) -> i64 {
+        self.selected_id().and_then(|id| self.note(id)).map_or(0, |note| note.stored.status)
+    }
+
     /// ⌘⇧S and the meta row's status button.
     pub(super) fn open_status_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(id) = self.editable_note_id() else {
+        if self.editable_note_id().is_none() {
             return;
-        };
-        let current = self.note(id).map_or(NoteStatus::None, |note| note.stored.status);
-        let highlight = NoteStatus::ALL.iter().position(|status| *status == current).unwrap_or(0);
+        }
+        let current = self.open_note_status();
+        let highlight = self.picker_status_ids().iter().position(|&status| status == current).unwrap_or(0);
         self.toggle_popover(NotesPopover::Status { highlight }, cx);
         // The list takes the keys, so typing doesn't reach the note's text.
         window.focus(&self.focus, cx);
@@ -124,7 +129,7 @@ impl NotesWindow {
     /// A new note starts with the status or tag being filtered on.
     pub(super) fn inherit_filter_metadata(&self, note: &mut StoredNote) {
         let (status, tag) = self.filter.metadata_for_new_note();
-        if status != NoteStatus::None {
+        if status != 0 {
             match self.store.set_status(note.id, status) {
                 Ok(()) => note.status = status,
                 Err(error) => eprintln!("cast: could not set the status: {error}"),

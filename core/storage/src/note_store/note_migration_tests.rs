@@ -75,7 +75,7 @@ fn a_v1_file_migrates_once_and_keeps_its_notes() {
         store.set_notebook(note, Some(notebook.id)).unwrap();
         store.set_notebook(note, None).unwrap();
         store.delete_notebook(notebook.id).unwrap();
-        assert_eq!(user_version(&path), 4);
+        assert_eq!(user_version(&path), 5);
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -92,14 +92,14 @@ fn a_v2_file_migrates_keeping_notebooks_tags_and_memberships() {
         let rows: Vec<_> = notes.iter().map(|note| (note.id, note.title.as_str(), note.notebook_id)).collect();
         assert_eq!(rows, [(1, "Plan", Some(1)), (3, "loose", None), (2, "Chỉ tiêu đề", Some(2))]);
         assert_eq!((notes[0].body.as_str(), notes[0].updated_at, notes[0].tag_ids.clone()), ("step one", 20, vec![1]));
-        assert_eq!((notes[0].pinned, notes[0].status), (true, NoteStatus::OnHold));
+        assert_eq!((notes[0].pinned, notes[0].status), (true, 2));
         let notebooks = store.list_notebooks().unwrap();
         assert_eq!(notebooks.iter().map(|notebook| notebook.name.as_str()).collect::<Vec<_>>(), ["Home", "Work"]);
         assert!(notebooks.iter().all(|notebook| notebook.parent_id.is_none() && notebook.icon.is_none()));
         // Same name under another parent is fine now, under the same one still not.
         assert!(store.create_notebook("Work", Some(2)).is_ok());
         assert!(store.create_notebook("work", None).is_err());
-        assert_eq!(user_version(&path), 4);
+        assert_eq!(user_version(&path), 5);
         store.connection.execute("DELETE FROM notebooks WHERE parent_id = 2", []).unwrap();
         let violations = store.connection.prepare("PRAGMA foreign_key_check").unwrap().exists([]).unwrap();
         assert!(!violations);
@@ -112,7 +112,7 @@ fn a_fresh_file_is_v4() {
     let dir = folder("fresh");
     let path = dir.join("notes-library.db");
     drop(NoteStore::open(&path).unwrap());
-    assert_eq!(user_version(&path), 4);
+    assert_eq!(user_version(&path), 5);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -129,7 +129,7 @@ fn importing_copies_a_v1_or_v2_file_and_leaves_the_old_one_byte_identical() {
             store.list().unwrap().len()
         };
         assert_eq!(count, 4);
-        assert_eq!(user_version(&library), 4);
+        assert_eq!(user_version(&library), 5);
         assert_eq!(user_version(&legacy), if name == "import-v1" { 1 } else { 2 });
         assert_eq!(std::fs::read(&legacy).unwrap(), before);
         assert!(!dir.join(format!("notes-library.db.tmp-{}", std::process::id())).exists());
@@ -167,7 +167,7 @@ fn importing_replaces_a_leftover_copy_and_a_fresh_install_starts_empty() {
     let library = dir.join("notes-library.db");
     let store = NoteStore::open_importing(&library, &dir.join("notes.db")).unwrap();
     assert!(store.list().unwrap().is_empty());
-    assert_eq!(user_version(&library), 4);
+    assert_eq!(user_version(&library), 5);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -194,6 +194,30 @@ fn a_v2_file_with_dangling_references_still_migrates() {
         assert_eq!(notes.iter().find(|note| note.title == "Plan").unwrap().tag_ids, [1]);
         let violations = store.connection.prepare("PRAGMA foreign_key_check").unwrap().exists([]).unwrap();
         assert!(!violations);
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_v4_file_migrates_to_v5_keeping_statuses_and_seeding_the_built_ins() {
+    let dir = folder("v4");
+    let path = dir.join("notes.db");
+    {
+        let store = NoteStore::open(&path).unwrap();
+        let first = store.create(None).unwrap();
+        let second = store.create(None).unwrap();
+        store.set_status(first.id, 3).unwrap();
+        store.set_status(second.id, 4).unwrap();
+        // Back to what 0.1.13 left: no statuses table, version 4.
+        store.connection.execute_batch("DROP TABLE statuses; PRAGMA user_version = 4;").unwrap();
+    }
+    for _ in 0..2 {
+        let store = NoteStore::open(&path).unwrap();
+        let mut statuses: Vec<_> = store.list().unwrap().iter().map(|note| note.status).collect();
+        statuses.sort();
+        assert_eq!(statuses, [3, 4]);
+        assert_eq!(store.list_statuses().unwrap().len(), 4);
+        assert_eq!(user_version(&path), 5);
     }
     let _ = std::fs::remove_dir_all(&dir);
 }

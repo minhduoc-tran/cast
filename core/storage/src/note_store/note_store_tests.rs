@@ -51,7 +51,7 @@ fn setters_keep_updated_at_and_pinned_notes_list_first() {
     let notebook = store.create_notebook("Work", None).unwrap();
     let tag = store.create_tag("idea", 1).unwrap();
     store.set_pinned(old.id, true).unwrap();
-    store.set_status(old.id, NoteStatus::OnHold).unwrap();
+    store.set_status(old.id, 2).unwrap();
     store.set_notebook(old.id, Some(notebook.id)).unwrap();
     store.add_tag(old.id, tag.id).unwrap();
     let notes = store.list().unwrap();
@@ -59,7 +59,7 @@ fn setters_keep_updated_at_and_pinned_notes_list_first() {
     let pinned = &notes[0];
     assert_eq!(pinned.updated_at, 100);
     assert!(pinned.pinned);
-    assert_eq!(pinned.status, NoteStatus::OnHold);
+    assert_eq!(pinned.status, 2);
     assert_eq!(pinned.notebook_id, Some(notebook.id));
     assert_eq!(pinned.tag_ids, [tag.id]);
     store.set_pinned(old.id, false).unwrap();
