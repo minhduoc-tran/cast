@@ -20,6 +20,7 @@ cast-home = { version = "0.1.0", path = "../../core/home" }
 cast-indexing = { version = "0.1.0", path = "../../core/indexing" }
 cast-lunar = { version = "0.1.0", path = "../../core/lunar" }
 cast-matching = { version = "0.1.0", path = "../../core/matching" }
+cast-notes = { version = "0.1.0", path = "../../core/notes" }
 cast-storage = { version = "0.1.0", path = "../../core/storage" }
 cast-system = { version = "0.1.0", path = "../../core/system" }
 global-hotkey = "0.11"

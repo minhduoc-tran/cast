@@ -6,5 +6,7 @@ mod note_store;
 mod sqlite_setup;
 
 pub use bookmark_store::{BookmarkKey, BookmarkKind, BookmarkStore, StoredBookmark};
-pub use note_store::{NoteStore, StoredNote};
+pub use note_store::{
+    EMPTY_NOTE_GRACE_SECS, NoteStatus, NoteStore, SaveOutcome, StoredNote, StoredNotebook, StoredTag, is_note_gone,
+};
 pub use rusqlite::Error as StorageError;

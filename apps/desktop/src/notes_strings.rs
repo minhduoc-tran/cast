@@ -7,10 +7,12 @@ pub struct NotesStrings {
     /// The window's title (Mission Control, the Window menu).
     pub title: &'static str,
     pub search_placeholder: &'static str,
-    /// An empty note's title in the list.
-    pub new_note: &'static str,
     /// The list's second line when the note is only a title.
     pub no_more_text: &'static str,
+    /// A note with no title: in the list and in the title field.
+    pub untitled: &'static str,
+    /// Added to the title of the copy kept when another cast saved a note first.
+    pub conflicted_copy: &'static str,
     /// The editor's text while the note is empty.
     pub editor_placeholder: &'static str,
     /// No note at all / none matching the search.
@@ -18,17 +20,82 @@ pub struct NotesStrings {
     pub no_results: &'static str,
     /// The toolbar buttons' tooltips.
     pub new_note_tooltip: &'static str,
+    /// Moves the open note to the Trash.
     pub delete_tooltip: &'static str,
+    /// The editor mode control's tooltips.
+    pub mode_edit: &'static str,
+    pub mode_split: &'static str,
+    pub mode_preview: &'static str,
+    /// A note with no text, in the preview.
+    pub preview_empty: &'static str,
+    /// The "/" menu's entries, in `QuickInsert::ALL` order.
+    pub quick_insert_names: [&'static str; 12],
+    pub back_tooltip: &'static str,
+    pub forward_tooltip: &'static str,
     /// "1 note", "3 notes".
     pub count_one: &'static str,
     pub count_many: &'static str,
-    /// The list's date for a note edited the day before.
+    /// How long ago an edit was: "just now", "{} minutes ago" (one form,
+    /// then many; `{}` is the number), "Yesterday", "{} days ago" (2 or more).
+    pub just_now: &'static str,
+    pub minutes_ago: [&'static str; 2],
+    pub hours_ago: [&'static str; 2],
     pub yesterday: &'static str,
-    /// Sunday first.
-    pub weekdays: [&'static str; 7],
+    pub days_ago: &'static str,
+    /// A note's checklist progress, "{} of {}" (done, total).
+    pub tasks_progress: &'static str,
+    /// The navigation sidebar.
+    pub all_notes: &'static str,
+    pub notebooks: &'static str,
+    pub inbox: &'static str,
+    pub new_notebook_tooltip: &'static str,
+    pub notebook_name_placeholder: &'static str,
+    pub delete_notebook_tooltip: &'static str,
+    /// Shown on a notebook's row after the first press of its trash button.
+    pub confirm_delete: &'static str,
+    /// The same when the notebook (with its sub-notebooks) holds notes; `{}` is how many.
+    pub confirm_delete_notes: &'static str,
+    pub new_sub_notebook_tooltip: &'static str,
+    pub move_notebook_tooltip: &'static str,
+    pub choose_icon: &'static str,
+    /// The move list's first row: out of any notebook.
+    pub top_level: &'static str,
+    /// The Trash: its row in the navigation column, its list's name.
+    pub trash: &'static str,
+    /// The banner over a trashed note, and its buttons.
+    pub in_trash: &'static str,
+    pub restore: &'static str,
+    pub delete_permanently: &'static str,
+    /// The same, after the first press.
+    pub confirm_delete_permanently: &'static str,
+    pub empty_trash: &'static str,
+    /// After the first press; `{}` is how many notes go.
+    pub confirm_empty_trash: &'static str,
+    pub toggle_sidebar_tooltip: &'static str,
+    pub move_to_notebook_tooltip: &'static str,
+    /// Pin and its toggle, the tooltips of the status and tag buttons.
+    pub pin_tooltip: &'static str,
+    pub unpin_tooltip: &'static str,
+    pub status_tooltip: &'static str,
+    pub add_tags_tooltip: &'static str,
+    /// The sidebar's sections.
+    pub status: &'static str,
+    pub tags: &'static str,
+    /// None, Active, On Hold, Completed, Dropped.
+    pub status_names: [&'static str; 5],
+    pub add_tags: &'static str,
+    pub tag_filter_placeholder: &'static str,
+    /// "Create “{}”" in the tag list; `{}` is the typed name.
+    pub create_tag: &'static str,
+    pub rename_tag_tooltip: &'static str,
+    pub tag_colour: &'static str,
+    pub delete_tag_tooltip: &'static str,
+    /// After the first press of a tag's trash button.
+    pub confirm_delete_tag: &'static str,
+    pub remove_tag_tooltip: &'static str,
     /// January first; `None` writes the month as a number ("tháng 12").
     pub months: Option<[&'static str; 12]>,
-    /// HUD when `notes.db` can't be opened.
+    /// HUD when `notes-library.db` can't be opened.
     pub open_failed: &'static str,
 }
 
@@ -43,22 +110,108 @@ impl NotesStrings {
     pub fn count(&self, count: usize) -> String {
         format!("{count} {}", if count == 1 { self.count_one } else { self.count_many })
     }
+
+    pub fn minutes_ago(&self, minutes: i64) -> String {
+        with_number(self.minutes_ago[usize::from(minutes != 1)], minutes)
+    }
+
+    pub fn hours_ago(&self, hours: i64) -> String {
+        with_number(self.hours_ago[usize::from(hours != 1)], hours)
+    }
+
+    pub fn days_ago(&self, days: i64) -> String {
+        with_number(self.days_ago, days)
+    }
+
+    /// "Create “x”".
+    pub fn create_tag(&self, name: &str) -> String {
+        self.create_tag.replacen("{}", name, 1)
+    }
+
+    pub fn tasks_progress(&self, done: usize, total: usize) -> String {
+        self.tasks_progress.replacen("{}", &done.to_string(), 1).replacen("{}", &total.to_string(), 1)
+    }
+}
+
+fn with_number(template: &str, number: i64) -> String {
+    template.replacen("{}", &number.to_string(), 1)
 }
 
 static ENGLISH: NotesStrings = NotesStrings {
     title: "Notes",
     search_placeholder: "Search",
-    new_note: "New Note",
     no_more_text: "No additional text",
+    untitled: "Untitled",
+    conflicted_copy: "(conflicted copy)",
     editor_placeholder: "Start typing…",
     no_notes: "No Notes",
     no_results: "No Results",
     new_note_tooltip: "New Note",
-    delete_tooltip: "Delete Note",
+    delete_tooltip: "Move to Trash",
+    mode_edit: "Edit",
+    mode_split: "Split",
+    mode_preview: "Preview",
+    preview_empty: "Nothing to preview yet",
+    quick_insert_names: [
+        "Heading 1",
+        "Heading 2",
+        "Heading 3",
+        "Bulleted list",
+        "Numbered list",
+        "To-do list",
+        "Code block",
+        "Quote",
+        "Divider",
+        "Table",
+        "Link",
+        "Today's date",
+    ],
+    back_tooltip: "Back",
+    forward_tooltip: "Forward",
     count_one: "note",
     count_many: "notes",
+    just_now: "just now",
+    minutes_ago: ["{} minute ago", "{} minutes ago"],
+    hours_ago: ["{} hour ago", "{} hours ago"],
     yesterday: "Yesterday",
-    weekdays: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
+    days_ago: "{} days ago",
+    tasks_progress: "{} of {}",
+    all_notes: "All Notes",
+    notebooks: "Notebooks",
+    inbox: "Inbox",
+    new_notebook_tooltip: "New Notebook",
+    notebook_name_placeholder: "Notebook name",
+    delete_notebook_tooltip: "Delete Notebook",
+    confirm_delete: "Delete?",
+    confirm_delete_notes: "Delete? {} → Trash",
+    new_sub_notebook_tooltip: "New Sub-notebook",
+    move_notebook_tooltip: "Move to…",
+    choose_icon: "Choose Icon",
+    top_level: "Top Level",
+    trash: "Trash",
+    in_trash: "In Trash",
+    restore: "Restore",
+    delete_permanently: "Delete Permanently",
+    confirm_delete_permanently: "Delete Permanently?",
+    empty_trash: "Empty Trash",
+    confirm_empty_trash: "Empty Trash? {}",
+    toggle_sidebar_tooltip: "Toggle Sidebar",
+    move_to_notebook_tooltip: "Move to Notebook",
+    pin_tooltip: "Pin Note",
+    unpin_tooltip: "Unpin Note",
+    status_tooltip: "Change Status",
+    add_tags_tooltip: "Add Tags",
+    status: "Status",
+    tags: "Tags",
+    status_names: ["No Status", "Active", "On Hold", "Completed", "Dropped"],
+    add_tags: "Add Tags",
+    tag_filter_placeholder: "Find or create a tag",
+    create_tag: "Create “{}”",
+    rename_tag_tooltip: "Rename Tag",
+    tag_colour: "Colour",
+    delete_tag_tooltip: "Delete Tag",
+    confirm_delete_tag: "Delete tag?",
+    remove_tag_tooltip: "Remove Tag",
     months: Some([
         "January",
         "February",
@@ -79,17 +232,78 @@ static ENGLISH: NotesStrings = NotesStrings {
 static VIETNAMESE: NotesStrings = NotesStrings {
     title: "Ghi chú",
     search_placeholder: "Tìm kiếm",
-    new_note: "Ghi chú mới",
     no_more_text: "Không có văn bản bổ sung",
+    untitled: "Chưa có tiêu đề",
+    conflicted_copy: "(bản xung đột)",
     editor_placeholder: "Bắt đầu gõ…",
     no_notes: "Không có ghi chú",
     no_results: "Không có kết quả",
     new_note_tooltip: "Ghi chú mới",
-    delete_tooltip: "Xoá ghi chú",
+    delete_tooltip: "Chuyển vào Thùng rác",
+    mode_edit: "Soạn thảo",
+    mode_split: "Chia đôi",
+    mode_preview: "Xem trước",
+    preview_empty: "Chưa có gì để xem trước",
+    quick_insert_names: [
+        "Tiêu đề 1",
+        "Tiêu đề 2",
+        "Tiêu đề 3",
+        "Danh sách dấu đầu dòng",
+        "Danh sách đánh số",
+        "Danh sách việc cần làm",
+        "Khối mã",
+        "Trích dẫn",
+        "Đường kẻ ngang",
+        "Bảng",
+        "Liên kết",
+        "Ngày hôm nay",
+    ],
+    back_tooltip: "Quay lại",
+    forward_tooltip: "Tiến tới",
     count_one: "ghi chú",
     count_many: "ghi chú",
+    just_now: "vừa xong",
+    minutes_ago: ["{} phút trước", "{} phút trước"],
+    hours_ago: ["{} giờ trước", "{} giờ trước"],
     yesterday: "Hôm qua",
-    weekdays: ["Chủ nhật", "Thứ hai", "Thứ ba", "Thứ tư", "Thứ năm", "Thứ sáu", "Thứ bảy"],
+    days_ago: "{} ngày trước",
+    tasks_progress: "{} trên {}",
+    all_notes: "Tất cả ghi chú",
+    notebooks: "Sổ tay",
+    inbox: "Hộp thư đến",
+    new_notebook_tooltip: "Sổ tay mới",
+    notebook_name_placeholder: "Tên sổ tay",
+    delete_notebook_tooltip: "Xoá sổ tay",
+    confirm_delete: "Xoá?",
+    confirm_delete_notes: "Xoá? {} → Thùng rác",
+    new_sub_notebook_tooltip: "Sổ tay con mới",
+    move_notebook_tooltip: "Chuyển đến…",
+    choose_icon: "Chọn biểu tượng",
+    top_level: "Cấp trên cùng",
+    trash: "Thùng rác",
+    in_trash: "Trong Thùng rác",
+    restore: "Khôi phục",
+    delete_permanently: "Xoá vĩnh viễn",
+    confirm_delete_permanently: "Xoá vĩnh viễn?",
+    empty_trash: "Dọn Thùng rác",
+    confirm_empty_trash: "Dọn Thùng rác? {}",
+    toggle_sidebar_tooltip: "Ẩn/hiện thanh bên",
+    move_to_notebook_tooltip: "Chuyển sang sổ tay",
+    pin_tooltip: "Ghim ghi chú",
+    unpin_tooltip: "Bỏ ghim",
+    status_tooltip: "Đổi trạng thái",
+    add_tags_tooltip: "Thêm thẻ",
+    status: "Trạng thái",
+    tags: "Thẻ",
+    status_names: ["Không có", "Đang làm", "Tạm dừng", "Hoàn thành", "Đã bỏ"],
+    add_tags: "Thêm thẻ",
+    tag_filter_placeholder: "Tìm hoặc tạo thẻ",
+    create_tag: "Tạo “{}”",
+    rename_tag_tooltip: "Đổi tên thẻ",
+    tag_colour: "Màu",
+    delete_tag_tooltip: "Xoá thẻ",
+    confirm_delete_tag: "Xoá thẻ?",
+    remove_tag_tooltip: "Gỡ thẻ",
     months: None,
     open_failed: "Không mở được ghi chú",
 };

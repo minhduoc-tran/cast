@@ -101,13 +101,16 @@ mod welcome_panel;
 mod welcome_strings;
 mod welcome_window;
 
-use gpui::{App, Bounds, KeyBinding, QuitMode, WindowBounds, WindowHandle, WindowKind, WindowOptions, prelude::*, px, size};
+use gpui::{
+    App, Bounds, KeyBinding, QuitMode, WindowBounds, WindowHandle, WindowKind, WindowOptions, prelude::*, px, size,
+};
 use gpui_ce_elements::editable_text::actions::{DEFAULT_INPUT_CONTEXT, default_bindings};
 
 use launcher_layout::LauncherGeometry;
 use launcher_view::{
-    CopyFile, CopyPath, CopyWithoutPasting, DeleteAllClips, DeleteClip, LAUNCHER_KEY_CONTEXT, LauncherView, OpenInTerminal, OpenWith,
-    NameBookmark, QuickLook, QuitLauncher, SetAlias, ToggleActions, ToggleBookmark, ToggleSettings,
+    CopyFile, CopyPath, CopyWithoutPasting, DeleteAllClips, DeleteClip, LAUNCHER_KEY_CONTEXT, LauncherView,
+    OpenInTerminal, OpenWith, NameBookmark, QuickLook, QuitLauncher, SetAlias, ToggleActions, ToggleBookmark,
+    ToggleSettings,
 };
 
 fn main() {
@@ -190,6 +193,8 @@ fn open_launcher_window(cx: &mut App) {
     let _ = window_handle.update(cx, |view, window, cx| view.start_scroll_bench(window, cx));
     #[cfg(feature = "scroll-bench")]
     let _ = window_handle.update(cx, |view, window, cx| view.start_typing_bench(window, cx));
+    #[cfg(feature = "scroll-bench")]
+    let _ = window_handle.update(cx, |view, window, cx| view.start_notes_bench(window, cx));
 }
 
 /// Frameless window, glass under the cards, theme appearance, and no Dock

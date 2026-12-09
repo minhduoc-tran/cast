@@ -1,75 +1,100 @@
-//! The notes window's right pane: a toolbar with delete and new-note
-//! buttons, then the open note, its date centred above its text.
+//! The notes window's right pane: the toolbar (see `note_editor_toolbar`),
+//! then the open note: its title, the line under it (see `note_meta_row`)
+//! and its text; a trashed note gets a banner and cannot be edited.
 
-use gpui::{ClickEvent, Context, MouseButton, SharedString, Window, div, prelude::*, px, relative, rgb_to_hsla, svg};
-use gpui_ce_elements::editable_text::text_area;
+use std::rc::Rc;
 
-use super::note_text_summary::full_date;
-use super::{NotesWindow, render_toolbar_strip};
-use crate::command_icons::{COMPOSE, TRASH};
-use crate::launcher_theme::LauncherTheme;
-use crate::text_tooltip::TextTooltip;
+use cast_notes::parse_markdown;
+use gpui::{Context, FontWeight, Pixels, Window, div, prelude::*, px, relative, rgb_to_hsla};
+use gpui_ce_elements::editable_text::{text_area, text_input};
+
+use super::editor_mode::EditorMode;
+use super::markdown_editor_style::EDITOR_MONO_FONT;
+use super::markdown_preview::render_preview;
+use super::notes_window_chrome::column_divider;
+use super::{NotesWindow, OpenNote};
+
+/// Room for the line numbers left of the text.
+const GUTTER_WIDTH: Pixels = px(40.);
 
 impl NotesWindow {
-    pub(super) fn render_editor_pane(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(super) fn render_editor_pane(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let (theme, strings) = (&self.theme, self.strings());
-        let open = self.open_note.as_ref().and_then(|open| Some((open, self.note(open.id)?)));
+        let open = self.open_note.as_ref().and_then(|open| Some((open, &self.note(open.id)?.stored)));
         let mut selection = rgb_to_hsla(theme.accent);
         selection.alpha = 0.3;
 
-        let toolbar = render_toolbar_strip()
-            .justify_end()
-            .gap(px(4.))
-            .px(px(14.))
-            .when(open.is_some(), |toolbar| {
-                toolbar.child(toolbar_button(
-                    "delete-note",
-                    TRASH,
-                    TextTooltip::new(strings.delete_tooltip, None, theme),
-                    theme,
-                    cx.listener(|this, _, window, cx| this.delete_selected(window, cx)),
-                ))
-            })
-            .child(toolbar_button(
-                "new-note",
-                COMPOSE,
-                TextTooltip::new(strings.new_note_tooltip, Some("⌘N".into()), theme),
-                theme,
-                cx.listener(|this, _, window, cx| this.new_note(window, cx)),
-            ));
+        let mut gutter = rgb_to_hsla(theme.text_muted);
+        gutter.alpha *= 0.55;
+        let current_gutter = rgb_to_hsla(theme.text_muted);
+
+        let toolbar = self.render_editor_toolbar(open.is_some(), cx);
 
         let body = match open {
-            Some((open, note)) => div()
+            Some((open, note)) => {
+                let trashed = note.deleted_at.is_some();
+                // A trashed note is read-only: no caret blinking in it.
+                let mut caret = rgb_to_hsla(theme.accent);
+                if trashed {
+                    caret.alpha = 0.;
+                }
+                div()
                 .flex_1()
                 .min_h_0()
                 .flex()
                 .flex_col()
+                .when(trashed, |column| column.child(self.render_trash_banner(open.id, cx)))
+                .child(
+                    div().flex_none().px(px(32.)).pb(px(6.)).overflow_hidden().child(
+                        text_input(("note-title", open.id as u64))
+                            .state(open.title_input.downgrade())
+                            .placeholder(strings.untitled)
+                            .placeholder_color(theme.text_muted)
+                            .caret_color(caret)
+                            .selection_color(selection)
+                            .w_full()
+                            .min_h_auto()
+                            .max_h_auto()
+                            .whitespace_nowrap()
+                            .accepts_input(!trashed)
+                            .font_weight(FontWeight::BOLD)
+                            .text_size(theme.text_body() + px(8.)),
+                    ),
+                )
+                .child(self.render_meta_row(note, cx))
                 .child(
                     div()
-                        .flex_none()
-                        .pb(px(12.))
-                        .text_center()
-                        .text_size(theme.text_small())
-                        .text_color(theme.text_muted)
-                        .child(SharedString::from(full_date(note.updated_at, strings))),
-                )
-                .child(
-                    text_area(("note-text", open.id as u64))
-                        .state(open.input.downgrade())
-                        .placeholder(strings.editor_placeholder)
-                        .placeholder_color(theme.text_muted)
-                        .caret_color(rgb_to_hsla(theme.accent))
-                        .selection_color(selection)
                         .flex_1()
                         .min_h_0()
-                        .px(px(32.))
-                        .pb(px(24.))
-                        .whitespace_normal()
-                        .overflow_y_scroll()
-                        .text_size(theme.text_body() + px(1.))
-                        .line_height(relative(1.5)),
+                        .flex()
+                        .when(self.editor_mode.shows_text(), |row| {
+                            row.child(
+                                text_area(("note-text", open.id as u64))
+                                    .state(open.input.downgrade())
+                                    .placeholder(strings.editor_placeholder)
+                                    .placeholder_color(theme.text_muted)
+                                    .caret_color(caret)
+                                    .selection_color(selection)
+                                    .accepts_input(!trashed)
+                                    .flex_1()
+                                    .min_w_0()
+                                    .min_h_0()
+                                    .line_numbers(gutter, current_gutter, GUTTER_WIDTH)
+                                    .pl(GUTTER_WIDTH + px(32.))
+                                    .pr(px(32.))
+                                    .pb(px(24.))
+                                    .whitespace_normal()
+                                    .overflow_y_scroll()
+                                    .font_family(EDITOR_MONO_FONT)
+                                    .text_size(theme.text_body())
+                                    .line_height(relative(1.6)),
+                            )
+                        })
+                        .when(self.editor_mode == EditorMode::Split, |row| row.child(column_divider(theme)))
+                        .when(self.editor_mode.shows_preview(), |row| row.child(self.render_note_preview(open, cx))),
                 )
-                .into_any_element(),
+                .into_any_element()
+            }
             None => div()
                 .flex_1()
                 .flex()
@@ -80,26 +105,35 @@ impl NotesWindow {
                 .into_any_element(),
         };
 
-        div().flex_1().min_w_0().h_full().flex().flex_col().child(toolbar).child(body)
+        let quick_insert = self.render_quick_insert(window, cx);
+        div().flex_1().min_w_0().h_full().flex().flex_col().child(toolbar).child(body).children(quick_insert)
     }
-}
 
-fn toolbar_button(
-    id: &'static str,
-    glyph: &'static [u8],
-    tooltip: TextTooltip,
-    theme: &LauncherTheme,
-    on_click: impl Fn(&ClickEvent, &mut Window, &mut gpui::App) + 'static,
-) -> impl IntoElement {
-    div()
-        .id(id)
-        .p(px(6.))
-        .rounded(px(6.))
-        .cursor_pointer()
-        .hover(|button| button.bg(theme.row_selected_bg))
-        // Not the toolbar's window move.
-        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .on_click(on_click)
-        .tooltip(move |_, cx| cx.new(|_| tooltip.clone()).into())
-        .child(svg().data(glyph).size(px(18.)).text_color(theme.text_muted))
+    /// The note's Markdown, rendered, in a column of its own; parsed once per
+    /// change of the text.
+    fn render_note_preview(&self, open: &OpenNote, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = &self.theme;
+        let blocks = open
+            .preview
+            .borrow_mut()
+            .get_or_insert_with(|| Rc::new(parse_markdown(open.input.read(cx).as_str())))
+            .clone();
+        let view = cx.weak_entity();
+        let content = if blocks.is_empty() {
+            div().text_color(theme.text_muted).child(self.strings().preview_empty)
+        } else {
+            render_preview(&blocks, theme, move |offset, window, cx| {
+                let _ = view.update(cx, |this, cx| this.toggle_task_at(offset, window, cx));
+            })
+        };
+        div()
+            .id(("note-preview", open.id as u64))
+            .flex_1()
+            .min_w_0()
+            .min_h_0()
+            .overflow_y_scroll()
+            .px(px(32.))
+            .pb(px(24.))
+            .child(content)
+    }
 }

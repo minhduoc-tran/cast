@@ -1,87 +1,129 @@
-//! `Notes`'s own window, laid out like Apple Notes: traffic lights over a
-//! sidebar with the search and the notes (title, date, a line of preview),
-//! the open note on the right, its date above the text. Notes are plain
-//! text, saved as you type (see `cast_storage::NoteStore`); a note left
-//! empty is dropped.
+//! `Notes`'s own window, laid out like Inkdrop: traffic lights over a
+//! navigation column (All Notes, the nested notebooks with icons,
+//! Trash), the note list beside it (search, pins, status, tags), the open
+//! note on the right: a title field over a Markdown source editor with
+//! syntax highlighting and line numbers, shown as Edit, Split or Preview.
+//! Notes are saved as you type (see `cast_storage::NoteStore`, kept in
+//! `notes-library.db`); a note left without title and text is dropped.
 //!
-//! Keys: ⌘N new note, ⌘F search, ↑↓ through the list, Enter (or a click
-//! in the text) to edit, ⌘⌫ deletes the selected note from the list.
-//! Esc leaves the text or search for the list, then goes back to the
-//! launcher; ⌘W (or the red button) just closes.
+//! Keys: ⌘N new note, ⌘⇧N new notebook, ⌘⇧M move the note to a notebook,
+//! ⌘⇧L hide or show the navigation column, ⌘F search, ↑↓ through the list,
+//! Enter (or a click in the text) to edit, ⌘E cycle Edit/Split/Preview,
+//! ⌘⇧P pin, ⌘⇧S status, ⌘⇧T tags, ⌘[ ⌘] back and forward through the notes
+//! opened, ⌘⌫ moves the selected note to the Trash (in the Trash, deletes
+//! it). `/` in the text opens the quick-insert commands. Esc leaves the text
+//! or search for the list, then goes back to the launcher; ⌘W (or the red
+//! button) just closes.
 
+mod editor_mode;
+mod markdown_editor_style;
+mod markdown_preview;
+#[cfg(feature = "scroll-bench")]
+mod notes_bench;
+#[cfg(feature = "scroll-bench")]
+mod notes_bench_report;
+#[cfg(feature = "scroll-bench")]
+mod notes_bench_seed;
+mod note_edit_saving;
+mod note_external_changes;
+mod note_flush_saving;
 mod note_editing;
+mod note_editor_toolbar;
 mod note_editor_pane;
+mod note_filter;
+mod note_history;
+mod note_list_pane;
+mod note_list_row;
 mod note_text_summary;
-mod notes_sidebar;
+mod notebook_editing;
+mod notebook_icon_picker;
+mod notebook_icon_set;
+mod notebook_picker_popover;
+mod notebook_tree;
+mod notebook_tree_actions;
+mod notebook_tree_rows;
+mod notes_icons;
+mod notes_nav_sidebar;
+mod notes_navigation;
+mod quick_insert_controller;
+mod quick_insert_popup;
+mod notes_window_chrome;
+mod notes_window_keys;
+mod notes_window_open;
+mod notes_window_render;
+mod trash_actions;
+mod trash_banner;
+mod note_list_header;
+mod note_meta_row;
+mod note_metadata_actions;
+mod nav_counts;
+mod nav_status_and_tags;
+mod notes_popover;
+mod status_picker_popover;
+mod tag_chip;
+mod tag_picker_popover;
+mod tag_sidebar_actions;
+
+use std::cell::RefCell;
+use std::collections::HashSet;
+use std::rc::Rc;
+
+use cast_notes::Block;
 
 use cast_config::Language;
-use cast_storage::{NoteStore, StoredNote};
+use cast_storage::{EMPTY_NOTE_GRACE_SECS, NoteStore, StoredNotebook, StoredTag};
 use gpui::{
-    App, Bounds, Context, Entity, FocusHandle, Focusable, KeyBinding, MouseButton, MouseDownEvent, Pixels, Rgba, ScrollHandle,
-    Subscription, TitlebarOptions, Window, WindowBounds, WindowHandle, WindowOptions, actions, div, point, prelude::*,
-    px, size,
+    AppContext, Bounds, Context, Entity, FocusHandle, Focusable, Pixels, Subscription, UniformListScrollHandle, Window,
+    WindowHandle,
 };
-use gpui_ce_elements::editable_text::actions::{Enter, Escape, NavDown, NavUp};
 use gpui_ce_elements::editable_text::{EditableTextState, StringStorage, TextChanged};
 
 use crate::launcher_theme::LauncherTheme;
 use crate::launcher_view::LauncherView;
 use crate::notes_strings::NotesStrings;
+pub use editor_mode::EditorMode;
+use note_editing::SelectCause;
+use note_filter::{NoteEntry, NotesFilter};
+use note_history::NoteHistory;
+use notes_popover::NotesPopover;
+use notebook_editing::NotebookDraft;
+use trash_actions::TrashArm;
+pub use notes_window_chrome::ClosingState;
+pub use notes_window_keys::notes_key_bindings;
+use notes_window_chrome::hand_back;
 
-const NOTES_KEY_CONTEXT: &str = "NotesWindow";
-const DEFAULT_SIZE: (f32, f32) = (880., 560.);
-const MIN_SIZE: (f32, f32) = (560., 360.);
-/// The strip the traffic lights sit in, over both panes; dragging it moves
-/// the window.
-const TOOLBAR_HEIGHT: f32 = 52.;
-
-actions!(notes, [
-    NewNote,
-    DeleteNote,
-    FocusSearch,
-    SelectPrevious,
-    SelectNext,
-    /// Enter in the list: into the selected note's text.
-    EditNote,
-    /// Esc in the list: back to the launcher.
-    GoBack,
-    /// ⌘W: just close.
-    CloseNotes,
-]);
-
-pub fn notes_key_bindings() -> Vec<KeyBinding> {
-    // Typing in the text or the search, its own bindings come first (⌫
-    // deletes a letter there, not the note).
-    let context = Some(NOTES_KEY_CONTEXT);
-    vec![
-        KeyBinding::new("cmd-n", NewNote, context),
-        KeyBinding::new("cmd-f", FocusSearch, context),
-        // Only the chord: a stray ⌫ in the list must not lose a note.
-        KeyBinding::new("cmd-backspace", DeleteNote, context),
-        KeyBinding::new("up", SelectPrevious, context),
-        KeyBinding::new("down", SelectNext, context),
-        KeyBinding::new("enter", EditNote, context),
-        KeyBinding::new("escape", GoBack, context),
-        KeyBinding::new("cmd-w", CloseNotes, context),
-    ]
-}
 
 /// What the launcher hands the window as it opens.
 pub struct NotesSetup {
     pub store: NoteStore,
     /// Where the window was when it last closed; centred the first time.
     pub bounds: Option<Bounds<Pixels>>,
+    /// Whether the navigation column was hidden when it last closed.
+    pub nav_collapsed: bool,
+    /// How the note showed when it last closed.
+    pub editor_mode: EditorMode,
+    /// The notebooks open in the sidebar's tree when it last closed.
+    pub expanded_notebooks: HashSet<i64>,
     /// To go back to it.
     pub launcher_window: WindowHandle<LauncherView>,
     pub theme: LauncherTheme,
     pub language: Language,
 }
 
-/// The note in the editor, with its own text state (so ⌘Z never crosses
-/// into another note).
+/// The note in the editor, with its own text states (so ⌘Z never crosses
+/// into another note or field).
 struct OpenNote {
     id: i64,
+    /// One line above the text.
+    title_input: Entity<EditableTextState>,
     input: Entity<EditableTextState>,
+    /// The text parsed for the preview; dropped when the text changes.
+    preview: RefCell<Option<Rc<Vec<Block>>>>,
+    /// A field changed since the note was last saved (see `note_flush_saving`).
+    dirty: bool,
+    /// The timer that saves it once typing pauses.
+    save_task: Option<gpui::Task<()>>,
+    _title_changes: Subscription,
     _changes: Subscription,
 }
 
@@ -89,76 +131,86 @@ pub struct NotesWindow {
     launcher_window: WindowHandle<LauncherView>,
     store: NoteStore,
     /// The last edited first, as the list shows them.
-    notes: Vec<StoredNote>,
+    notes: Vec<NoteEntry>,
+    notebooks: Vec<StoredNotebook>,
+    /// The navigation column's counts; dropped (`invalidate_counts`) when notes, notebooks or tags change.
+    nav_counts: RefCell<Option<Rc<nav_counts::NavCounts>>>,
+    /// The navigation column's pick; the list shows its notes.
+    filter: NotesFilter,
+    nav_collapsed: bool,
+    /// Text, text and preview, or preview.
+    editor_mode: EditorMode,
+    /// A notebook's name being typed, in the navigation column.
+    notebook_draft: Option<NotebookDraft>,
+    /// The notebook whose trash button was pressed once.
+    armed_delete: Option<i64>,
+    /// The same for a tag.
+    armed_tag_delete: Option<i64>,
+    /// The sidebar row under the pointer, which shows its buttons instead of its count.
+    hovered_nav_row: Option<notes_nav_sidebar::NavRowKey>,
+    /// What the Trash's buttons were pressed once for.
+    trash_arm: Option<TrashArm>,
+    /// The notes opened by the user, for ⌘[ and ⌘].
+    history: NoteHistory,
+    /// The notebooks shown open in the tree.
+    expanded: HashSet<i64>,
+    /// The filtered notebook and everything below it (empty for All and the Inbox).
+    filter_scope: HashSet<i64>,
+    /// The popover open, if any (only one at a time).
+    popover: Option<NotesPopover>,
+    /// The "/" menu in the text.
+    quick_insert: quick_insert_controller::QuickInsertState,
+    tags: Vec<StoredTag>,
+    /// The tag list's filter field.
+    tag_input: Entity<EditableTextState>,
+    /// The sidebar's Status and Tags sections are unfolded.
+    status_section_open: bool,
+    tags_section_open: bool,
     search_input: Entity<EditableTextState>,
     /// The search, folded (see `note_text_summary::note_matches`).
     query: String,
     open_note: Option<OpenNote>,
     /// The list's: focused, ↑↓ Enter and ⌫ act on the selected note.
     focus: FocusHandle,
-    list_scroll: ScrollHandle,
+    list_scroll: UniformListScrollHandle,
     /// After ⌘⌫ deleted a note, until a key is let go: a held key repeats,
     /// and each repeat would delete the next note.
     awaits_key_release: bool,
     theme: LauncherTheme,
     language: Language,
+    /// `PRAGMA data_version` when the lists were last read; another cast's write changes it.
+    data_version: Option<i64>,
     _search_changes: Subscription,
+    _tag_changes: Subscription,
+    _activation: Option<Subscription>,
+    _quit: Option<Subscription>,
 }
 
 impl NotesWindow {
-    pub fn open(setup: NotesSetup, cx: &mut App) -> Option<WindowHandle<Self>> {
-        let strings = NotesStrings::for_language(setup.language);
-        let default_size = size(px(DEFAULT_SIZE.0), px(DEFAULT_SIZE.1));
-        let bounds = setup.bounds.unwrap_or_else(|| Bounds::centered(None, default_size, cx));
-        let options = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(bounds)),
-            titlebar: Some(TitlebarOptions {
-                title: Some(strings.title.into()),
-                appears_transparent: true,
-                traffic_light_position: Some(point(px(18.), px(18.))),
-            }),
-            is_resizable: true,
-            // No Dock icon to bring a minimised window back from.
-            is_minimizable: false,
-            window_min_size: Some(size(px(MIN_SIZE.0), px(MIN_SIZE.1))),
-            // The toolbar moves the window itself (see `render_toolbar_strip`).
-            app_owns_titlebar_drag: true,
-            ..Default::default()
-        };
-        let (launcher_window, is_dark) = (setup.launcher_window, setup.theme.is_dark);
-        let handle = match cx.open_window(options, |window, cx| cx.new(|cx| Self::new(setup, window, cx))) {
-            Ok(handle) => handle,
-            Err(error) => {
-                eprintln!("cast: could not open the notes window: {error:?}");
-                return None;
-            }
-        };
-        let _ = handle.update(cx, |_, window, cx| {
-            #[cfg(target_os = "macos")]
-            setup_native_window(window, is_dark);
-            #[cfg(not(target_os = "macos"))]
-            let _ = is_dark;
-            // The red button: same as ⌘W.
-            let view = cx.weak_entity();
-            window.on_window_should_close(cx, move |window, cx| {
-                let _ = view.update(cx, |this, _| this.drop_open_note_if_empty());
-                hand_back(launcher_window, window.bounds(), false, cx);
-                true
-            });
-            cx.activate(true);
-            window.activate();
-        });
-        Some(handle)
-    }
-
     fn new(setup: NotesSetup, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        // Left by a quit or crash before they could be dropped.
-        if let Err(error) = setup.store.delete_empty() {
+        // Left by a quit or crash before they could be dropped (a young one may be another cast's).
+        if let Err(error) = setup.store.delete_empty(EMPTY_NOTE_GRACE_SECS) {
             eprintln!("cast: could not drop empty notes: {error}");
         }
         let notes = setup.store.list().unwrap_or_else(|error| {
             eprintln!("cast: could not read the notes: {error}");
             Vec::new()
+        });
+        let notebooks = setup.store.list_notebooks().unwrap_or_else(|error| {
+            eprintln!("cast: could not read the notebooks: {error}");
+            Vec::new()
+        });
+        let tags = setup.store.list_tags().unwrap_or_else(|error| {
+            eprintln!("cast: could not read the tags: {error}");
+            Vec::new()
+        });
+        let tag_input = cx.new(|cx| EditableTextState::new(StringStorage::default(), cx));
+        let tag_changes = cx.subscribe(&tag_input, |this, _, _: &TextChanged, cx| {
+            // A new filter starts at its first row.
+            if let Some(NotesPopover::Tags { highlight }) = &mut this.popover {
+                *highlight = 0;
+            }
+            cx.notify();
         });
         let search_input = cx.new(|cx| EditableTextState::new(StringStorage::default(), cx));
         let search_changes = cx.subscribe(&search_input, |this, input, _: &TextChanged, cx| {
@@ -168,23 +220,60 @@ impl NotesWindow {
         let mut this = Self {
             launcher_window: setup.launcher_window,
             store: setup.store,
-            notes,
+            notes: notes.into_iter().map(NoteEntry::new).collect(),
+            notebooks,
+            nav_counts: RefCell::new(None),
+            filter: NotesFilter::All,
+            nav_collapsed: setup.nav_collapsed,
+            editor_mode: setup.editor_mode,
+            notebook_draft: None,
+            armed_delete: None,
+            armed_tag_delete: None,
+            hovered_nav_row: None,
+            trash_arm: None,
+            history: NoteHistory::default(),
+            expanded: setup.expanded_notebooks,
+            filter_scope: HashSet::new(),
+            popover: None,
+            quick_insert: Default::default(),
+            tags,
+            tag_input,
+            status_section_open: true,
+            tags_section_open: true,
             search_input,
             query: String::new(),
             open_note: None,
             focus: cx.focus_handle(),
-            list_scroll: ScrollHandle::new(),
+            list_scroll: UniformListScrollHandle::new(),
             awaits_key_release: false,
             theme: setup.theme,
             language: setup.language,
+            data_version: None,
             _search_changes: search_changes,
+            _tag_changes: tag_changes,
+            _activation: None,
+            _quit: None,
         };
+        this.data_version = this.store.data_version().ok();
+        this._activation = Some(cx.observe_window_activation(window, |this, window, cx| {
+            this.on_activation_changed(window, cx)
+        }));
+        // Nothing typed in the last moments may be lost to a quit.
+        this._quit = Some(cx.on_app_quit(|this, cx| {
+            this.flush_open_note(cx);
+            std::future::ready(())
+        }));
         // Ready to type: in the last edited note, or a new one.
-        match this.notes.first().map(|note| note.id) {
-            Some(id) => this.select(id, cx),
-            None => this.create_note(cx),
+        match this.visible_ids().first().copied() {
+            Some(id) => {
+                this.select_as(id, SelectCause::Auto, cx);
+                this.focus_editor(window, cx);
+            }
+            None => {
+                this.create_note(cx);
+                this.focus_title(window, cx);
+            }
         }
-        this.focus_editor(window, cx);
         this
     }
 
@@ -195,124 +284,60 @@ impl NotesWindow {
     /// ⌘W and Esc: the window goes and the launcher takes over (see
     /// `LauncherView::on_notes_window_closed` for `back`).
     fn close(&mut self, back: bool, window: &mut Window, cx: &mut Context<Self>) {
-        self.drop_open_note_if_empty();
-        let bounds = window.bounds();
+        self.drop_open_note_if_empty(cx);
+        let state = self.closing_state(window);
         window.remove_window();
-        hand_back(self.launcher_window, bounds, back, cx);
+        hand_back(self.launcher_window, state, back, cx);
     }
 
-    /// Esc in the text or the search: a search is cleared first, then the
-    /// list takes the keys. Esc in the list is `GoBack`.
+    /// Esc: the notebook's name field or its list closes first; in the
+    /// search, a search is cleared first; then the list takes the keys.
+    /// Esc in the list is `GoBack`.
     fn on_escape(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let in_search = self.search_input.focus_handle(cx).is_focused(window);
-        if in_search && !self.search_input.read(cx).as_str().is_empty() {
+        if self.popover.is_some() {
+            // That was Esc's one job.
+            self.dismiss_popovers(window, cx);
+        } else if self.draft_is_focused(window, cx) {
+            self.cancel_notebook_draft();
+            window.focus(&self.focus, cx);
+        } else if in_search && !self.search_input.read(cx).as_str().is_empty() {
             self.search_input.update(cx, |input, cx| input.emplace("", cx));
         } else {
             window.focus(&self.focus, cx);
-            cx.notify();
+        }
+        cx.notify();
+    }
+
+    /// Enter in a one-line field (it comes up here): a notebook's name is
+    /// kept, the search and the title go into the note's text.
+    fn on_enter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.draft_is_focused(window, cx) {
+            self.commit_notebook_draft(window, cx);
+        } else {
+            self.focus_editor(window, cx);
+        }
+    }
+
+    /// ↑↓ in the list: the open status or tag list's highlight, else the note.
+    fn on_list_arrow(&mut self, step: isize, cx: &mut Context<Self>) {
+        if !self.step_popover(step, cx) {
+            self.move_selection(step, cx);
         }
     }
 
     /// ↑↓ in the search walk the list (the field has one line to move in).
     fn on_search_arrow(&mut self, step: isize, window: &mut Window, cx: &mut Context<Self>) {
-        if self.search_input.focus_handle(cx).is_focused(window) {
+        if self.step_popover(step, cx) {
+            cx.stop_propagation();
+        } else if self.search_input.focus_handle(cx).is_focused(window) {
             self.move_selection(step, cx);
             cx.stop_propagation();
         }
     }
 }
 
-/// Now, in Unix seconds (the notes' dates are compared with it).
-fn unix_now() -> i64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |elapsed| elapsed.as_secs() as i64)
-}
-
-/// Tells the launcher, once the closing window's update is over.
-fn hand_back(launcher_window: WindowHandle<LauncherView>, bounds: Bounds<Pixels>, back: bool, cx: &mut App) {
-    cx.defer(move |cx| {
-        let _ = launcher_window.update(cx, |launcher, window, cx| {
-            launcher.on_notes_window_closed(bounds, back, window, cx);
-        });
-    });
-}
-
-#[cfg(target_os = "macos")]
-fn setup_native_window(window: &mut Window, is_dark: bool) {
-    use crate::macos_native_window::{follow_active_space, set_window_appearance};
-    for error in [follow_active_space(window), set_window_appearance(window, is_dark)].into_iter().filter_map(Result::err) {
-        eprintln!("cast: notes window: {error}");
-    }
-}
-
-/// The editor's background: the card colour, made solid.
-fn editor_color(theme: &LauncherTheme) -> Rgba {
-    theme.solid(theme.panel_bg)
-}
-
-/// The sidebar's: the editor's, a step lighter in the dark and darker in
-/// the light, as in Notes.
-fn sidebar_color(theme: &LauncherTheme) -> Rgba {
-    let (base, target, amount) = (editor_color(theme), if theme.is_dark { 1. } else { 0. }, 0.04);
-    let mix = |channel: f32| channel + (target - channel) * amount;
-    Rgba::new(mix(base.color.red), mix(base.color.green), mix(base.color.blue), 1.)
-}
-
-/// A press on a toolbar strip moves the window; a double press zooms it,
-/// as on any title bar.
-fn on_toolbar_mouse_down(event: &MouseDownEvent, window: &mut Window, _: &mut App) {
-    if event.click_count == 2 {
-        window.titlebar_double_click();
-    } else {
-        window.start_window_move();
-    }
-}
-
-impl Render for NotesWindow {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = &self.theme;
-        div()
-            .key_context(NOTES_KEY_CONTEXT)
-            .track_focus(&self.focus)
-            .size_full()
-            .flex()
-            .bg(editor_color(theme))
-            .text_color(theme.text_primary)
-            .text_size(theme.text_body())
-            .when_some(theme.font_family.clone(), |root, family| root.font_family(family))
-            .capture_action(cx.listener(|this, _: &Escape, window, cx| {
-                this.on_escape(window, cx);
-                cx.stop_propagation();
-            }))
-            .capture_action(cx.listener(|this, _: &NavUp, window, cx| this.on_search_arrow(-1, window, cx)))
-            .capture_action(cx.listener(|this, _: &NavDown, window, cx| this.on_search_arrow(1, window, cx)))
-            // Enter in the search (one line, so it comes up here): into the note.
-            .on_action(cx.listener(|this, _: &Enter, window, cx| this.focus_editor(window, cx)))
-            .on_action(cx.listener(|this, _: &EditNote, window, cx| this.focus_editor(window, cx)))
-            .on_action(cx.listener(|this, _: &NewNote, window, cx| this.new_note(window, cx)))
-            .on_key_up(cx.listener(|this, _, _, _| this.awaits_key_release = false))
-            .on_action(cx.listener(|this, _: &DeleteNote, window, cx| {
-                if !std::mem::replace(&mut this.awaits_key_release, true) {
-                    this.delete_selected(window, cx);
-                }
-            }))
-            .on_action(cx.listener(|this, _: &FocusSearch, window, cx| this.focus_search(window, cx)))
-            .on_action(cx.listener(|this, _: &SelectPrevious, _, cx| this.move_selection(-1, cx)))
-            .on_action(cx.listener(|this, _: &SelectNext, _, cx| this.move_selection(1, cx)))
-            .on_action(cx.listener(|this, _: &GoBack, window, cx| this.close(true, window, cx)))
-            .on_action(cx.listener(|this, _: &CloseNotes, window, cx| this.close(false, window, cx)))
-            .child(self.render_sidebar(window, cx))
-            .child(div().flex_none().w(px(1.)).h_full().bg(theme.panel_border))
-            .child(self.render_editor_pane(cx))
-    }
-}
-
-/// A strip of `TOOLBAR_HEIGHT` that moves the window; buttons on it stop
-/// the press from reaching it.
-fn render_toolbar_strip() -> gpui::Div {
-    div()
-        .flex_none()
-        .h(px(TOOLBAR_HEIGHT))
-        .flex()
-        .items_center()
-        .on_mouse_down(MouseButton::Left, on_toolbar_mouse_down)
-}
+#[cfg(feature = "scroll-bench")]
+pub use notes_bench::run_bench;
+#[cfg(feature = "scroll-bench")]
+pub use notes_bench_seed::seed_library;

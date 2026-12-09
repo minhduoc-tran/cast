@@ -1,0 +1,74 @@
+//! The Markdown preview: maps `cast_notes` blocks to gpui elements. Pure
+//! rendering; the note window decides when to show it and what a task click does.
+
+mod preview_blocks;
+mod preview_inline;
+mod preview_lists;
+mod preview_table;
+
+use std::cell::Cell;
+use std::rc::Rc;
+
+use cast_notes::Block;
+use gpui::{AnyElement, App, Div, ElementId, IntoElement, ParentElement, Styled, Window, div, px};
+
+use crate::launcher_theme::LauncherTheme;
+
+/// Called with the byte offset of a task's `[ ]` / `[x]` when its checkbox is clicked.
+type ToggleTask = Rc<dyn Fn(usize, &mut Window, &mut App)>;
+
+/// What every block renderer shares: the theme, the task callback and an id source.
+pub(super) struct PreviewCx {
+    pub theme: LauncherTheme,
+    on_toggle_task: ToggleTask,
+    next_id: Cell<usize>,
+}
+
+impl PreviewCx {
+    /// A fresh element id (interactive elements need one that is stable per render).
+    pub fn fresh_id(&self) -> ElementId {
+        let id = self.next_id.get();
+        self.next_id.set(id + 1);
+        ElementId::from(("md-preview", id))
+    }
+
+    pub fn toggle_task(&self) -> ToggleTask {
+        self.on_toggle_task.clone()
+    }
+}
+
+/// The preview of `blocks`. Links open (http, https, mailto only) on click;
+/// a task checkbox click calls `on_toggle_task` with its marker offset.
+pub(super) fn render_preview(
+    blocks: &[Block],
+    theme: &LauncherTheme,
+    on_toggle_task: impl Fn(usize, &mut Window, &mut App) + 'static,
+) -> Div {
+    let cx = PreviewCx { theme: theme.clone(), on_toggle_task: Rc::new(on_toggle_task), next_id: Cell::new(0) };
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(theme.font_size * 0.8))
+        .w_full()
+        .text_size(theme.text_body())
+        .text_color(theme.text_primary)
+        .children(blocks.iter().map(|block| render_block(block, &cx)))
+}
+
+/// One block as an element; lists and quotes call back into this for their content.
+pub(super) fn render_block(block: &Block, cx: &PreviewCx) -> AnyElement {
+    render_block_at(block, cx, 0)
+}
+
+/// `depth` is how many lists deep the block sits (it picks the bullet).
+pub(super) fn render_block_at(block: &Block, cx: &PreviewCx, depth: usize) -> AnyElement {
+    match block {
+        Block::Heading { level, spans } => preview_blocks::heading(*level, spans, cx),
+        Block::Paragraph(spans) => preview_inline::inline_text(spans, cx).into_any_element(),
+        Block::List { ordered, items } => preview_lists::list(*ordered, items, cx, depth),
+        Block::CodeBlock { text, .. } => preview_blocks::code_block(text, &cx.theme),
+        Block::Quote(blocks) => preview_blocks::quote(blocks, cx, depth),
+        Block::Table { aligns, header, rows } => preview_table::table(aligns, header, rows, cx),
+        Block::Rule => preview_blocks::rule(&cx.theme),
+    }
+}

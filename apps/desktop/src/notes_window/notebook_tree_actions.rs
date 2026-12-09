@@ -1,0 +1,70 @@
+//! What the sidebar's tree does besides naming: open or close a branch,
+//! choose a notebook's icon, move a notebook under another.
+
+use gpui::Context;
+
+use super::NotesWindow;
+use super::note_filter::notebook_name_taken;
+use super::notebook_icon_set::DEFAULT_KEY;
+use super::notebook_tree::can_move;
+use super::notes_popover::NotesPopover;
+
+impl NotesWindow {
+    /// The chevron.
+    pub(super) fn toggle_expanded(&mut self, id: i64, cx: &mut Context<Self>) {
+        if !self.expanded.remove(&id) {
+            self.expanded.insert(id);
+        }
+        cx.notify();
+    }
+
+    /// A click on a notebook's icon opens its list (or closes it).
+    pub(super) fn toggle_icon_picker(&mut self, id: i64, cx: &mut Context<Self>) {
+        self.toggle_popover(NotesPopover::Icons(id), cx);
+    }
+
+    /// The hover button: where can this notebook go?
+    pub(super) fn toggle_move_notebook(&mut self, id: i64, cx: &mut Context<Self>) {
+        self.toggle_popover(NotesPopover::MoveNotebook(id), cx);
+    }
+
+    /// `None` (or the default's key): the default icon.
+    pub(super) fn set_notebook_icon(&mut self, id: i64, key: Option<&'static str>, cx: &mut Context<Self>) {
+        self.close_popovers();
+        let key = key.filter(|key| *key != DEFAULT_KEY);
+        match self.store.set_notebook_icon(id, key) {
+            Ok(_) => {
+                if let Some(notebook) = self.notebooks.iter_mut().find(|notebook| notebook.id == id) {
+                    notebook.icon = key.map(str::to_owned);
+                }
+            }
+            Err(error) => eprintln!("cast: could not set the icon: {error}"),
+        }
+        cx.notify();
+    }
+
+    /// Re-parents notebook `id` (`None`: to the top). A move into itself or
+    /// below, or onto a namesake, is refused without a word (the list
+    /// doesn't offer them).
+    pub(super) fn move_notebook_to(&mut self, id: i64, parent: Option<i64>, cx: &mut Context<Self>) {
+        self.close_popovers();
+        let Some(name) = self.notebooks.iter().find(|notebook| notebook.id == id).map(|notebook| notebook.name.clone())
+        else {
+            return;
+        };
+        if !can_move(&self.notebooks, id, parent) || notebook_name_taken(&self.notebooks, &name, parent, Some(id)) {
+            return cx.notify();
+        }
+        match self.store.move_notebook(id, parent) {
+            Ok(true) => {
+                self.expanded.extend(parent);
+                self.reload_notebooks();
+                // The viewed notebook may now hold more or fewer.
+                self.reselect(cx);
+            }
+            Ok(false) => {}
+            Err(error) => eprintln!("cast: could not move the notebook: {error}"),
+        }
+        cx.notify();
+    }
+}

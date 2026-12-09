@@ -1,40 +1,22 @@
-//! What the notes list shows of a note, as Apple Notes does: its first line
-//! as the title, the text after it as a one-line preview, and a date that
-//! gets coarser with age ("15:50", "Yesterday", "Monday", "7/12/2026").
-
-use cast_matching::fold;
+//! Dates for the notes list: how long ago a note was edited
+//! ("5 minutes ago", "Yesterday", "3 days ago", then a date), the date over
+//! the open note.
 
 use crate::local_clock::{LocalTime, local_time_at};
 use crate::notes_strings::NotesStrings;
 
-/// The first line with text, trimmed.
-pub fn note_title(body: &str) -> Option<&str> {
-    body.lines().map(str::trim).find(|line| !line.is_empty())
-}
-
-/// The lines after the title, joined: enough to fill the list's one line.
-pub fn note_preview(body: &str) -> Option<String> {
-    let mut lines = body.lines().map(str::trim).filter(|line| !line.is_empty());
-    lines.next()?;
-    let rest: Vec<&str> = lines.take(4).collect();
-    (!rest.is_empty()).then(|| rest.join(" "))
-}
-
-/// Whether the note holds `folded_query` (see `cast_matching::fold`: no
-/// case, no Vietnamese marks). An empty query matches every note.
-pub fn note_matches(body: &str, folded_query: &str) -> bool {
-    folded_query.is_empty() || fold(body).contains(folded_query)
-}
-
-/// The list's date for an edit at `unix_seconds`: the time today,
-/// yesterday, the weekday within the week, else the date.
-pub fn list_date(unix_seconds: i64, now_unix_seconds: i64, strings: &NotesStrings) -> String {
+/// How long ago an edit at `unix_seconds` was, in the list's words: minutes
+/// and hours within the day, then whole calendar days, then the date.
+pub fn relative_age(unix_seconds: i64, now_unix_seconds: i64, strings: &NotesStrings) -> String {
+    let elapsed = now_unix_seconds - unix_seconds;
     let (when, now) = (local_time_at(unix_seconds), local_time_at(now_unix_seconds));
-    match day_number(&now) - day_number(&when) {
-        // A clock set back can date an edit in the future: still "today".
-        ..=0 => format!("{:02}:{:02}", when.hour, when.minute),
-        1 => strings.yesterday.to_owned(),
-        2..=6 => strings.weekdays[when.weekday % 7].to_owned(),
+    match (elapsed, day_number(&now) - day_number(&when)) {
+        // A clock set back can date an edit in the future: still "just now".
+        (..60, _) => strings.just_now.to_owned(),
+        (60..3600, _) => strings.minutes_ago(elapsed / 60),
+        (_, ..=0) => strings.hours_ago(elapsed / 3600),
+        (_, 1) => strings.yesterday.to_owned(),
+        (_, 2..30) => strings.days_ago(day_number(&now) - day_number(&when)),
         _ => short_date(&when, strings),
     }
 }
@@ -87,22 +69,6 @@ mod tests {
     const NOON: i64 = 1_781_524_800;
 
     #[test]
-    fn the_first_line_with_text_is_the_title_and_the_rest_the_preview() {
-        let body = "\n  Đi chợ  \n\ntrứng\nsữa\n";
-        assert_eq!(note_title(body), Some("Đi chợ"));
-        assert_eq!(note_preview(body).as_deref(), Some("trứng sữa"));
-        assert_eq!(note_preview("Chỉ có tiêu đề"), None);
-        assert_eq!(note_title(" \n "), None);
-    }
-
-    #[test]
-    fn search_ignores_case_and_vietnamese_marks() {
-        assert!(note_matches("Họp với Đức lúc 3h", &fold("duc")));
-        assert!(note_matches("anything", ""));
-        assert!(!note_matches("Đi chợ", &fold("họp")));
-    }
-
-    #[test]
     fn day_numbers_count_from_1970() {
         let date = |year, month, day| LocalTime { year, month, day, weekday: 0, hour: 0, minute: 0, second: 0 };
         assert_eq!(day_number(&date(1970, 1, 1)), 0);
@@ -111,15 +77,24 @@ mod tests {
     }
 
     #[test]
-    fn list_dates_get_coarser_with_age() {
-        let strings = NotesStrings::for_language(Language::En);
-        assert_eq!(list_date(NOON - DAY, NOON, strings), "Yesterday");
-        assert_eq!(list_date(NOON - 3 * DAY, NOON, strings), strings.weekdays[local_time_at(NOON - 3 * DAY).weekday]);
+    fn ages_get_coarser_with_time() {
+        let en = NotesStrings::for_language(Language::En);
+        assert_eq!(relative_age(NOON, NOON, en), "just now");
+        assert_eq!(relative_age(NOON + 500, NOON, en), "just now");
+        assert_eq!(relative_age(NOON - 60, NOON, en), "1 minute ago");
+        assert_eq!(relative_age(NOON - 5 * 60, NOON, en), "5 minutes ago");
+        // Past the local midnight the same elapsed time reads "Yesterday": the zone decides which.
+        let (hour, hours) = (relative_age(NOON - 3600, NOON, en), relative_age(NOON - 2 * 3600, NOON, en));
+        assert!(hour == "1 hour ago" || hour == "Yesterday", "{hour}");
+        assert!(hours == "2 hours ago" || hours == "Yesterday", "{hours}");
+        assert_eq!(relative_age(NOON - DAY, NOON, en), "Yesterday");
+        assert_eq!(relative_age(NOON - 3 * DAY, NOON, en), "3 days ago");
         let month_ago = local_time_at(NOON - 30 * DAY);
-        assert_eq!(list_date(NOON - 30 * DAY, NOON, strings), format!("May {}, 2026", month_ago.day));
-        let vietnamese = NotesStrings::for_language(Language::Vi);
-        assert_eq!(list_date(NOON - 30 * DAY, NOON, vietnamese), format!("{}/5/2026", month_ago.day));
-        assert!(list_date(NOON, NOON, strings).contains(':'));
+        assert_eq!(relative_age(NOON - 30 * DAY, NOON, en), format!("May {}, 2026", month_ago.day));
+        let vi = NotesStrings::for_language(Language::Vi);
+        assert_eq!(relative_age(NOON - 5 * 60, NOON, vi), "5 phút trước");
+        assert_eq!(relative_age(NOON - DAY, NOON, vi), "Hôm qua");
+        assert_eq!(relative_age(NOON - 30 * DAY, NOON, vi), format!("{}/5/2026", month_ago.day));
     }
 
     #[test]
@@ -128,6 +103,7 @@ mod tests {
         let time = format!("{:02}:{:02}", when.hour, when.minute);
         let day = when.day;
         assert_eq!(full_date(NOON, NotesStrings::for_language(Language::En)), format!("June {day}, 2026 at {time}"));
-        assert_eq!(full_date(NOON, NotesStrings::for_language(Language::Vi)), format!("{day} tháng 6, 2026 lúc {time}"));
+        let strings = NotesStrings::for_language(Language::Vi);
+        assert_eq!(full_date(NOON, strings), format!("{day} tháng 6, 2026 lúc {time}"));
     }
 }

@@ -29,6 +29,8 @@ mod home_settings_actions;
 mod icon_load_actions;
 mod launcher_render;
 mod notes_actions;
+#[cfg(feature = "scroll-bench")]
+mod notes_bench_start;
 mod running_app_actions;
 #[cfg(feature = "scroll-bench")]
 mod scroll_bench;
@@ -207,6 +209,12 @@ pub struct LauncherView {
     /// when it last closed (it opens there again).
     notes_window: Option<gpui::WindowHandle<crate::notes_window::NotesWindow>>,
     notes_window_bounds: Option<gpui::Bounds<gpui::Pixels>>,
+    /// Whether its navigation column was hidden, for the next time.
+    notes_nav_collapsed: bool,
+    /// How the notes window showed its note when it last closed.
+    notes_editor_mode: crate::notes_window::EditorMode,
+    /// The notebooks left open in the notes window's tree, for this session.
+    notes_expanded_notebooks: std::collections::HashSet<i64>,
     /// The selected clip's ⌘K menu, while open.
     clip_action_menu: Option<crate::clip_action_menu::ClipActionMenu>,
     /// Only while the emoji picker is open.
@@ -367,6 +375,9 @@ impl LauncherView {
             camera_window_width: None,
             notes_window: None,
             notes_window_bounds: None,
+            notes_nav_collapsed: false,
+            notes_editor_mode: Default::default(),
+            notes_expanded_notebooks: std::collections::HashSet::new(),
             clip_action_menu: None,
             emoji_picker: None,
             recent_emojis: RecentEmojis::default(),

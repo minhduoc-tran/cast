@@ -29,6 +29,15 @@ Raycast.
 - **Clipboard history**: `⌥⌘V` lists recent text and images; paste, copy or
   delete.
 - **Emoji picker**: search emoji in English or Vietnamese.
+- **Notes**: `Notes` opens its own window, laid out like Inkdrop. Nested
+  notebooks with icons, All Notes and Trash on the left; the note
+  list in the middle (search, pins, status, tags, checklist progress); the
+  note on the right with a title field and a Markdown editor (syntax
+  highlighting, line numbers) in Edit, Split or Preview mode. Saved as you
+  type. Type `/` in the text for commands (heading 1–3, bullet, numbered,
+  todo, code, quote, divider, table, link, date). `⌘⌫` moves a note to the
+  Trash (restore or delete it there); `⌘[` / `⌘]` go back and forward
+  through the notes you opened.
 - **Home screen**: clock with lunar date, toggles, battery, disk, RAM, weather.
 
 ## Shortcuts
@@ -45,6 +54,25 @@ Raycast.
 | `⌘,` | Settings |
 | `Esc` | Back / hide |
 | `⌘Q` | Quit |
+
+### Notes window
+
+| Key | Action |
+| --- | --- |
+| `⌘N` / `⌘⇧N` | New note / new notebook |
+| `⌘⇧M` | Move the note to a notebook |
+| `⌘⇧L` | Hide or show the notebook column |
+| `⌘F` | Search |
+| `↑` `↓`, `Enter` | Pick a note, edit it |
+| `⌘E` | Cycle Edit, Split, Preview |
+| `⌘⇧P` | Pin or unpin |
+| `⌘⇧S` | Status (none, active, on hold, completed, dropped) |
+| `⌘⇧T` | Tags |
+| `⌘[` / `⌘]` | Back / forward through opened notes |
+| `⌘⌫` | Move to Trash (in Trash: delete for good) |
+| `/` | Commands in the text (`↑` `↓`, `Enter`, `Esc`) |
+| `Esc` | Text or search to the list, then back to the launcher |
+| `⌘W` | Close the window |
 
 ## Install
 
@@ -70,7 +98,10 @@ Requires macOS. Without macOS 26 the cards fall back to plain translucency.
 
 Settings are saved to `~/.config/cast/config.toml` (or `$CAST_CONFIG_PATH`).
 Edit it by hand and run `Reload Config` to apply without restarting.
-Bookmarks are kept next to it, in `bookmarks.db`.
+Bookmarks are kept next to it, in `bookmarks.db`. Notes live in
+`notes-library.db`: the first time, it is imported from `notes.db`, which is
+left untouched so older cast versions keep working (notes made afterwards
+stay in the new file only).
 
 ## Layout
 
@@ -84,7 +115,8 @@ core/clipboard  clipboard history
 core/emoji      emoji catalog and search
 core/config     settings and TOML file
 core/home       home screen tiles and layout
-core/storage    bookmarks (SQLite)
+core/storage    bookmarks and notes (SQLite)
+core/notes      Markdown highlight/preview logic, `/` commands
 core/lunar      Vietnamese lunar calendar
 core/system     macOS system readouts and toggles
 cli             debug CLI (cargo run -p cast-cli -- <query>)

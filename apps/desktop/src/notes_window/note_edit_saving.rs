@@ -1,0 +1,46 @@
+//! The open note's two text fields (title, body): how they are made. A change schedules the save
+//! (see `note_flush_saving`).
+
+use gpui::{AppContext, Context, Entity, Subscription};
+use gpui_ce_elements::editable_text::{EditableTextState, StringStorage, TextChanged};
+
+use super::NotesWindow;
+use super::markdown_editor_style::markdown_highlighter;
+
+/// Which of the open note's fields changed.
+#[derive(Clone, Copy)]
+pub(super) enum NoteField {
+    Title,
+    Body,
+}
+
+impl NotesWindow {
+    /// A text state for `field` of the note being opened, the caret after `text`, scheduling a
+    /// save at every change (of whichever note is open then: a recovered note changes its id).
+    pub(super) fn new_field(
+        &self,
+        field: NoteField,
+        text: &str,
+        cx: &mut Context<Self>,
+    ) -> (Entity<EditableTextState>, Subscription) {
+        let highlighter = matches!(field, NoteField::Body).then(|| markdown_highlighter(&self.theme));
+        let input = cx.new(|cx| {
+            let mut input = EditableTextState::new(StringStorage::from(text), cx);
+            input.move_to(text.len(), cx);
+            input.set_highlighter(highlighter, cx);
+            input
+        });
+        let changes = cx.subscribe(&input, move |this, input, _: &TextChanged, cx| {
+            // Only the open note's own fields count (not a field still being set up).
+            if this.open_note.as_ref().is_some_and(|open| open.input == input || open.title_input == input) {
+                this.on_open_note_edited(cx);
+            }
+        });
+        // The body's caret moving (not only its text) opens or closes the "/" menu.
+        if matches!(field, NoteField::Body) {
+            let caret = cx.observe(&input, |this, _, cx| this.refresh_quick_insert(cx));
+            return (input, Subscription::join(changes, caret));
+        }
+        (input, changes)
+    }
+}

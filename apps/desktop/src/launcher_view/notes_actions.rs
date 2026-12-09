@@ -1,23 +1,26 @@
-//! The launcher's side of `Notes`: it opens `notes.db` (next to the config
-//! file) and the notes window (see `notes_window`) with it, steps aside like
-//! for the camera, and takes over again when the window closes.
+//! The launcher's side of `Notes`: it opens `notes-library.db` (next to the
+//! config file, starting from a copy of an older `notes.db`) and the notes window (see `notes_window`) with it,
+//! steps aside like for the camera, and takes over again when the window closes.
 
 use std::path::Path;
 
 use cast_storage::NoteStore;
-use gpui::{Bounds, Context, Pixels, Window};
+use gpui::{Context, Window};
 
 use super::LauncherView;
 use crate::notes_strings::NotesStrings;
-use crate::notes_window::{NotesSetup, NotesWindow};
+use crate::notes_window::{ClosingState, NotesSetup, NotesWindow};
 
 /// Beside `config.toml` (or `$CAST_CONFIG_PATH`).
-const NOTES_FILE_NAME: &str = "notes.db";
+const NOTES_FILE_NAME: &str = "notes-library.db";
+/// Where cast 0.1.12 and older keep their notes (schema v1; dev builds wrote v2): read once, never written.
+const LEGACY_NOTES_FILE_NAME: &str = "notes.db";
 
 impl LauncherView {
+
     /// The command: the notes window comes up (or to the front), the
     /// launcher hides without hiding the app (that would take the window).
-    pub(super) fn open_notes_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn open_notes_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(launcher_window) = window.window_handle().downcast::<LauncherView>() else {
             return;
         };
@@ -27,8 +30,9 @@ impl LauncherView {
             }
             self.notes_window = None;
         }
-        let path = self.settings_path.as_deref().and_then(Path::parent).map(|folder| folder.join(NOTES_FILE_NAME));
-        let store = match path.as_deref().map(NoteStore::open) {
+        let folder = self.settings_path.as_deref().and_then(Path::parent);
+        let paths = folder.map(|folder| (folder.join(NOTES_FILE_NAME), folder.join(LEGACY_NOTES_FILE_NAME)));
+        let store = match paths.as_ref().map(|(library, legacy)| NoteStore::open_importing(library, legacy)) {
             Some(Ok(store)) => store,
             failed => {
                 if let Some(Err(error)) = failed {
@@ -41,6 +45,9 @@ impl LauncherView {
         let setup = NotesSetup {
             store,
             bounds: self.notes_window_bounds,
+            nav_collapsed: self.notes_nav_collapsed,
+            editor_mode: self.notes_editor_mode,
+            expanded_notebooks: self.notes_expanded_notebooks.clone(),
             launcher_window,
             theme: self.theme(),
             language: self.settings.language,
@@ -53,17 +60,20 @@ impl LauncherView {
         .detach();
     }
 
-    /// The notes window closed at `bounds` (it opens there next time); see
-    /// `return_from_own_window` for `back`.
+    /// The notes window closed as `state` says (it opens the same way next
+    /// time); see `return_from_own_window` for `back`.
     pub fn on_notes_window_closed(
         &mut self,
-        bounds: Bounds<Pixels>,
+        state: ClosingState,
         back: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         self.notes_window = None;
-        self.notes_window_bounds = Some(bounds);
+        self.notes_window_bounds = Some(state.bounds);
+        self.notes_nav_collapsed = state.nav_collapsed;
+        self.notes_editor_mode = state.editor_mode;
+        self.notes_expanded_notebooks = state.expanded_notebooks;
         self.return_from_own_window(back, window, cx);
     }
 }

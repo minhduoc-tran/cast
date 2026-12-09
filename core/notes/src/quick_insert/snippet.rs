@@ -1,0 +1,130 @@
+//! The text each "/" entry inserts, and where the caret lands in it.
+
+use super::catalog::QuickInsert;
+
+/// Where an insertion lands, so block entries get a line of their own.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExpansionContext {
+    /// Today as the caller formats it (the date entry inserts it as is).
+    pub today: String,
+    /// Nothing but whitespace sits before the insertion on its line.
+    pub at_line_start: bool,
+    /// The line above the insertion's line has text.
+    pub line_above_has_text: bool,
+}
+
+impl ExpansionContext {
+    /// The context for inserting right after `before` (the text up to the
+    /// start of the "/" token).
+    pub fn after(before: &str, today: impl Into<String>) -> Self {
+        let (above, line) = before.rsplit_once('\n').map_or((None, before), |(above, line)| (Some(above), line));
+        let line_above = above.and_then(|above| above.rsplit('\n').next());
+        Self {
+            today: today.into(),
+            at_line_start: line.trim().is_empty(),
+            line_above_has_text: line_above.is_some_and(|line| !line.trim().is_empty()),
+        }
+    }
+}
+
+/// Text to insert and the caret's byte offset inside it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Expansion {
+    pub text: String,
+    pub caret: usize,
+}
+
+/// The text for `kind` in `context`. Block entries start on a new line when
+/// the insertion is mid-line; a divider also gets a blank line above text,
+/// else the text would become a heading (`text\n---`).
+pub fn expand(kind: QuickInsert, context: &ExpansionContext) -> Expansion {
+    let (before_caret, after_caret): (&str, &str) = match kind {
+        QuickInsert::Heading1 => ("# ", ""),
+        QuickInsert::Heading2 => ("## ", ""),
+        QuickInsert::Heading3 => ("### ", ""),
+        QuickInsert::Bullet => ("- ", ""),
+        QuickInsert::Numbered => ("1. ", ""),
+        QuickInsert::Todo => ("- [ ] ", ""),
+        QuickInsert::Code => ("```\n", "\n```\n"),
+        QuickInsert::Quote => ("> ", ""),
+        QuickInsert::Divider => ("---\n", ""),
+        // The caret goes in the first body cell.
+        QuickInsert::Table => ("| Column | Column |\n| --- | --- |\n| ", "| |"),
+        QuickInsert::Link => ("[", "](https://)"),
+        QuickInsert::Date => (context.today.as_str(), ""),
+    };
+    let lead = match kind {
+        QuickInsert::Link | QuickInsert::Date => "",
+        QuickInsert::Divider if !context.at_line_start => "\n\n",
+        QuickInsert::Divider if context.line_above_has_text => "\n",
+        _ if !context.at_line_start => "\n",
+        _ => "",
+    };
+    Expansion { text: format!("{lead}{before_caret}{after_caret}"), caret: lead.len() + before_caret.len() }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn start() -> ExpansionContext {
+        ExpansionContext { today: "2026-12-09".into(), at_line_start: true, line_above_has_text: false }
+    }
+
+    #[test]
+    fn each_kind_puts_the_caret_inside() {
+        let cases = [
+            (QuickInsert::Heading1, "# ", 2),
+            (QuickInsert::Heading2, "## ", 3),
+            (QuickInsert::Heading3, "### ", 4),
+            (QuickInsert::Bullet, "- ", 2),
+            (QuickInsert::Numbered, "1. ", 3),
+            (QuickInsert::Todo, "- [ ] ", 6),
+            (QuickInsert::Code, "```\n\n```\n", 4),
+            (QuickInsert::Quote, "> ", 2),
+            (QuickInsert::Divider, "---\n", 4),
+            (QuickInsert::Link, "[](https://)", 1),
+            (QuickInsert::Date, "2026-12-09", 10),
+        ];
+        for (kind, text, caret) in cases {
+            assert_eq!(expand(kind, &start()), Expansion { text: text.into(), caret }, "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn the_table_caret_is_in_the_first_body_cell() {
+        let table = expand(QuickInsert::Table, &start());
+        assert_eq!(table.text, "| Column | Column |\n| --- | --- |\n| | |");
+        assert_eq!(&table.text[table.caret..], "| |");
+        assert_eq!(&table.text[table.caret - 2..table.caret], "| ");
+    }
+
+    #[test]
+    fn block_kinds_start_a_new_line_mid_line() {
+        let mid = ExpansionContext { at_line_start: false, ..start() };
+        assert_eq!(expand(QuickInsert::Bullet, &mid), Expansion { text: "\n- ".into(), caret: 3 });
+        assert_eq!(expand(QuickInsert::Code, &mid).caret, 5);
+        // Inline kinds stay on the line.
+        assert_eq!(expand(QuickInsert::Link, &mid).text, "[](https://)");
+        assert_eq!(expand(QuickInsert::Date, &mid).text, "2026-12-09");
+    }
+
+    #[test]
+    fn a_divider_after_text_gets_a_blank_line() {
+        let after_text = ExpansionContext { line_above_has_text: true, ..start() };
+        assert_eq!(expand(QuickInsert::Divider, &after_text), Expansion { text: "\n---\n".into(), caret: 5 });
+        let mid = ExpansionContext { at_line_start: false, ..start() };
+        assert_eq!(expand(QuickInsert::Divider, &mid).text, "\n\n---\n");
+    }
+
+    #[test]
+    fn the_context_is_read_from_the_text_before() {
+        assert_eq!(ExpansionContext::after("", "d"), ExpansionContext { today: "d".into(), ..start() });
+        assert!(ExpansionContext::after("a\n", "d").line_above_has_text);
+        assert!(ExpansionContext::after("a\n  ", "d").at_line_start);
+        assert!(!ExpansionContext::after("a\n\n", "d").line_above_has_text);
+        assert!(!ExpansionContext::after("one line", "d").at_line_start);
+        assert!(!ExpansionContext::after("one line", "d").line_above_has_text);
+        assert!(ExpansionContext::after("x\ny z ", "d").line_above_has_text);
+    }
+}
