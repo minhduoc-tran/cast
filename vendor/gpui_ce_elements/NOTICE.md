@@ -1,0 +1,27 @@
+# Notice
+
+This directory is a modified copy of `gpui_ce_elements` 0.3.0 from crates.io
+(https://crates.io/crates/gpui_ce_elements), licensed under the Apache License 2.0 (see `LICENSE`).
+
+## Modified for cast
+
+- `Cargo.toml`: crates.io manifest without the `[[example]]`, `[[test]]` sections and the `gpui_parley`
+  dev-dependency; adds a `gpui` dev-dependencies (`gpui` with `test-support`, `gpui_parley`) for the unit tests in `src`.
+- `src/editable_text.rs`: declares the new modules, re-exports `Highlighter` and `HighlightSpans`.
+- `src/editable_text/{state,element}.rs`: the upstream `mod tests` is disabled (`cfg(any())`): it needs
+  `gpui-ce-fonts` 0.3.0, which is not on crates.io.
+- `src/editable_text/state.rs`: new `highlights` field.
+- `src/editable_text/layout.rs`: `highlight_generation` joins the layout cache key.
+- `src/editable_text/element.rs`: highlighted text runs, `EditableTextElement::line_numbers`, gutter painting.
+- `src/editable_text/layout.rs`: `wraps`/`stale`/`relayouts` in the layout state and `flag_stale_wrap`; `element.rs` calls it
+  from prepaint (a document shaped at a width other than the final node width is reshaped on a redraw, max 2 tries)
+  and skips the layout cache while stale.
+- `src/editable_text/history.rs`: `record_standalone` (an undo entry that never merges with its neighbours).
+- `src/editable_text/state.rs`: `edit_range`, `edit_range_and_place_caret` (programmatic edit, one undo step).
+- New files: `src/editable_text/highlights.rs` (`EditableTextState::set_highlighter`, span cache),
+  `src/editable_text/line_number_gutter.rs` (line-number gutter), `src/editable_text/caret_access.rs`
+  (`caret_byte_offset`, `is_composing`, `caret_bounds`),
+  `src/editable_text/programmatic_edit.rs` (caret shift math for `edit_range`).
+
+The `examples/` and `tests/` directories are not copied. Without a highlighter or `line_numbers`, behaviour is
+unchanged from upstream.
