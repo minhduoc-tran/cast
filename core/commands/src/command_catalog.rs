@@ -16,7 +16,7 @@ const fn command(
     CommandSpec { id, en, vi, keywords, needs_confirmation }
 }
 
-pub const COMMANDS: [CommandSpec; 24] = [
+pub const COMMANDS: [CommandSpec; 25] = [
     command(
         CommandId::LockScreen,
         text("Lock Screen", "Lock the Mac right away."),
@@ -71,6 +71,19 @@ pub const COMMANDS: [CommandSpec; 24] = [
         text("Empty Trash", "Permanently delete everything in the Trash."),
         text("Dọn thùng rác", "Xoá vĩnh viễn mọi thứ trong Thùng rác."),
         &["trash", "bin"],
+        true,
+    ),
+    command(
+        CommandId::CleanAiJunk,
+        text(
+            "Clean Up AI Leftovers",
+            "Remove what AI tools left: old /tmp scratch, stale caches, orphaned MCP and dev servers.",
+        ),
+        text(
+            "Dọn rác AI",
+            "Xoá thứ AI để lại: file tạm cũ trong /tmp, cache cũ, MCP và dev server chạy sót.",
+        ),
+        &["ai", "mcp", "cleanup", "junk", "tmp", "rac", "don dep"],
         true,
     ),
     command(

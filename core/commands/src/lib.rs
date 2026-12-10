@@ -16,6 +16,7 @@ pub enum CommandId {
     ShutDown,
     LogOut,
     EmptyTrash,
+    CleanAiJunk,
     EjectDisks,
     ToggleDarkMode,
     ToggleBluetooth,
@@ -112,7 +113,10 @@ mod tests {
     #[test]
     fn only_irreversible_commands_ask_for_confirmation() {
         let confirmed: Vec<CommandId> = COMMANDS.iter().filter(|spec| spec.needs_confirmation).map(|spec| spec.id).collect();
-        assert_eq!(confirmed, [CommandId::Restart, CommandId::ShutDown, CommandId::LogOut, CommandId::EmptyTrash]);
+        assert_eq!(
+            confirmed,
+            [CommandId::Restart, CommandId::ShutDown, CommandId::LogOut, CommandId::EmptyTrash, CommandId::CleanAiJunk]
+        );
     }
 
     #[test]

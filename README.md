@@ -37,9 +37,16 @@ Raycast.
   type. Type `/` in the text for commands (heading 1–3, bullet, numbered,
   todo, code, quote, divider, table, Mermaid diagram, link, date). A
   ```` ```mermaid ```` code block renders as a flowchart or sequence diagram
-  in the preview. `⌘⌫` moves a note to the
-  Trash (restore or delete it there); `⌘[` / `⌘]` go back and forward
+  in the preview, where text can be selected (drag, double click a word,
+  `⌘A`) and copied with `⌘C`. `⌘⌫` moves a note to the Trash (restore or
+  delete it there); every delete asks first. `⌘[` / `⌘]` go back and forward
   through the notes you opened.
+- **Clean Up AI Leftovers** (`Dọn rác AI`): removes what AI coding tools left
+  behind: `/tmp` scratch untouched for a day (never anything holding a socket,
+  named by a running process, or with a private-looking name), `npx` packages
+  older than a week, Claude Code undo history older than a month, old MCP logs,
+  uninstalled plugin versions, and MCP or dev servers whose parent quit. Press
+  `Enter` twice; the HUD says how much it freed.
 - **Home screen**: clock with lunar date, toggles, battery, disk, RAM, weather.
 
 ## Shortcuts

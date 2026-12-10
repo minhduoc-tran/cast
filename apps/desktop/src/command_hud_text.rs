@@ -56,6 +56,36 @@ fn done_text(command: CommandId, is_vietnamese: bool) -> Option<&'static str> {
     })
 }
 
+/// After "Clean Up AI Leftovers": how much space it freed and how many servers it stopped, or that there was
+/// nothing to do.
+pub fn ai_cleanup_hud_text(report: &cast_system::AiCleanupReport, language: Language) -> String {
+    let vi = language == Language::Vi;
+    if report.items_removed == 0 && report.processes_stopped == 0 {
+        return (if vi { "Không có rác AI để dọn" } else { "No AI leftovers to clean" }).to_owned();
+    }
+    let size = human_size(report.bytes_freed);
+    let mut text = if vi { format!("Đã dọn {size}") } else { format!("Freed {size}") };
+    if report.processes_stopped > 0 {
+        let count = report.processes_stopped;
+        let stopped = if vi { format!(" · dừng {count} tiến trình") } else { format!(" · stopped {count} processes") };
+        text += &stopped;
+    }
+    text
+}
+
+/// Bytes as the HUD shows them: "512 KB", "1.4 GB".
+fn human_size(bytes: u64) -> String {
+    const UNITS: [&str; 4] = ["KB", "MB", "GB", "TB"];
+    let mut value = bytes as f64 / 1024.;
+    let mut unit = 0;
+    while value >= 1024. && unit + 1 < UNITS.len() {
+        value /= 1024.;
+        unit += 1;
+    }
+    let decimals = if value >= 10. || unit == 0 { 0 } else { 1 };
+    format!("{value:.decimals$} {}", UNITS[unit])
+}
+
 /// The config file doesn't parse (or can't be read): nothing was changed.
 pub fn reload_failed_text(language: Language) -> &'static str {
     match language {
@@ -95,5 +125,19 @@ mod tests {
     fn failures_name_the_command() {
         let failed = Err("osascript: no permission".to_owned());
         assert_eq!(command_hud_text(CommandId::EjectDisks, &failed, Language::Vi).as_deref(), Some("Không chạy được: Tháo tất cả ổ đĩa"));
+    }
+
+    #[test]
+    fn the_clean_up_hud_tells_the_space_freed() {
+        let report = |bytes, items, processes| cast_system::AiCleanupReport {
+            bytes_freed: bytes,
+            items_removed: items,
+            processes_stopped: processes,
+        };
+        assert_eq!(ai_cleanup_hud_text(&report(0, 0, 0), Language::En), "No AI leftovers to clean");
+        assert_eq!(ai_cleanup_hud_text(&report(512 * 1024 * 1024, 3, 0), Language::Vi), "Đã dọn 512 MB");
+        let text = ai_cleanup_hud_text(&report(1_500_000_000, 9, 2), Language::En);
+        assert_eq!(text, "Freed 1.4 GB · stopped 2 processes");
+        assert_eq!(ai_cleanup_hud_text(&report(4096, 1, 0), Language::En), "Freed 4 KB");
     }
 }

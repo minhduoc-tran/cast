@@ -10,7 +10,7 @@ use gpui::{Context, KeyUpEvent, Window};
 
 use super::LauncherView;
 use super::home_actions::ARM_TIMEOUT;
-use crate::command_hud_text::{CommandOutcome, command_hud_text, reload_failed_text};
+use crate::command_hud_text::{CommandOutcome, ai_cleanup_hud_text, command_hud_text, reload_failed_text};
 
 /// A blocking call into `cast_system`.
 type SystemAction = fn() -> CommandOutcome;
@@ -86,6 +86,11 @@ impl LauncherView {
                 self.home_status.keep_awake_on = self.keep_awake.is_on();
                 self.show_command_hud(command, &Ok(Some(self.home_status.keep_awake_on)), cx);
             }
+            CommandId::CleanAiJunk => {
+                self.hide_launcher(window, cx);
+                self.run_ai_cleanup(cx);
+                return;
+            }
             CommandId::ReloadConfig => match self.reload_settings(window, cx) {
                 Ok(()) => self.show_command_hud(command, &Ok(None), cx),
                 Err(error) => {
@@ -124,6 +129,26 @@ impl LauncherView {
             let _ = this.update(cx, |this, cx| {
                 this.after_system_action(cx);
                 this.show_command_hud(command, &outcome, cx);
+            });
+        })
+        .detach();
+    }
+
+    /// Cleans up AI leftovers off the main thread, then says in the HUD how much it freed.
+    fn run_ai_cleanup(&mut self, cx: &mut Context<Self>) {
+        let task = cx.background_executor().spawn(async move { cast_system::clean_ai_junk() });
+        cx.spawn(async move |this, cx| {
+            let outcome = task.await;
+            let _ = this.update(cx, |this, cx| {
+                let language = this.settings.language;
+                let text = match &outcome {
+                    Ok(report) => ai_cleanup_hud_text(report, language),
+                    Err(error) => {
+                        eprintln!("cast: AI clean-up failed: {error}");
+                        command_hud_text(CommandId::CleanAiJunk, &Err(error.clone()), language).unwrap_or_default()
+                    }
+                };
+                this.show_hud(&text, cx);
             });
         })
         .detach();
@@ -215,6 +240,7 @@ fn system_action(command: CommandId) -> Option<SystemAction> {
         CommandId::ToggleBluetooth => || cast_system::toggle_bluetooth().map(Some),
         CommandId::ToggleWifi => || cast_system::toggle_wifi().map(Some),
         CommandId::ToggleKeepAwake
+        | CommandId::CleanAiJunk
         | CommandId::ClipboardHistory
         | CommandId::SearchEmoji
         | CommandId::SearchFiles

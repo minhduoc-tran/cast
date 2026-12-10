@@ -4,6 +4,7 @@
 //! Everything here blocks; call from a background thread. On non-macOS
 //! targets reads return `None` and actions return `Err("unsupported")`.
 
+mod ai_junk_cleanup;
 mod battery;
 mod capacity;
 mod command;
@@ -15,6 +16,7 @@ mod snapshot;
 mod toggles;
 mod weather;
 
+pub use ai_junk_cleanup::{AiCleanupReport, clean_ai_junk, preview_ai_junk};
 pub use battery::BatteryStatus;
 pub use capacity::Capacity;
 pub use keep_awake::KeepAwake;

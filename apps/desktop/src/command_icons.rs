@@ -71,6 +71,8 @@ pub const COMPOSE: &[u8] =
 pub const BOOKMARK: &[u8] = line_icon!(r#"<path d="M6 4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17l-6-4-6 4z"/>"#);
 /// A four-point star: the welcome card.
 const SPARKLE: &[u8] = line_icon!(r#"<path d="M12 3l2.4 6.6L21 12l-6.6 2.4L12 21l-2.4-6.6L3 12l6.6-2.4z"/>"#);
+/// A broom: handle, then the brush with its bristles.
+const BROOM: &[u8] = line_icon!(r#"<path d="M19 3l-7.5 7.5"/><path d="M9 9l6 6-2 6c-3 0-7-2-9-5l2-1-1-2z"/><path d="M8 17l2-2M11 19l1.5-2"/>"#);
 const QUIT: &[u8] = line_icon!(r#"<circle cx="12" cy="12" r="9"/><path d="M15 9l-6 6M9 9l6 6"/>"#);
 
 const INDIGO: u32 = 0x5856d6;
@@ -94,6 +96,7 @@ pub fn command_icon(command: CommandId) -> (&'static [u8], u32) {
         CommandId::ShutDown => (POWER, RED),
         CommandId::LogOut => (LOG_OUT, ORANGE),
         CommandId::EmptyTrash => (TRASH, RED),
+        CommandId::CleanAiJunk => (BROOM, TEAL),
         CommandId::EjectDisks => (EJECT, GRAY),
         CommandId::ToggleDarkMode => (MOON, GRAY),
         CommandId::ToggleBluetooth => (BLUETOOTH, BLUE),
