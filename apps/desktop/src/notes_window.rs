@@ -16,6 +16,7 @@
 //! button) just closes.
 
 mod editor_mode;
+mod follow_launcher_appearance;
 mod markdown_editor_style;
 mod markdown_preview;
 #[cfg(feature = "scroll-bench")]
@@ -107,6 +108,8 @@ pub struct NotesSetup {
     pub bounds: Option<Bounds<Pixels>>,
     /// Whether the navigation column was hidden when it last closed.
     pub nav_collapsed: bool,
+    /// Whether the note list was hidden too (the editor alone) when it last closed.
+    pub list_collapsed: bool,
     /// How the note showed when it last closed.
     pub editor_mode: EditorMode,
     /// The notebooks open in the sidebar's tree when it last closed.
@@ -115,6 +118,8 @@ pub struct NotesSetup {
     pub list_width: Option<f32>,
     /// To go back to it.
     pub launcher_window: WindowHandle<LauncherView>,
+    /// Watched, so a theme or language picked in Settings shows here at once.
+    pub launcher: gpui::Entity<LauncherView>,
     pub theme: LauncherTheme,
     pub language: Language,
 }
@@ -149,6 +154,8 @@ pub struct NotesWindow {
     /// The navigation column's pick; the list shows its notes.
     filter: NotesFilter,
     nav_collapsed: bool,
+    /// The note list (and the navigation with it) hidden: the editor takes the whole window.
+    list_collapsed: bool,
     /// Text, text and preview, or preview.
     editor_mode: EditorMode,
     /// A notebook's name being typed, in the navigation column.
@@ -194,12 +201,16 @@ pub struct NotesWindow {
     awaits_key_release: bool,
     theme: LauncherTheme,
     language: Language,
+    /// The Liquid Glass under the window: with it the background is see-through (see `window_fill`).
+    #[cfg(target_os = "macos")]
+    glass: Option<crate::macos_window_glass::WindowGlass>,
     /// `PRAGMA data_version` when the lists were last read; another cast's write changes it.
     data_version: Option<i64>,
     _search_changes: Subscription,
     _tag_changes: Subscription,
     _activation: Option<Subscription>,
     _quit: Option<Subscription>,
+    _launcher_changes: Option<Subscription>,
 }
 
 impl NotesWindow {
@@ -245,6 +256,7 @@ impl NotesWindow {
             nav_counts: RefCell::new(None),
             filter: NotesFilter::All,
             nav_collapsed: setup.nav_collapsed,
+            list_collapsed: setup.list_collapsed,
             editor_mode: setup.editor_mode,
             notebook_draft: None,
             hovered_nav_row: None,
@@ -271,13 +283,19 @@ impl NotesWindow {
             awaits_key_release: false,
             theme: setup.theme,
             language: setup.language,
+            #[cfg(target_os = "macos")]
+            glass: None,
             data_version: None,
             _search_changes: search_changes,
             _tag_changes: tag_changes,
             _activation: None,
             _quit: None,
+            _launcher_changes: None,
         };
         this.data_version = this.store.data_version().ok();
+        this._launcher_changes = Some(cx.observe_in(&setup.launcher, window, |this, launcher, window, cx| {
+            this.follow_launcher_appearance(&launcher, window, cx)
+        }));
         this._activation = Some(cx.observe_window_activation(window, |this, window, cx| {
             this.on_activation_changed(window, cx)
         }));

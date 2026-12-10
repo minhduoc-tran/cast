@@ -10,8 +10,8 @@ use super::tag_chip::{TagPick, tag_picks};
 pub enum NotesPopover {
     /// The editor header's notebook list.
     NotebookPicker,
-    /// The notebook whose icon list is open.
-    Icons(i64),
+    /// The notebook whose icon list is open (`None`: the one being named, not made yet).
+    Icons(Option<i64>),
     /// The notebook whose "move to" list is open.
     MoveNotebook(i64),
     /// The open note's status list; `highlight` indexes `picker_status_ids`.
@@ -44,8 +44,8 @@ impl NotesWindow {
     pub(super) fn toggle_popover(&mut self, popover: NotesPopover, cx: &mut Context<Self>) {
         use NotesPopover::*;
         let same = match (self.popover, popover) {
-            (Some(Icons(a)), Icons(b))
-            | (Some(MoveNotebook(a)), MoveNotebook(b))
+            (Some(Icons(a)), Icons(b)) => a == b,
+            (Some(MoveNotebook(a)), MoveNotebook(b))
             | (Some(TagColor(a)), TagColor(b))
             | (Some(StatusColor(a)), StatusColor(b)) => a == b,
             (Some(NotebookPicker), NotebookPicker) | (Some(Status { .. }), Status { .. }) => true,

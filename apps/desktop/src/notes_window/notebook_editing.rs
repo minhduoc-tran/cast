@@ -31,6 +31,8 @@ pub struct NotebookDraft {
     pub input: Entity<EditableTextState>,
     /// The last Enter was refused (empty or taken), until the text changes.
     pub invalid: bool,
+    /// A new notebook's icon, picked before Enter (`None`: the default).
+    pub icon: Option<&'static str>,
     _changes: Subscription,
 }
 
@@ -38,6 +40,7 @@ impl NotesWindow {
     pub(super) fn start_new_notebook(&mut self, parent: Option<i64>, window: &mut Window, cx: &mut Context<Self>) {
         // The field lives in the nav column, under its parent.
         self.nav_collapsed = false;
+        self.list_collapsed = false;
         self.expanded.extend(parent);
         self.begin_draft(DraftTarget::New(parent), String::new(), window, cx);
     }
@@ -70,7 +73,7 @@ impl NotesWindow {
             }
         });
         window.focus(&input.focus_handle(cx), cx);
-        self.notebook_draft = Some(NotebookDraft { target, input, invalid: false, _changes: changes });
+        self.notebook_draft = Some(NotebookDraft { target, input, invalid: false, icon: None, _changes: changes });
         cx.notify();
     }
 
@@ -124,6 +127,12 @@ impl NotesWindow {
             }
             return cx.notify();
         };
+        // The icon picked while naming it.
+        if let (Some(id), Some(icon)) = (created, self.notebook_draft.as_ref().and_then(|draft| draft.icon))
+            && let Err(error) = self.store.set_notebook_icon(id, Some(icon))
+        {
+            eprintln!("cast: could not set the icon: {error}");
+        }
         self.notebook_draft = None;
         self.reload_notebooks();
         window.focus(&self.focus, cx);

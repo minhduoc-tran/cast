@@ -67,6 +67,8 @@ mod macos_open_with;
 #[cfg(target_os = "macos")]
 mod macos_glass_backdrop;
 #[cfg(target_os = "macos")]
+mod macos_window_glass;
+#[cfg(target_os = "macos")]
 mod macos_hud_panel;
 #[cfg(target_os = "macos")]
 mod macos_login_item;

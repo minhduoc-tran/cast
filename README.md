@@ -73,6 +73,7 @@ Raycast.
 | `⌘N` / `⌘⇧N` | New note / new notebook |
 | `⌘⇧M` | Move the note to a notebook |
 | `⌘⇧L` | Hide or show the notebook column |
+| `⌘\` | Hide or show the note list too: the editor alone (also the button left of ← →) |
 | `⌘F` | Search |
 | `↑` `↓`, `Enter` | Pick a note, edit it |
 | `⌘E` | Cycle Edit, Split, Preview |

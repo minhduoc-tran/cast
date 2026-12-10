@@ -9,14 +9,14 @@ use gpui::{Context, Window, div, prelude::*, px, rgb_to_hsla, svg, uniform_list}
 use gpui_ce_elements::editable_text::text_input;
 
 use super::notes_icons::SIDEBAR;
-use super::notes_window_chrome::{editor_color, render_toolbar_strip, toolbar_button};
+use super::notes_window_chrome::{render_toolbar_strip, toolbar_button};
 use super::NotesWindow;
 use crate::search_bar::SEARCH_ICON_SVG;
 use crate::text_tooltip::TextTooltip;
 
 /// The strip's left padding: past the traffic lights when the nav column
 /// (which holds them) is hidden.
-const LIGHTS_CLEARANCE: f32 = 92.;
+pub(super) const LIGHTS_CLEARANCE: f32 = 92.;
 
 impl NotesWindow {
     pub(super) fn render_list_pane(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -95,7 +95,7 @@ impl NotesWindow {
             .h_full()
             .flex()
             .flex_col()
-            .bg(editor_color(theme))
+            // No fill of its own: the window's tint shows through, as under the editor.
             .child(toolbar)
             .child(header)
             .child(search_field)

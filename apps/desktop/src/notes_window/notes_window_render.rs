@@ -4,7 +4,7 @@
 use gpui::{Context, DispatchPhase, Window, div, prelude::*};
 use gpui_ce_elements::editable_text::actions::{Enter, Escape, NavDown, NavUp, Tab};
 
-use super::notes_window_chrome::{column_divider, editor_color};
+use super::notes_window_chrome::column_divider;
 use super::notes_window_keys::*;
 use super::NotesWindow;
 
@@ -17,7 +17,7 @@ impl Render for NotesWindow {
             .track_focus(&self.focus)
             .size_full()
             .flex()
-            .bg(editor_color(theme))
+            .bg(self.window_fill())
             .text_color(theme.text_primary)
             .text_size(theme.text_body())
             .when_some(theme.font_family.clone(), |root, family| root.font_family(family))
@@ -79,6 +79,7 @@ impl Render for NotesWindow {
             }))
             .on_action(cx.listener(|this, _: &MoveToNotebook, _, cx| this.toggle_picker(cx)))
             .on_action(cx.listener(|this, _: &ToggleSidebar, _, cx| this.toggle_nav(cx)))
+            .on_action(cx.listener(|this, _: &ToggleNoteList, window, cx| this.toggle_list(window, cx)))
             .on_action(cx.listener(|this, _: &CycleEditorMode, window, cx| {
                 this.set_editor_mode(this.editor_mode.next(), window, cx)
             }))
@@ -111,11 +112,12 @@ impl Render for NotesWindow {
             .on_action(cx.listener(|this, _: &SelectNext, _, cx| this.on_list_arrow(1, cx)))
             .on_action(cx.listener(|this, _: &GoBack, window, cx| this.close(true, window, cx)))
             .on_action(cx.listener(|this, _: &CloseNotes, window, cx| this.close(false, window, cx)))
-            .when(!self.nav_collapsed, |root| {
+            .when(!self.nav_collapsed && !self.list_collapsed, |root| {
                 root.child(self.render_nav_sidebar(cx)).child(column_divider(&self.theme))
             })
-            .child(self.render_list_pane(window, cx))
-            .child(self.render_list_resize_edge(cx))
+            .when(!self.list_collapsed, |root| {
+                root.child(self.render_list_pane(window, cx)).child(self.render_list_resize_edge(cx))
+            })
             .child(self.render_editor_pane(window, cx))
             .children(self.render_delete_dialog(window, cx))
     }

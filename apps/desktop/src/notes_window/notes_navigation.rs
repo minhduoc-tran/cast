@@ -41,6 +41,7 @@ impl NotesWindow {
         ClosingState {
             bounds: window.bounds(),
             nav_collapsed: self.nav_collapsed,
+            list_collapsed: self.list_collapsed,
             editor_mode: self.editor_mode,
             expanded_notebooks: self.expanded.clone(),
             list_width: self.list_width,
@@ -106,6 +107,12 @@ impl NotesWindow {
 
     /// The toolbar button and ⌘⇧L; kept for the session (see `NotesSetup`).
     pub(super) fn toggle_nav(&mut self, cx: &mut Context<Self>) {
+        // With the list hidden the navigation is too: ⌘⇧L brings both back.
+        if std::mem::take(&mut self.list_collapsed) {
+            self.nav_collapsed = false;
+            cx.notify();
+            return;
+        }
         self.nav_collapsed = !self.nav_collapsed;
         if self.nav_collapsed {
             self.cancel_notebook_draft();

@@ -40,6 +40,21 @@ pub fn theme_preset(theme: ThemeId) -> ThemePreset {
             danger: rgb(0xf7768e),
             glass_alpha: 0.55,
         },
+        // Neovim's tokyonight, "moon" style (folke/tokyonight.nvim): its bg, fg, blue, red, and its
+        // selection colour (blue0 blended 40% into bg) for the selected row.
+        ThemeId::TokyoNight => ThemePreset {
+            is_dark: true,
+            tint: [0x22 as f32 / 255., 0x24 as f32 / 255., 0x36 as f32 / 255.],
+            tint_opacity: DEFAULT_TINT_OPACITY,
+            text: [0xc8 as f32 / 255., 0xd3 as f32 / 255., 0xf5 as f32 / 255.],
+            text_muted: rgb(0x828bb8),
+            panel_border: rgba(0x3b4261b3),
+            row_selected_bg: rgba(0x2d3f76e6),
+            accent: rgb(0x82aaff),
+            badge_bg: rgba(0x1e2030cc),
+            danger: rgb(0xff757f),
+            glass_alpha: 0.55,
+        },
         // Neutral greys with an amber accent.
         ThemeId::Graphite => ThemePreset {
             is_dark: true,

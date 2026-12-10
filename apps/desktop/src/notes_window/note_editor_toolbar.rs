@@ -2,24 +2,47 @@
 //! the left, the open note's date in the middle, and on the right its pin and
 //! trash buttons and a new note.
 
-use gpui::{AnyElement, Context, MouseButton, SharedString, div, prelude::*, px, svg};
+use gpui::{AnyElement, Context, MouseButton, SharedString, Window, div, prelude::*, px, svg};
 
 use super::NotesWindow;
 use super::note_filter::NotesFilter;
 use super::note_text_summary::full_date;
-use super::notes_icons::{ARROW_LEFT, ARROW_RIGHT, PIN};
+use super::note_list_pane::LIGHTS_CLEARANCE;
+use super::notes_icons::{ARROW_LEFT, ARROW_RIGHT, COLLAPSE, EXPAND, PIN};
 use super::notes_window_chrome::{render_toolbar_strip, toolbar_button};
 use crate::command_icons::{COMPOSE, TRASH};
 use crate::text_tooltip::TextTooltip;
 
 impl NotesWindow {
+    /// The toolbar's list button and ⌘\: the editor alone, or the list (and navigation) back. Kept for next time.
+    pub(super) fn toggle_list(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.close_popovers();
+        self.list_collapsed = !self.list_collapsed;
+        // The keys were in the list or its search, which are gone: the note takes them.
+        if self.list_collapsed && self.selected_id().is_some() {
+            self.focus_editor(window, cx);
+        }
+        cx.notify();
+    }
+
     /// `has_note`: a note is open (so it can be trashed).
     pub(super) fn render_editor_toolbar(&self, has_note: bool, cx: &mut Context<Self>) -> AnyElement {
         let (theme, strings) = (&self.theme, self.strings());
         let in_trash = self.filter == NotesFilter::Trash;
+        // Hides the list and the navigation (the editor alone), or brings them back.
+        let list_label = if self.list_collapsed { strings.show_list_tooltip } else { strings.hide_list_tooltip };
+        let toggle_list = toolbar_button(
+            "toggle-note-list",
+            if self.list_collapsed { COLLAPSE } else { EXPAND },
+            TextTooltip::new(list_label, Some("⌘\\".into()), theme),
+            theme,
+            cx.listener(|this, _, window, cx| this.toggle_list(window, cx)),
+        );
         let history = div()
             .flex()
             .items_center()
+            .gap(px(2.))
+            .child(toggle_list)
             .child(self.history_button("history-back", ARROW_LEFT, true, cx))
             .child(self.history_button("history-forward", ARROW_RIGHT, false, cx));
         // In the Trash the banner has the buttons (restore, delete for good).
@@ -59,7 +82,9 @@ impl NotesWindow {
             .when_some(updated_at.filter(|_| has_note), |date, at| {
                 date.child(SharedString::from(full_date(at, strings)))
             });
-        render_toolbar_strip().px(px(14.)).child(history).child(date).child(actions).into_any_element()
+        // Alone in the window, the toolbar starts past the traffic lights.
+        let left = if self.list_collapsed { LIGHTS_CLEARANCE } else { 14. };
+        render_toolbar_strip().pl(px(left)).pr(px(14.)).child(history).child(date).child(actions).into_any_element()
     }
 
     /// ⌘⇧P: lit with the accent while the open note is pinned.

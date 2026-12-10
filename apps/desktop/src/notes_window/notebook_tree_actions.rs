@@ -1,7 +1,7 @@
 //! What the sidebar's tree does besides naming: open or close a branch,
 //! choose a notebook's icon, move a notebook under another.
 
-use gpui::Context;
+use gpui::{Context, Focusable, Window};
 
 use super::NotesWindow;
 use super::note_filter::notebook_name_taken;
@@ -20,7 +20,29 @@ impl NotesWindow {
 
     /// A click on a notebook's icon opens its list (or closes it).
     pub(super) fn toggle_icon_picker(&mut self, id: i64, cx: &mut Context<Self>) {
-        self.toggle_popover(NotesPopover::Icons(id), cx);
+        self.toggle_popover(NotesPopover::Icons(Some(id)), cx);
+    }
+
+    /// A click on the icon of the notebook being named: its list opens (or closes); the name keeps the keys.
+    pub(super) fn toggle_draft_icons(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.toggle_popover(NotesPopover::Icons(None), cx);
+        if let Some(draft) = &self.notebook_draft {
+            window.focus(&draft.input.focus_handle(cx), cx);
+        }
+    }
+
+    /// A click in the icon list: notebook `id`'s icon, or (`None`) the one of the notebook being named, kept
+    /// until Enter makes it; the name field gets the keys back.
+    pub(super) fn pick_icon(&mut self, id: Option<i64>, key: &'static str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(id) = id else {
+            self.close_popovers();
+            if let Some(draft) = &mut self.notebook_draft {
+                draft.icon = (key != DEFAULT_KEY).then_some(key);
+                window.focus(&draft.input.focus_handle(cx), cx);
+            }
+            return cx.notify();
+        };
+        self.set_notebook_icon(id, Some(key), cx);
     }
 
     /// The hover button: where can this notebook go?

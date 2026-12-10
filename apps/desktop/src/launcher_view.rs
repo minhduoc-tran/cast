@@ -213,6 +213,7 @@ pub struct LauncherView {
     notes_window_bounds: Option<gpui::Bounds<gpui::Pixels>>,
     /// Whether its navigation column was hidden, for the next time.
     notes_nav_collapsed: bool,
+    notes_list_collapsed: bool,
     /// How the notes window showed its note when it last closed.
     notes_editor_mode: crate::notes_window::EditorMode,
     /// The notebooks left open in the notes window's tree, for this session.
@@ -384,6 +385,7 @@ impl LauncherView {
             notes_window: None,
             notes_window_bounds: None,
             notes_nav_collapsed: false,
+            notes_list_collapsed: false,
             notes_editor_mode: Default::default(),
             notes_expanded_notebooks: std::collections::HashSet::new(),
             notes_list_width: None,

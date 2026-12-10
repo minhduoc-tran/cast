@@ -21,7 +21,7 @@ pub const DEFAULT_FONT_SIZE: f32 = 14.;
 /// Muted text when the text colour is overridden: the same colour, fainter.
 const MUTED_TEXT_ALPHA: f32 = 0.6;
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub struct LauncherTheme {
     pub is_dark: bool,
     pub panel_bg: Rgba,

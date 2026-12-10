@@ -17,6 +17,9 @@ pub const NOTEBOOK: &[u8] =
 pub const PLUS: &[u8] = line_icon!(r#"<path d="M12 5v14M5 12h14"/>"#);
 pub const CHEVRON_DOWN: &[u8] = line_icon!(r#"<path d="M6 9l6 6 6-6"/>"#);
 /// A window with its left column: the sidebar toggle.
+/// The editor alone (list hidden) and back: arrows out, arrows in.
+pub const EXPAND: &[u8] = line_icon!(r#"<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>"#);
+pub const COLLAPSE: &[u8] = line_icon!(r#"<path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/>"#);
 pub const SIDEBAR: &[u8] = line_icon!(r#"<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>"#);
 /// Closed: the notebook has sub-notebooks to open.
 pub const CHEVRON_RIGHT: &[u8] = line_icon!(r#"<path d="M9 6l6 6-6 6"/>"#);

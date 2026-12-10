@@ -5,7 +5,7 @@
 use gpui::{AnyElement, Context, FontWeight, MouseButton, SharedString, Window, div, hsla, prelude::*, px, rgb_to_hsla};
 
 use super::NotesWindow;
-use super::notes_window_chrome::editor_color;
+use super::notes_window_chrome::card_color;
 use super::notes_window_keys::{CancelDelete, ConfirmDelete, DELETE_DIALOG_KEY_CONTEXT};
 
 const CARD_WIDTH: f32 = 360.;
@@ -56,7 +56,7 @@ impl NotesWindow {
             .rounded(px(12.))
             .border_1()
             .border_color(theme.panel_border)
-            .bg(editor_color(theme))
+            .bg(card_color(theme))
             .shadow_lg()
             .child(div().font_weight(FontWeight::SEMIBOLD).child(SharedString::from(dialog.message.clone())))
             .child(

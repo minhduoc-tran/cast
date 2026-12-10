@@ -179,16 +179,25 @@ pub enum ThemeId {
     Midnight,
     Graphite,
     Aurora,
+    /// `tokyo-night` in config.toml: Neovim's tokyonight, "moon" style (LazyVim's default).
+    TokyoNight,
     Light,
 }
 
 impl ThemeId {
-    pub const ALL: [ThemeId; 4] = [ThemeId::Midnight, ThemeId::Graphite, ThemeId::Aurora, ThemeId::Light];
+    pub const ALL: [ThemeId; 5] =
+        [ThemeId::Midnight, ThemeId::Graphite, ThemeId::Aurora, ThemeId::TokyoNight, ThemeId::Light];
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tokyo_night_is_written_in_kebab_case() {
+        let settings: LauncherSettings = toml::from_str("theme = \"tokyo-night\"").unwrap();
+        assert_eq!(settings.theme, ThemeId::TokyoNight);
+    }
 
     #[test]
     fn empty_file_gives_defaults() {

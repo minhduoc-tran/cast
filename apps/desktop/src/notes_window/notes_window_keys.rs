@@ -21,6 +21,8 @@ actions!(notes, [
     NewNotebook,
     MoveToNotebook,
     ToggleSidebar,
+    /// ⌘\: hide the note list (and the navigation) so the editor has the window.
+    ToggleNoteList,
     /// ⌘E: Edit, Split, Preview.
     CycleEditorMode,
     /// ⌘[ and ⌘]: the note opened before / after this one.
@@ -44,6 +46,7 @@ pub fn notes_key_bindings() -> Vec<KeyBinding> {
         KeyBinding::new("cmd-shift-n", NewNotebook, context),
         KeyBinding::new("cmd-shift-m", MoveToNotebook, context),
         KeyBinding::new("cmd-shift-l", ToggleSidebar, context),
+        KeyBinding::new("cmd-\\", ToggleNoteList, context),
         KeyBinding::new("cmd-shift-p", TogglePin, context),
         KeyBinding::new("cmd-shift-s", OpenStatusPicker, context),
         KeyBinding::new("cmd-shift-t", OpenTagPicker, context),

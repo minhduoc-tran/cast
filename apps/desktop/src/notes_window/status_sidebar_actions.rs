@@ -11,6 +11,7 @@ impl NotesWindow {
     /// The Status header's "+": a name field at the top of the section.
     pub(super) fn start_new_status(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.nav_collapsed = false;
+        self.list_collapsed = false;
         self.status_section_open = true;
         self.begin_draft(DraftTarget::NewStatus, String::new(), window, cx);
     }

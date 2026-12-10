@@ -67,7 +67,8 @@ impl GlassCards {
     pub fn layout(&self, rects: &[CardRect]) {
         let mut views = self.views.borrow_mut();
         while views.len() < rects.len() {
-            match new_glass_view_below(self.glass_class, self.container, self.gpui_view, self.tint.get()) {
+            let radius = f64::from(CARD_CORNER_RADIUS);
+            match new_glass_view_below(self.glass_class, self.container, self.gpui_view, self.tint.get(), radius) {
                 Ok(view) => views.push(view),
                 Err(error) => {
                     eprintln!("cast: could not add glass: {error}");
@@ -124,11 +125,14 @@ pub(crate) unsafe fn place(view: *mut AnyObject, rect: Option<CardRect>, contain
     }
 }
 
-fn new_glass_view_below(
+/// A glass view with rounded corners, added under GPUI's view (also the notes window's, see
+/// `macos_window_glass`).
+pub(crate) fn new_glass_view_below(
     glass_class: &AnyClass,
     container: *mut AnyObject,
     gpui_view: *mut AnyObject,
     tint: (f64, f64, f64, f64),
+    corner_radius: f64,
 ) -> Result<*mut AnyObject, String> {
     let view_class = AnyClass::get(c"NSView").ok_or("NSView class not found")?;
     let tint_color = srgb_color(tint).ok_or("NSColor class not found")?;
@@ -141,14 +145,14 @@ fn new_glass_view_below(
         if glass.is_null() {
             return Err("failed to create NSGlassEffectView".into());
         }
-        let _: () = msg_send![glass, setCornerRadius: f64::from(CARD_CORNER_RADIUS)];
+        let _: () = msg_send![glass, setCornerRadius: corner_radius];
         let _: () = msg_send![glass, setTintColor: tint_color];
         // The glass casts a soft shadow past its frame, which shows as a smudge
         // around the cards over light windows: clip it to the rounded card.
         let _: () = msg_send![glass, setWantsLayer: Bool::YES];
         let layer: *mut AnyObject = msg_send![glass, layer];
         if !layer.is_null() {
-            let _: () = msg_send![layer, setCornerRadius: f64::from(CARD_CORNER_RADIUS)];
+            let _: () = msg_send![layer, setCornerRadius: corner_radius];
             let _: () = msg_send![layer, setMasksToBounds: Bool::YES];
         }
 

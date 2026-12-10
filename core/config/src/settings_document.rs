@@ -23,7 +23,7 @@ const COMMENTS: [(&str, &str); 15] = [
     ("hotkey", "Shows and hides the launcher: modifiers, then one key, joined with +."),
     ("clipboard_hotkey", "Opens the clipboard history. Empty: no hotkey."),
     ("language", "\"vi\" or \"en\"."),
-    ("theme", "\"midnight\", \"graphite\", \"aurora\" or \"light\"."),
+    ("theme", "\"midnight\", \"graphite\", \"aurora\", \"tokyo-night\" or \"light\"."),
     (
         "appearance",
         "Fine-tuning on top of the theme (Settings → Appearance): inner_gap, font_name,\n\

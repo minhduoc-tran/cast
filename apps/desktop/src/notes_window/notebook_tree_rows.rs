@@ -4,7 +4,7 @@
 //! buttons: a sub-notebook, move, delete (a double click renames).
 
 use gpui::{
-    AnyElement, Context, MouseButton, MouseDownEvent, SharedString, Stateful, Window, div, prelude::*, px, svg,
+    AnyElement, Context, MouseButton, MouseDownEvent, SharedString, Window, div, prelude::*, px, svg,
 };
 
 use super::NotesWindow;
@@ -15,7 +15,7 @@ use super::notebook_icon_set::glyph;
 use super::notebook_picker_popover::POPOVER_WIDTH;
 use super::notebook_tree::{TreeRow, flatten, flatten_all, subtree};
 use super::notes_popover::NotesPopover;
-use super::notes_icons::{ARROW_RIGHT, ARROW_UP, CHEVRON_DOWN, CHEVRON_RIGHT, NOTEBOOK, PLUS};
+use super::notes_icons::{ARROW_RIGHT, ARROW_UP, CHEVRON_DOWN, CHEVRON_RIGHT, PLUS};
 use super::notes_nav_sidebar::{NavRowKey, nav_indent};
 use crate::command_icons::TRASH;
 use crate::text_tooltip::TextTooltip;
@@ -42,12 +42,27 @@ impl NotesWindow {
         elements
     }
 
-    /// The row holding the name being typed for a new notebook.
-    fn draft_row(&self, depth: usize, _cx: &mut Context<Self>) -> Stateful<gpui::Div> {
+    /// The row holding the name being typed for a new notebook; a click on its icon chooses another, under it.
+    fn draft_row(&self, depth: usize, cx: &mut Context<Self>) -> gpui::Div {
         let theme = &self.theme;
         let spacer = div().flex_none().w(px(14.));
-        let icon = svg().data(NOTEBOOK).flex_none().size(px(16.)).text_color(theme.text_muted);
-        self.nav_frame("nav-new", true).pl(px(nav_indent(depth))).child(spacer).child(icon).child(self.name_field())
+        let chosen = self.notebook_draft.as_ref().and_then(|draft| draft.icon);
+        let icon = div()
+            .id("nav-new-icon")
+            .flex_none()
+            .p(px(1.))
+            .rounded(px(4.))
+            .cursor_pointer()
+            .hover(|icon| icon.bg(theme.badge_bg))
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_click(cx.listener(|this, _, window, cx| this.toggle_draft_icons(window, cx)))
+            .child(svg().data(glyph(chosen)).size(px(16.)).text_color(theme.text_muted));
+        let row = self.nav_frame("nav-new", true).pl(px(nav_indent(depth))).child(spacer).child(icon);
+        let mut wrapper = div().flex_none().flex().flex_col().child(row.child(self.name_field()));
+        if self.popover == Some(NotesPopover::Icons(None)) {
+            wrapper = wrapper.child(self.render_icon_picker(None, chosen, cx));
+        }
+        wrapper
     }
 
     fn render_notebook_row(&self, tree: TreeRow, count: usize, cx: &mut Context<Self>) -> AnyElement {
@@ -142,8 +157,8 @@ impl NotesWindow {
             .child(trailing);
 
         let mut wrapper = div().flex_none().flex().flex_col().child(row);
-        if self.popover == Some(NotesPopover::Icons(id)) {
-            wrapper = wrapper.child(self.render_icon_picker(id, notebook.icon.as_deref(), cx));
+        if self.popover == Some(NotesPopover::Icons(Some(id))) {
+            wrapper = wrapper.child(self.render_icon_picker(Some(id), notebook.icon.as_deref(), cx));
         }
         if self.popover == Some(NotesPopover::MoveNotebook(id)) {
             wrapper = wrapper.child(self.render_move_list(id, cx));

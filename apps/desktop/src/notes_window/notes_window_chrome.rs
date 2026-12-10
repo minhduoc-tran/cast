@@ -26,6 +26,7 @@ pub fn unix_now() -> i64 {
 pub struct ClosingState {
     pub bounds: Bounds<Pixels>,
     pub nav_collapsed: bool,
+    pub list_collapsed: bool,
     pub editor_mode: EditorMode,
     pub expanded_notebooks: HashSet<i64>,
     pub list_width: Option<f32>,
@@ -40,26 +41,26 @@ pub fn hand_back(launcher_window: WindowHandle<LauncherView>, state: ClosingStat
     });
 }
 
+/// Over other apps' windows until it is closed (the red button, ⌘W, Esc, ‹): a click in another app no longer
+/// buries it behind that app's windows, and with no Dock icon there was no clicking it back.
 #[cfg(target_os = "macos")]
 pub fn setup_native_window(window: &mut Window, is_dark: bool) {
-    use crate::macos_native_window::{follow_active_space, set_window_appearance};
-    let results = [follow_active_space(window), set_window_appearance(window, is_dark)];
+    use crate::macos_native_window::{float_above_other_apps, follow_active_space, set_window_appearance};
+    let results = [follow_active_space(window), set_window_appearance(window, is_dark), float_above_other_apps(window)];
     for error in results.into_iter().filter_map(Result::err) {
         eprintln!("cast: notes window: {error}");
     }
 }
 
-/// The editor's and the note list's background: the card colour, made solid.
-pub fn editor_color(theme: &LauncherTheme) -> Rgba {
-    theme.solid(theme.panel_bg)
+/// Over the window's background, the navigation column: a step lighter in the dark and darker in the light.
+pub fn nav_color(theme: &LauncherTheme) -> Rgba {
+    let shade = if theme.is_dark { 1. } else { 0. };
+    Rgba::new(shade, shade, shade, 0.04)
 }
 
-/// The navigation column's: the editor's, a step lighter in the dark and
-/// darker in the light.
-pub fn nav_color(theme: &LauncherTheme) -> Rgba {
-    let (base, target, amount) = (editor_color(theme), if theme.is_dark { 1. } else { 0. }, 0.04);
-    let mix = |channel: f32| channel + (target - channel) * amount;
-    Rgba::new(mix(base.color.red), mix(base.color.green), mix(base.color.blue), 1.)
+/// Cards drawn over the notes (the delete question): solid, to read on whatever is behind.
+pub fn card_color(theme: &LauncherTheme) -> Rgba {
+    theme.solid(theme.panel_bg)
 }
 
 /// A press on a toolbar strip moves the window; a double press zooms it,

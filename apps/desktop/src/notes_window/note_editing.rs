@@ -190,6 +190,8 @@ impl NotesWindow {
     /// ⌘F. A status or tag list open closes: its keys (Enter, ↑↓) must not follow the focus.
     pub(super) fn focus_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.close_popovers();
+        // The search box is in the list.
+        self.list_collapsed = false;
         window.focus(&self.search_input.focus_handle(cx), cx);
         cx.notify();
     }
