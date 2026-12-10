@@ -5,6 +5,9 @@
 //! - `open`: time to the first frame, then switches between the big note and others.
 //! - `typing`: types 200 characters into the middle of the big note, in Split mode.
 //! - `scroll`: scrolls the note list through the 1,000 notes.
+//! - `hover`: on the big note, in Edit mode, hovers a sidebar row on and off (a re-render with nothing changed).
+//! - `select`: on the big note, in Preview, presses and drags down the text; the report ends with what got selected.
+//! - `confirm`: asks to move the big note to the Trash and leaves the alert up a while (nothing is answered).
 //! - `idle`: opens the window and leaves it (measure with `ps` and `footprint`).
 //!
 //! Each step is one frame-spaced action; the report goes to `$TMPDIR/cast-bench-notes-<mode>.txt`.
@@ -13,7 +16,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use gpui::{App, Entity, Window};
+use gpui::{App, Entity, Window, px};
 
 use super::notes_bench_report::{cpu_time, draw_and_cpu, spread};
 use super::{EditorMode, NotesWindow};
@@ -22,6 +25,8 @@ const TYPED_CHARS: usize = 200;
 const SWITCHES: usize = 60;
 const SCROLL_FRAMES: usize = 400;
 const SCROLL_STEP: f32 = 40.;
+const HOVERS: usize = 60;
+const SELECT_DRAGS: usize = 12;
 
 #[derive(Default)]
 struct Bench {
@@ -35,6 +40,8 @@ struct Bench {
     steps_started: Option<Instant>,
     step: usize,
     caret: usize,
+    /// A line for the end of the report.
+    note: String,
     cpu_start: Duration,
     draw_before: Option<gpui::profiler::FrameDurationSnapshot>,
 }
@@ -80,6 +87,12 @@ async fn drive(
             if bench.borrow().mode == "idle" && matches!(wanted.as_str(), "preview" | "split") {
                 let mode = if wanted == "split" { EditorMode::Split } else { EditorMode::Preview };
                 this.set_editor_mode(mode, window, cx);
+            }
+            if bench.borrow().mode == "select" {
+                this.set_editor_mode(EditorMode::Preview, window, cx);
+            }
+            if bench.borrow().mode == "hover" {
+                this.set_editor_mode(EditorMode::Edit, window, cx);
             }
             if bench.borrow().mode == "typing" {
                 // Split, unless `CAST_BENCH_EDITOR_MODE=edit`.
@@ -140,7 +153,7 @@ fn draws(window: &Window) -> u64 {
 }
 
 /// One action of the mode; `false` once there are none left.
-fn step(b: &mut Bench, view: &Entity<NotesWindow>, _window: &mut Window, cx: &mut App) -> bool {
+fn step(b: &mut Bench, view: &Entity<NotesWindow>, window: &mut Window, cx: &mut App) -> bool {
     let k = b.step;
     b.step += 1;
     match b.mode.as_str() {
@@ -177,6 +190,46 @@ fn step(b: &mut Bench, view: &Entity<NotesWindow>, _window: &mut Window, cx: &mu
             view.update(cx, |_, cx| cx.notify());
             true
         }
+        "select" if k < SELECT_DRAGS => {
+            // From a third of the way into the preview column, down 30 px a step.
+            let size = window.viewport_size();
+            let at = gpui::point(size.width - px(360.) + px(k as f32 * 9.), px(140. + 30. * k as f32));
+            view.update(cx, |this, cx| {
+                let Some(open) = &this.open_note else { return };
+                if k == 0 {
+                    open.preview_selection.press(at, false, 1);
+                } else {
+                    open.preview_selection.drag(at);
+                }
+                if k + 1 == SELECT_DRAGS {
+                    open.preview_selection.release();
+                    let text = open.preview_selection.selected_text().unwrap_or_default();
+                    let start = text.chars().take(80).collect::<String>();
+                    b.note = format!("selected {} bytes, starts: {start:?}\n", text.len());
+                }
+                cx.notify();
+            });
+            true
+        }
+        "confirm" if k < 40 => {
+            if k == 0 {
+                let id = view.read(cx).selected_id();
+                view.update(cx, |this, cx| {
+                    if let Some(id) = id {
+                        this.ask_to_delete(super::delete_confirm_dialog::DeleteRequest::NoteToTrash(id), window, cx);
+                    }
+                });
+            }
+            true
+        }
+        "hover" if k < HOVERS => {
+            let row = k.is_multiple_of(2).then_some(super::notes_nav_sidebar::NavRowKey::Tag(-1));
+            view.update(cx, |this, cx| {
+                this.hovered_nav_row = row;
+                cx.notify();
+            });
+            true
+        }
         _ => false,
     }
 }
@@ -190,6 +243,7 @@ fn finish(b: &Bench, window: &Window) {
     if let Some(before) = &b.draw_before {
         text += &draw_and_cpu(window, before, b.cpu_start);
     }
+    text += &b.note;
     print!("{text}");
     let _ = std::fs::write(std::env::temp_dir().join(format!("cast-bench-notes-{}.txt", b.mode)), text);
 }

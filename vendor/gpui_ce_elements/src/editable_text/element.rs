@@ -262,7 +262,6 @@ impl EditableTextActionElement<EditableTextState> for EditableTextElement {
 struct PrelayoutState {
     state: Entity<EditableTextState>,
     prev_layout_state: EditableTextLayoutState,
-    prev_layout_key: Option<EditableTextLayoutKey>,
     storage_version: u16,
     show_placeholder: bool,
     text: Option<SharedString>,
@@ -277,6 +276,8 @@ struct PrelayoutState {
 #[doc(hidden)]
 pub struct LayoutState {
     layout_id: LayoutId,
+    /// The text's own node, inside the padding: its width is the one the text wraps at (cast).
+    text_layout_id: Option<LayoutId>,
     state: Entity<EditableTextState>,
     caret: Entity<Caret>,
 }
@@ -405,7 +406,6 @@ impl Element for EditableTextElement {
             let prelayout = PrelayoutState {
                 state: entity.clone(),
                 prev_layout_state: state.layout_data.state,
-                prev_layout_key: state.layout_data.layout_key.clone(),
                 show_placeholder,
                 storage_version: state.version(),
                 text,
@@ -434,15 +434,17 @@ impl Element for EditableTextElement {
             });
         }
 
+        let mut text_node = None;
         let layout_id = self.interactivity.request_layout(
             global_id,
             inspector_id,
             window,
             cx,
             |style, window, cx| {
-                window.with_text_style(style.text_style().cloned(), move |window| {
+                window.with_text_style(style.text_style().cloned(), |window| {
                     let text_layout_id =
                         prelayout.perform_text_layout(style.effective_unicode_bidi(), window);
+                    text_node = Some(text_layout_id);
                     window.request_layout(style.clone(), Some(text_layout_id), cx)
                 })
             },
@@ -453,6 +455,7 @@ impl Element for EditableTextElement {
             layout_id,
             LayoutState {
                 layout_id,
+                text_layout_id: text_node,
                 state: entity,
                 caret,
             },
@@ -472,6 +475,11 @@ impl Element for EditableTextElement {
 
         // should reflect the text content layout size of the stored text,
         // so that scrolling can take it into account during prepaint.
+        // The last measure run may have been a probe: paint the document shaped at the final width (cast).
+        let text_width = request_layout
+            .text_layout_id
+            .map_or(bounds.size.width, |id| window.parent_relative_layout_bounds(id).size.width);
+        request_layout.state.update(cx, |state, _| state.layout_data.adopt_shaped_width(text_width));
         let (content_size, focus_handle) = {
             let state = request_layout.state.read(cx);
             let content_size = state.layout_data.state.size.unwrap_or_else(|| bounds.size);
@@ -506,14 +514,13 @@ impl Element for EditableTextElement {
                     bounds.size.height -= padding.top + padding.bottom;
                     bounds
                 };
-                let node_width = bounds.size.width;
                 request_layout.state.update(cx, |state, cx| {
                     // while gpui tracks scroll_offset with negative values,
                     // this is converted into positive for usage with bounds
                     state.layout_data.scroll_bounds =
                         Bounds::new(-scroll_offset, inner_bounds.size);
                     state.layout_data.text_origin = inner_bounds.origin;
-                    state.flag_stale_wrap(node_width, cx);
+                    state.flag_stale_wrap(text_width, cx);
                 });
                 let document_offset = request_layout.state.read(cx).layout_data.document_offset;
                 InteractivityPrepaint {
@@ -818,12 +825,12 @@ impl PrelayoutState {
                     unicode_bidi,
                 };
 
-                if let Some(size) = self.prev_layout_state.size
-                    && !self.prev_layout_state.stale
-                    && truncation.width.is_none()
-                    && self.storage_version == self.prev_layout_state.last_seen_storage_version
-                    && self.prev_layout_state.options == options
-                    && self.prev_layout_key.as_ref() == Some(&layout_key)
+                // Already shaped for these inputs, by this pass's other run or the last pass (cast): make that
+                // document the current one, so the size returned and the document painted agree.
+                if truncation.width.is_none()
+                    && let Some(size) = self.state.update(cx, |state, _| {
+                        state.layout_data.adopt_shaped(&options, self.storage_version, &layout_key)
+                    })
                 {
                     return size;
                 }
@@ -876,9 +883,11 @@ impl PrelayoutState {
                         options,
                         wraps: !matches!(text_style.white_space, gpui::WhiteSpace::Nowrap),
                         stale: false,
+                        // Counted where `stale` is set (`flag_stale_wrap`), so adopting a cached document counts too.
                         relayouts: match self.prev_layout_state {
-                            prev if prev.stale => prev.relayouts.saturating_add(1),
-                            prev if prev.last_seen_storage_version == self.storage_version => prev.relayouts,
+                            prev if prev.stale || prev.last_seen_storage_version == self.storage_version => {
+                                prev.relayouts
+                            }
                             _ => 0,
                         },
                     },
@@ -887,13 +896,19 @@ impl PrelayoutState {
                     document_offset,
                     next_scroll_offset: initial_scroll,
                     layout_key: Some(layout_key.clone()),
+                    shaped: Vec::new(),
                 };
 
                 // Update the state for use in prepaint, paint, and action handlers.
                 // request_measured_layout caches this scope for processing later
                 // between layout and prepaint, so we cannot copy or move these values to the outer scope.
+                let cacheable = truncation.width.is_none();
                 self.state.update(cx, move |state, cx| {
+                    let previous = std::mem::take(&mut state.layout_data.shaped);
                     state.layout_data = layout_data;
+                    if cacheable {
+                        state.layout_data.remember_shaped(previous);
+                    }
                     if state.layout_data.next_scroll_offset.is_some() {
                         cx.notify();
                     }
