@@ -38,6 +38,7 @@ impl NotesWindow {
         };
         open.dirty = false;
         open.preview.replace(None);
+        open.preview_selection.clear();
         let (id, title, body) = (open.id, open.title_input.read(cx).as_str(), open.input.read(cx).as_str());
         let Some(index) = self.notes.iter().position(|note| note.stored.id == id) else {
             return;

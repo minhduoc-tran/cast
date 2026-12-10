@@ -64,12 +64,12 @@ impl NotesWindow {
             title_input,
             input,
             preview: RefCell::new(None),
+            preview_selection: Default::default(),
             dirty: false,
             save_task: None,
             _title_changes: title_changes,
             _changes: changes,
         });
-        self.trash_arm = None;
         self.reset_quick_insert();
         match cause {
             SelectCause::User => self.history.visit(id),
@@ -196,7 +196,6 @@ impl NotesWindow {
 
     /// A click on a row: it opens, and the list takes the keys.
     pub(super) fn click_note(&mut self, id: i64, window: &mut Window, cx: &mut Context<Self>) {
-        self.armed_delete = None;
         self.close_popovers();
         self.select(id, cx);
         window.focus(&self.focus, cx);

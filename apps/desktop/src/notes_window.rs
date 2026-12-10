@@ -35,6 +35,7 @@ mod note_history;
 mod note_list_pane;
 mod note_list_resize;
 mod note_list_row;
+mod preview_selection_actions;
 mod note_text_summary;
 mod notebook_editing;
 mod notebook_icon_picker;
@@ -53,6 +54,8 @@ mod notes_window_keys;
 mod notes_window_open;
 mod notes_window_render;
 mod trash_actions;
+mod delete_confirm_dialog;
+mod delete_dialog_view;
 mod trash_banner;
 mod note_list_header;
 mod note_meta_row;
@@ -92,7 +95,6 @@ use note_filter::{NoteEntry, NotesFilter};
 use note_history::NoteHistory;
 use notes_popover::NotesPopover;
 use notebook_editing::NotebookDraft;
-use trash_actions::TrashArm;
 pub use notes_window_chrome::ClosingState;
 pub use notes_window_keys::notes_key_bindings;
 use notes_window_chrome::hand_back;
@@ -126,6 +128,8 @@ struct OpenNote {
     input: Entity<EditableTextState>,
     /// The text parsed for the preview; dropped when the text changes.
     preview: RefCell<Option<Rc<Vec<Block>>>>,
+    /// What is selected in the preview (see `markdown_preview::PreviewSelection`).
+    preview_selection: Rc<markdown_preview::PreviewSelection>,
     /// A field changed since the note was last saved (see `note_flush_saving`).
     dirty: bool,
     /// The timer that saves it once typing pauses.
@@ -149,14 +153,8 @@ pub struct NotesWindow {
     editor_mode: EditorMode,
     /// A notebook's name being typed, in the navigation column.
     notebook_draft: Option<NotebookDraft>,
-    /// The notebook whose trash button was pressed once.
-    armed_delete: Option<i64>,
-    /// The same for a tag.
-    armed_tag_delete: Option<i64>,
     /// The sidebar row under the pointer, which shows its buttons instead of its count.
     hovered_nav_row: Option<notes_nav_sidebar::NavRowKey>,
-    /// What the Trash's buttons were pressed once for.
-    trash_arm: Option<TrashArm>,
     /// The notes opened by the user, for ⌘[ and ⌘].
     history: NoteHistory,
     /// The notebooks shown open in the tree.
@@ -174,8 +172,6 @@ pub struct NotesWindow {
     tags: Vec<StoredTag>,
     /// By position: the built-ins, then the ones the user added.
     statuses: Vec<StoredStatus>,
-    /// The status whose trash button was pressed once.
-    armed_status_delete: Option<i64>,
     /// The tag list's filter field.
     tag_input: Entity<EditableTextState>,
     /// The sidebar's Status and Tags sections are unfolded.
@@ -187,6 +183,11 @@ pub struct NotesWindow {
     open_note: Option<OpenNote>,
     /// The list's: focused, ↑↓ Enter and ⌫ act on the selected note.
     focus: FocusHandle,
+    /// The preview's, after a press in it: ⌘C copies what is selected there, ⌘A selects all of it.
+    preview_focus: FocusHandle,
+    /// The delete question over the window, while it is up, and its keys' focus.
+    delete_dialog: Option<delete_confirm_dialog::DeleteDialog>,
+    delete_dialog_focus: FocusHandle,
     list_scroll: UniformListScrollHandle,
     /// After ⌘⌫ deleted a note, until a key is let go: a held key repeats,
     /// and each repeat would delete the next note.
@@ -246,10 +247,7 @@ impl NotesWindow {
             nav_collapsed: setup.nav_collapsed,
             editor_mode: setup.editor_mode,
             notebook_draft: None,
-            armed_delete: None,
-            armed_tag_delete: None,
             hovered_nav_row: None,
-            trash_arm: None,
             history: NoteHistory::default(),
             expanded: setup.expanded_notebooks,
             list_width: setup.list_width,
@@ -259,7 +257,6 @@ impl NotesWindow {
             quick_insert: Default::default(),
             tags,
             statuses,
-            armed_status_delete: None,
             tag_input,
             status_section_open: true,
             tags_section_open: true,
@@ -267,6 +264,9 @@ impl NotesWindow {
             query: String::new(),
             open_note: None,
             focus: cx.focus_handle(),
+            preview_focus: cx.focus_handle(),
+            delete_dialog: None,
+            delete_dialog_focus: cx.focus_handle(),
             list_scroll: UniformListScrollHandle::new(),
             awaits_key_release: false,
             theme: setup.theme,

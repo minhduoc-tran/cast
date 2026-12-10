@@ -53,7 +53,6 @@ impl NotesWindow {
             _ => false,
         };
         self.popover = (!same).then_some(popover);
-        self.armed_delete = None;
         cx.notify();
     }
 

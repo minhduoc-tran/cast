@@ -8,6 +8,7 @@ use gpui::{
 };
 
 use super::NotesWindow;
+use super::delete_confirm_dialog::DeleteRequest;
 use super::note_filter::{NotesFilter, notebook_name_taken};
 use super::notebook_editing::DraftTarget;
 use super::notebook_icon_set::glyph;
@@ -56,7 +57,6 @@ impl NotesWindow {
             return div().into_any_element();
         };
         let filter = NotesFilter::Notebook(id);
-        let armed = self.armed_delete == Some(id);
         let renaming = self.notebook_draft.as_ref().is_some_and(|draft| draft.target == DraftTarget::Rename(id));
         let row = self
             .nav_frame(("nav-notebook", id as u64), self.filter == filter || renaming)
@@ -104,7 +104,9 @@ impl NotesWindow {
                 .child(svg().data(glyph).size(px(14.)).text_color(if danger { theme.danger } else { theme.text_muted }))
         };
         let delete = hover_button("delete-notebook", TRASH, strings.delete_notebook_tooltip, true)
-            .on_click(cx.listener(move |this, _, _, cx| this.press_delete_notebook(id, cx)));
+            .on_click(cx.listener(move |this, _, window, cx| {
+                this.ask_to_delete(DeleteRequest::Notebook(id), window, cx)
+            }));
         let on_press = move |event: &MouseDownEvent, window: &mut Window, this: &mut Self, cx: &mut Context<Self>| {
             if event.click_count == 2 {
                 this.start_rename(id, window, cx);
@@ -112,19 +114,7 @@ impl NotesWindow {
                 this.set_filter(filter, cx);
             }
         };
-        let trailing = if armed {
-            let label = match count {
-                0 => strings.confirm_delete.to_owned(),
-                count => strings.confirm_delete_notes.replace("{}", &count.to_string()),
-            };
-            div()
-                .flex_none()
-                .flex()
-                .items_center()
-                .gap(px(2.))
-                .child(div().text_size(theme.text_small()).text_color(theme.danger).child(label))
-                .child(delete)
-        } else if hovered {
+        let trailing = if hovered {
             div()
                 .flex_none()
                 .flex()

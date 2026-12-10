@@ -1,20 +1,13 @@
 //! The Trash's actions: a note goes there (⌘⌫, the toolbar), comes back,
-//! or goes for good; every irreversible one asks with a second press.
+//! or goes for good; each asks first (see `delete_confirm_dialog`), but a blank note just goes.
 
 use gpui::{Context, Window};
 
 use super::NotesWindow;
+use super::delete_confirm_dialog::DeleteRequest;
 use super::note_editing::{SelectCause, is_blank};
 use super::note_filter::{NotesFilter, neighbour_after_leaving};
 use super::notes_window_chrome::unix_now;
-
-/// What a Trash button was pressed once for; the next press does it.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum TrashArm {
-    /// Delete this note permanently.
-    Note(i64),
-    EmptyTrash,
-}
 
 impl NotesWindow {
     /// ⌘⌫ and the toolbar: the open note goes to the Trash (a blank one is
@@ -24,10 +17,17 @@ impl NotesWindow {
             return;
         };
         if self.filter == NotesFilter::Trash {
-            return self.press_delete_permanently(id, window, cx);
+            return self.ask_to_delete(DeleteRequest::NotePermanently(id), window, cx);
         }
         self.flush_open_note(cx);
-        let blank = self.note(id).is_some_and(|note| is_blank(&note.stored));
+        if self.note(id).is_some_and(|note| is_blank(&note.stored)) {
+            return self.remove_note(id, true, window, cx);
+        }
+        self.ask_to_delete(DeleteRequest::NoteToTrash(id), window, cx);
+    }
+
+    /// Note `id` goes to the Trash, or, `blank`, is just dropped.
+    pub(super) fn remove_note(&mut self, id: i64, blank: bool, window: &mut Window, cx: &mut Context<Self>) {
         let done = if blank { self.store.delete(id).map(drop) } else { self.store.trash(id).map(drop) };
         if let Err(error) = done {
             return eprintln!("cast: could not remove the note: {error}");
@@ -58,12 +58,8 @@ impl NotesWindow {
         self.leave_note(id, &visible, window, cx);
     }
 
-    /// First press asks, the second deletes the note for good.
-    pub(super) fn press_delete_permanently(&mut self, id: i64, window: &mut Window, cx: &mut Context<Self>) {
-        if self.trash_arm != Some(TrashArm::Note(id)) {
-            self.trash_arm = Some(TrashArm::Note(id));
-            return cx.notify();
-        }
+    /// Deletes note `id` (in the Trash) for good.
+    pub(super) fn delete_permanently(&mut self, id: i64, window: &mut Window, cx: &mut Context<Self>) {
         if let Err(error) = self.store.delete(id) {
             return eprintln!("cast: could not delete the note: {error}");
         }
@@ -73,12 +69,8 @@ impl NotesWindow {
         self.leave_note(id, &visible, window, cx);
     }
 
-    /// The list header's button: first press asks, the second empties the Trash.
-    pub(super) fn press_empty_trash(&mut self, cx: &mut Context<Self>) {
-        if self.trash_arm != Some(TrashArm::EmptyTrash) {
-            self.trash_arm = Some(TrashArm::EmptyTrash);
-            return cx.notify();
-        }
+    /// Deletes every note in the Trash for good.
+    pub(super) fn empty_trash(&mut self, cx: &mut Context<Self>) {
         if let Err(error) = self.store.empty_trash() {
             return eprintln!("cast: could not empty the Trash: {error}");
         }
@@ -87,7 +79,6 @@ impl NotesWindow {
         self.notes.retain(|note| note.stored.deleted_at.is_none());
         self.invalidate_counts();
         gone.into_iter().for_each(|id| self.history.forget(id));
-        self.trash_arm = None;
         self.open_note = None;
         self.reselect(cx);
     }
@@ -96,7 +87,6 @@ impl NotesWindow {
     /// below it (above, at the end) opens, and the list takes the keys.
     fn leave_note(&mut self, id: i64, visible: &[i64], window: &mut Window, cx: &mut Context<Self>) {
         self.history.forget(id);
-        self.trash_arm = None;
         self.open_note = None;
         if let Some(next) = neighbour_after_leaving(visible, id) {
             self.select_as(next, SelectCause::Auto, cx);

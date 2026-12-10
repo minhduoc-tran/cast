@@ -1,6 +1,6 @@
 //! Making, renaming and deleting notebooks from the navigation column: a
 //! name field in the row (Enter keeps it, Esc drops it, an empty or taken
-//! name stays open with a red border) and a delete that takes two presses
+//! name stays open with a red border) and a delete, once confirmed
 //! (its sub-notebooks go with it, and every note in them to the Trash).
 
 use std::collections::HashSet;
@@ -57,8 +57,6 @@ impl NotesWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.armed_delete = None;
-        self.armed_status_delete = None;
         self.close_popovers();
         let input = cx.new(|cx| {
             let mut input = EditableTextState::new(StringStorage::from(name.as_str()), cx);
@@ -155,14 +153,8 @@ impl NotesWindow {
         self.refresh_scope();
     }
 
-    /// The trash button: the first press asks ("Delete?"), the second
-    /// deletes. The notebook's notes go to the Trash.
-    pub(super) fn press_delete_notebook(&mut self, id: i64, cx: &mut Context<Self>) {
-        if self.armed_delete != Some(id) {
-            self.armed_delete = Some(id);
-            return cx.notify();
-        }
-        self.armed_delete = None;
+    /// Deletes notebook `id` and its sub-notebooks; their notes go to the Trash.
+    pub(super) fn delete_notebook(&mut self, id: i64, cx: &mut Context<Self>) {
         if let Err(error) = self.store.delete_notebook(id) {
             eprintln!("cast: could not delete the notebook: {error}");
             return cx.notify();

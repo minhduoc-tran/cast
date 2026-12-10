@@ -1,17 +1,16 @@
 //! The strip over a trashed note: it says so, and offers Restore and
-//! Delete Permanently (the second asks again).
+//! Delete Permanently (which asks first).
 
 use gpui::{AnyElement, Context, MouseButton, SharedString, div, prelude::*, px, svg};
 
 use super::NotesWindow;
 use super::notes_icons::RESTORE;
-use super::trash_actions::TrashArm;
+use super::delete_confirm_dialog::DeleteRequest;
 use crate::command_icons::TRASH;
 
 impl NotesWindow {
     pub(super) fn render_trash_banner(&self, id: i64, cx: &mut Context<Self>) -> AnyElement {
         let (theme, strings) = (&self.theme, self.strings());
-        let armed = self.trash_arm == Some(TrashArm::Note(id));
         let button = |key: &'static str, glyph: &'static [u8], label: &'static str, color| {
             div()
                 .id(key)
@@ -30,7 +29,6 @@ impl NotesWindow {
                 .child(svg().data(glyph).flex_none().size(px(14.)).text_color(color))
                 .child(SharedString::from(label))
         };
-        let delete_label = if armed { strings.confirm_delete_permanently } else { strings.delete_permanently };
         div()
             .flex_none()
             .mx(px(26.))
@@ -49,8 +47,9 @@ impl NotesWindow {
                     .on_click(cx.listener(|this, _, window, cx| this.restore_selected(window, cx))),
             )
             .child(
-                button("trash-delete-forever", TRASH, delete_label, theme.danger)
-                    .on_click(cx.listener(move |this, _, window, cx| this.press_delete_permanently(id, window, cx))),
+                button("trash-delete-forever", TRASH, strings.delete_permanently, theme.danger).on_click(cx.listener(
+                    move |this, _, window, cx| this.ask_to_delete(DeleteRequest::NotePermanently(id), window, cx),
+                )),
             )
             .into_any_element()
     }

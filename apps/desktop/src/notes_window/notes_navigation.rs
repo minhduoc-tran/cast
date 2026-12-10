@@ -18,10 +18,6 @@ impl NotesWindow {
     /// A click on All Notes, the Inbox or a notebook.
     pub(super) fn set_filter(&mut self, filter: NotesFilter, cx: &mut Context<Self>) {
         self.cancel_notebook_draft();
-        self.armed_delete = None;
-        self.armed_tag_delete = None;
-        self.armed_status_delete = None;
-        self.trash_arm = None;
         self.close_popovers();
         self.filter = filter;
         if let NotesFilter::Notebook(id) = filter {
@@ -113,7 +109,6 @@ impl NotesWindow {
         self.nav_collapsed = !self.nav_collapsed;
         if self.nav_collapsed {
             self.cancel_notebook_draft();
-            self.armed_delete = None;
         }
         cx.notify();
     }

@@ -12,6 +12,7 @@ impl Render for NotesWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = &self.theme;
         div()
+            .relative()
             .key_context(NOTES_KEY_CONTEXT)
             .track_focus(&self.focus)
             .size_full()
@@ -88,11 +89,17 @@ impl Render for NotesWindow {
                 let this = cx.entity().downgrade();
                 move |event, phase, _, window, cx| {
                     if phase == DispatchPhase::Capture {
-                        let _ = this.update(cx, |this, cx| this.on_list_edge_drag(event, window, cx));
+                        let _ = this.update(cx, |this, cx| {
+                            this.on_list_edge_drag(event, window, cx);
+                            this.on_preview_drag(event, cx);
+                        });
                     }
                 }
             })
-            .capture_any_mouse_up(cx.listener(Self::on_list_edge_release))
+            .capture_any_mouse_up(cx.listener(|this, event, window, cx| {
+                this.on_preview_release();
+                this.on_list_edge_release(event, window, cx);
+            }))
             .on_key_up(cx.listener(|this, _, _, _| this.awaits_key_release = false))
             .on_action(cx.listener(|this, _: &DeleteNote, window, cx| {
                 if !std::mem::replace(&mut this.awaits_key_release, true) {
@@ -110,5 +117,6 @@ impl Render for NotesWindow {
             .child(self.render_list_pane(window, cx))
             .child(self.render_list_resize_edge(cx))
             .child(self.render_editor_pane(window, cx))
+            .children(self.render_delete_dialog(window, cx))
     }
 }

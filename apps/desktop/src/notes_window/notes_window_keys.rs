@@ -3,6 +3,8 @@
 use gpui::{KeyBinding, actions};
 
 pub const NOTES_KEY_CONTEXT: &str = "NotesWindow";
+/// The delete question's (see `delete_dialog_view`): inside the window's, so its Return and Esc win.
+pub const DELETE_DIALOG_KEY_CONTEXT: &str = "NotesDeleteDialog";
 
 actions!(notes, [
     NewNote,
@@ -28,6 +30,9 @@ actions!(notes, [
     TogglePin,
     OpenStatusPicker,
     OpenTagPicker,
+    /// Return and Esc in the delete question.
+    ConfirmDelete,
+    CancelDelete,
 ]);
 
 pub fn notes_key_bindings() -> Vec<KeyBinding> {
@@ -53,5 +58,7 @@ pub fn notes_key_bindings() -> Vec<KeyBinding> {
         KeyBinding::new("enter", EditNote, context),
         KeyBinding::new("escape", GoBack, context),
         KeyBinding::new("cmd-w", CloseNotes, context),
+        KeyBinding::new("enter", ConfirmDelete, Some(DELETE_DIALOG_KEY_CONTEXT)),
+        KeyBinding::new("escape", CancelDelete, Some(DELETE_DIALOG_KEY_CONTEXT)),
     ]
 }

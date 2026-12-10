@@ -12,25 +12,28 @@ use super::preview_blocks::code_block;
 pub(super) fn mermaid_block(source: &str, cx: &PreviewCx) -> AnyElement {
     let theme = &cx.theme;
     match cx.diagrams.get(source) {
-        DiagramState::Ready(diagram) => div()
-            .w_full()
-            .flex()
-            .justify_center()
-            .child(
-                img(diagram.image)
-                    .w(px(diagram.width))
-                    .max_w_full()
-                    .aspect_ratio(diagram.width / diagram.height)
-                    .object_fit(ObjectFit::Contain),
-            )
-            .into_any_element(),
-        DiagramState::Pending => code_block(source, theme),
+        DiagramState::Ready(diagram) => {
+            cx.skipped_text();
+            div()
+                .w_full()
+                .flex()
+                .justify_center()
+                .child(
+                    img(diagram.image)
+                        .w(px(diagram.width))
+                        .max_w_full()
+                        .aspect_ratio(diagram.width / diagram.height)
+                        .object_fit(ObjectFit::Contain),
+                )
+                .into_any_element()
+        }
+        DiagramState::Pending => code_block(source, cx),
         DiagramState::Failed(message) => div()
             .w_full()
             .flex()
             .flex_col()
             .gap(px(4.))
-            .child(code_block(source, theme))
+            .child(code_block(source, cx))
             .child(
                 div()
                     .text_size(theme.text_small())

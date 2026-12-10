@@ -51,10 +51,6 @@ pub struct NotesStrings {
     pub new_notebook_tooltip: &'static str,
     pub notebook_name_placeholder: &'static str,
     pub delete_notebook_tooltip: &'static str,
-    /// Shown on a notebook's row after the first press of its trash button.
-    pub confirm_delete: &'static str,
-    /// The same when the notebook (with its sub-notebooks) holds notes; `{}` is how many.
-    pub confirm_delete_notes: &'static str,
     pub new_sub_notebook_tooltip: &'static str,
     pub move_notebook_tooltip: &'static str,
     pub choose_icon: &'static str,
@@ -66,11 +62,7 @@ pub struct NotesStrings {
     pub in_trash: &'static str,
     pub restore: &'static str,
     pub delete_permanently: &'static str,
-    /// The same, after the first press.
-    pub confirm_delete_permanently: &'static str,
     pub empty_trash: &'static str,
-    /// After the first press; `{}` is how many notes go.
-    pub confirm_empty_trash: &'static str,
     pub toggle_sidebar_tooltip: &'static str,
     pub move_to_notebook_tooltip: &'static str,
     /// Pin and its toggle, the tooltips of the status and tag buttons.
@@ -90,8 +82,6 @@ pub struct NotesStrings {
     pub rename_tag_tooltip: &'static str,
     pub tag_colour: &'static str,
     pub delete_tag_tooltip: &'static str,
-    /// After the first press of a tag's trash button.
-    pub confirm_delete_tag: &'static str,
     pub remove_tag_tooltip: &'static str,
     /// The sidebar's "+" buttons and the name fields they open.
     pub new_status_tooltip: &'static str,
@@ -101,12 +91,26 @@ pub struct NotesStrings {
     /// A status row's buttons.
     pub rename_status_tooltip: &'static str,
     pub delete_status_tooltip: &'static str,
-    /// After the first press of a status' trash button.
-    pub confirm_delete_status: &'static str,
     /// January first; `None` writes the month as a number ("tháng 12").
     pub months: Option<[&'static str; 12]>,
     /// HUD when `notes-library.db` can't be opened.
     pub open_failed: &'static str,
+    /// The delete alerts (see `delete_confirm_dialog`): their buttons, then each question and its detail; `{}` is
+    /// the name of what goes (the number of notes, for the Trash).
+    pub delete_button: &'static str,
+    pub cancel_button: &'static str,
+    pub ask_delete_notebook: &'static str,
+    pub ask_delete_notebook_detail: &'static str,
+    pub ask_delete_tag: &'static str,
+    pub ask_delete_tag_detail: &'static str,
+    pub ask_delete_status: &'static str,
+    pub ask_delete_status_detail: &'static str,
+    pub ask_move_to_trash: &'static str,
+    pub ask_move_to_trash_detail: &'static str,
+    pub ask_delete_permanently: &'static str,
+    pub ask_empty_trash: &'static str,
+    pub ask_empty_trash_detail: &'static str,
+    pub cannot_undo: &'static str,
 }
 
 impl NotesStrings {
@@ -193,8 +197,6 @@ static ENGLISH: NotesStrings = NotesStrings {
     new_notebook_tooltip: "New Notebook",
     notebook_name_placeholder: "Notebook name",
     delete_notebook_tooltip: "Delete Notebook",
-    confirm_delete: "Delete?",
-    confirm_delete_notes: "Delete? {} → Trash",
     new_sub_notebook_tooltip: "New Sub-notebook",
     move_notebook_tooltip: "Move to…",
     choose_icon: "Choose Icon",
@@ -203,9 +205,7 @@ static ENGLISH: NotesStrings = NotesStrings {
     in_trash: "In Trash",
     restore: "Restore",
     delete_permanently: "Delete Permanently",
-    confirm_delete_permanently: "Delete Permanently?",
     empty_trash: "Empty Trash",
-    confirm_empty_trash: "Empty Trash? {}",
     toggle_sidebar_tooltip: "Toggle Sidebar",
     move_to_notebook_tooltip: "Move to Notebook",
     pin_tooltip: "Pin Note",
@@ -221,7 +221,6 @@ static ENGLISH: NotesStrings = NotesStrings {
     rename_tag_tooltip: "Rename Tag",
     tag_colour: "Colour",
     delete_tag_tooltip: "Delete Tag",
-    confirm_delete_tag: "Delete tag?",
     remove_tag_tooltip: "Remove Tag",
     new_status_tooltip: "New Status",
     new_tag_tooltip: "New Tag",
@@ -229,7 +228,6 @@ static ENGLISH: NotesStrings = NotesStrings {
     tag_name_placeholder: "Tag name",
     rename_status_tooltip: "Rename Status",
     delete_status_tooltip: "Delete Status",
-    confirm_delete_status: "Delete status?",
     months: Some([
         "January",
         "February",
@@ -245,6 +243,20 @@ static ENGLISH: NotesStrings = NotesStrings {
         "December",
     ]),
     open_failed: "Couldn't open the notes",
+    delete_button: "Delete",
+    cancel_button: "Cancel",
+    ask_delete_notebook: "Delete the notebook “{}”?",
+    ask_delete_notebook_detail: "Its sub-notebooks are deleted with it, and their notes move to the Trash.",
+    ask_delete_tag: "Delete the tag “{}”?",
+    ask_delete_tag_detail: "It is removed from every note. The notes stay.",
+    ask_delete_status: "Delete the status “{}”?",
+    ask_delete_status_detail: "The notes that have it are left without a status.",
+    ask_move_to_trash: "Move “{}” to the Trash?",
+    ask_move_to_trash_detail: "You can restore it from the Trash.",
+    ask_delete_permanently: "Delete “{}” permanently?",
+    ask_empty_trash: "Empty the Trash?",
+    ask_empty_trash_detail: "{} notes will be deleted permanently. This can't be undone.",
+    cannot_undo: "This can't be undone.",
 };
 
 static VIETNAMESE: NotesStrings = NotesStrings {
@@ -293,8 +305,6 @@ static VIETNAMESE: NotesStrings = NotesStrings {
     new_notebook_tooltip: "Sổ tay mới",
     notebook_name_placeholder: "Tên sổ tay",
     delete_notebook_tooltip: "Xoá sổ tay",
-    confirm_delete: "Xoá?",
-    confirm_delete_notes: "Xoá? {} → Thùng rác",
     new_sub_notebook_tooltip: "Sổ tay con mới",
     move_notebook_tooltip: "Chuyển đến…",
     choose_icon: "Chọn biểu tượng",
@@ -303,9 +313,7 @@ static VIETNAMESE: NotesStrings = NotesStrings {
     in_trash: "Trong Thùng rác",
     restore: "Khôi phục",
     delete_permanently: "Xoá vĩnh viễn",
-    confirm_delete_permanently: "Xoá vĩnh viễn?",
     empty_trash: "Dọn Thùng rác",
-    confirm_empty_trash: "Dọn Thùng rác? {}",
     toggle_sidebar_tooltip: "Ẩn/hiện thanh bên",
     move_to_notebook_tooltip: "Chuyển sang sổ tay",
     pin_tooltip: "Ghim ghi chú",
@@ -321,7 +329,6 @@ static VIETNAMESE: NotesStrings = NotesStrings {
     rename_tag_tooltip: "Đổi tên thẻ",
     tag_colour: "Màu",
     delete_tag_tooltip: "Xoá thẻ",
-    confirm_delete_tag: "Xoá thẻ?",
     remove_tag_tooltip: "Gỡ thẻ",
     new_status_tooltip: "Trạng thái mới",
     new_tag_tooltip: "Thẻ mới",
@@ -329,7 +336,20 @@ static VIETNAMESE: NotesStrings = NotesStrings {
     tag_name_placeholder: "Tên thẻ",
     rename_status_tooltip: "Đổi tên trạng thái",
     delete_status_tooltip: "Xoá trạng thái",
-    confirm_delete_status: "Xoá trạng thái?",
     months: None,
     open_failed: "Không mở được ghi chú",
+    delete_button: "Xoá",
+    cancel_button: "Huỷ",
+    ask_delete_notebook: "Xoá sổ tay “{}”?",
+    ask_delete_notebook_detail: "Các sổ tay con bị xoá theo; ghi chú bên trong chuyển vào Thùng rác.",
+    ask_delete_tag: "Xoá thẻ “{}”?",
+    ask_delete_tag_detail: "Thẻ được gỡ khỏi mọi ghi chú; các ghi chú vẫn còn.",
+    ask_delete_status: "Xoá trạng thái “{}”?",
+    ask_delete_status_detail: "Các ghi chú đang có trạng thái này sẽ không còn trạng thái.",
+    ask_move_to_trash: "Chuyển “{}” vào Thùng rác?",
+    ask_move_to_trash_detail: "Có thể khôi phục lại từ Thùng rác.",
+    ask_delete_permanently: "Xoá vĩnh viễn “{}”?",
+    ask_empty_trash: "Dọn sạch Thùng rác?",
+    ask_empty_trash_detail: "{} ghi chú sẽ bị xoá vĩnh viễn. Không thể hoàn tác.",
+    cannot_undo: "Không thể hoàn tác.",
 };

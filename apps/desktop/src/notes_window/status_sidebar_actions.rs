@@ -1,5 +1,5 @@
 //! What the sidebar's Status section does besides filtering: add a status, rename it in place,
-//! recolour a custom one, delete a custom one (two presses; its notes lose it).
+//! recolour a custom one, delete a custom one (once confirmed; its notes lose it).
 
 use gpui::{Context, Window};
 
@@ -69,13 +69,8 @@ impl NotesWindow {
         cx.notify();
     }
 
-    /// The trash button of a custom status: the first press asks, the second deletes.
-    pub(super) fn press_delete_status(&mut self, id: i64, cx: &mut Context<Self>) {
-        if self.armed_status_delete != Some(id) {
-            self.armed_status_delete = Some(id);
-            return cx.notify();
-        }
-        self.armed_status_delete = None;
+    /// Deletes custom status `id` (its notes are left without one).
+    pub(super) fn delete_status(&mut self, id: i64, cx: &mut Context<Self>) {
         match self.store.delete_status(id) {
             Ok(true) => {}
             Ok(false) => return cx.notify(),

@@ -35,7 +35,8 @@ pub(super) fn heading(level: u8, spans: &[InlineSpan], cx: &PreviewCx) -> AnyEle
 }
 
 /// Monospace text on a tinted rounded panel.
-pub(super) fn code_block(text: &str, theme: &LauncherTheme) -> AnyElement {
+pub(super) fn code_block(text: &str, cx: &PreviewCx) -> AnyElement {
+    let theme = &cx.theme;
     let mut bg = rgb_to_hsla(theme.badge_bg);
     bg.alpha = bg.alpha.max(0.6);
     div()
@@ -45,7 +46,7 @@ pub(super) fn code_block(text: &str, theme: &LauncherTheme) -> AnyElement {
         .bg(bg)
         .font_family(EDITOR_MONO_FONT)
         .text_size(theme.text_small())
-        .child(text.trim_end_matches('\n').to_string())
+        .child(cx.selectable_text(text.trim_end_matches('\n').to_string(), Vec::new(), IntoElement::into_any_element))
         .into_any_element()
 }
 

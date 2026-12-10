@@ -5,7 +5,7 @@ use std::ops::Range;
 
 use cast_notes::{InlineSpan, SpanStyle};
 use gpui::{
-    AnyElement, FontStyle, FontWeight, HighlightStyle, InteractiveText, IntoElement, StrikethroughStyle, StyledText,
+    AnyElement, FontStyle, FontWeight, HighlightStyle, InteractiveText, IntoElement, StrikethroughStyle,
     UnderlineStyle, px, rgb_to_hsla,
 };
 
@@ -81,18 +81,18 @@ pub(super) fn inline_text(spans: &[InlineSpan], cx: &PreviewCx) -> AnyElement {
         .iter()
         .map(|(range, style, linked)| (range.clone(), highlight_of(style, *linked, &cx.theme)))
         .collect::<Vec<_>>();
-    let text = StyledText::new(layout.text).with_highlights(highlights);
-    if layout.links.is_empty() {
-        return text.into_any_element();
-    }
     let (ranges, urls): (Vec<_>, Vec<_>) = layout.links.into_iter().unzip();
-    InteractiveText::new(cx.fresh_id(), text)
-        .on_click(ranges, move |index, _window, app| {
-            if let Some(url) = urls.get(index).filter(|url| is_openable_link(url)) {
-                app.open_url(url.trim());
-            }
-        })
-        .into_any_element()
+    let id = (!ranges.is_empty()).then(|| cx.fresh_id());
+    cx.selectable_text(layout.text, highlights, move |text| match id {
+        None => text.into_any_element(),
+        Some(id) => InteractiveText::new(id, text)
+            .on_click(ranges, move |index, _window, app| {
+                if let Some(url) = urls.get(index).filter(|url| is_openable_link(url)) {
+                    app.open_url(url.trim());
+                }
+            })
+            .into_any_element(),
+    })
 }
 
 #[cfg(test)]

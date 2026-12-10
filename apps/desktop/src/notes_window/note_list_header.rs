@@ -6,7 +6,7 @@ use gpui::{AnyElement, Context, FontWeight, MouseButton, SharedString, div, prel
 use super::NotesWindow;
 use super::note_filter::NotesFilter;
 use super::notes_window_chrome::toolbar_button;
-use super::trash_actions::TrashArm;
+use super::delete_confirm_dialog::DeleteRequest;
 use crate::command_icons::COMPOSE;
 use crate::text_tooltip::TextTooltip;
 
@@ -57,19 +57,13 @@ impl NotesWindow {
             .into_any_element()
     }
 
-    /// Hidden while the Trash is empty; the second press empties it.
+    /// Hidden while the Trash is empty; asks before it empties it.
     fn empty_trash_button(&self, cx: &mut Context<Self>) -> gpui::Div {
         let (theme, strings) = (&self.theme, self.strings());
         let trashed = self.nav_counts().trash;
         if trashed == 0 {
             return div();
         }
-        let armed = self.trash_arm == Some(TrashArm::EmptyTrash);
-        let label = if armed {
-            strings.confirm_empty_trash.replace("{}", &trashed.to_string())
-        } else {
-            strings.empty_trash.to_owned()
-        };
         div().flex_none().child(
             div()
                 .id("empty-trash")
@@ -80,10 +74,9 @@ impl NotesWindow {
                 .text_size(theme.text_small())
                 .text_color(theme.danger)
                 .hover(|button| button.bg(theme.row_selected_bg))
-                .when(armed, |button| button.bg(theme.row_selected_bg))
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .on_click(cx.listener(|this, _, _, cx| this.press_empty_trash(cx)))
-                .child(SharedString::from(label)),
+                .on_click(cx.listener(|this, _, window, cx| this.ask_to_delete(DeleteRequest::EmptyTrash, window, cx)))
+                .child(strings.empty_trash),
         )
     }
 }

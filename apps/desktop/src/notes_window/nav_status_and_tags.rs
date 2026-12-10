@@ -7,6 +7,7 @@ use gpui::{
 };
 
 use super::NotesWindow;
+use super::delete_confirm_dialog::DeleteRequest;
 use super::note_filter::NotesFilter;
 use super::notebook_editing::DraftTarget;
 use super::notes_icons::{CHEVRON_DOWN, CHEVRON_RIGHT, PENCIL, PLUS, TAG};
@@ -106,19 +107,10 @@ impl NotesWindow {
             return row.child(self.name_field()).into_any_element();
         }
 
-        let armed = self.armed_tag_delete == Some(id);
         let delete = self
             .row_hover_button("delete-tag", id, TRASH, strings.delete_tag_tooltip, true)
-            .on_click(cx.listener(move |this, _, _, cx| this.press_delete_tag(id, cx)));
-        let trailing = if armed {
-            div()
-                .flex_none()
-                .flex()
-                .items_center()
-                .gap(px(2.))
-                .child(div().text_size(theme.text_small()).text_color(theme.danger).child(strings.confirm_delete_tag))
-                .child(delete)
-        } else if hovered {
+            .on_click(cx.listener(move |this, _, window, cx| this.ask_to_delete(DeleteRequest::Tag(id), window, cx)));
+        let trailing = if hovered {
             div()
                 .flex_none()
                 .flex()

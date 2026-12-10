@@ -123,7 +123,7 @@ impl NotesWindow {
         let content = if blocks.is_empty() {
             div().text_color(theme.text_muted).child(self.strings().preview_empty)
         } else {
-            render_preview(&blocks, theme, diagrams.clone(), move |offset, window, cx| {
+            render_preview(&blocks, theme, diagrams.clone(), open.preview_selection.clone(), move |offset, window, cx| {
                 let _ = view.update(cx, |this, cx| this.toggle_task_at(offset, window, cx));
             })
         };
@@ -136,6 +136,10 @@ impl NotesWindow {
             .overflow_y_scroll()
             .px(px(32.))
             .pb(px(24.))
+            .cursor_text()
+            .track_focus(&self.preview_focus)
+            .on_mouse_down(gpui::MouseButton::Left, cx.listener(Self::on_preview_press))
+            .on_key_down(cx.listener(|this, event, _, cx| this.on_preview_key(event, cx)))
             .child(content)
     }
 }

@@ -1,5 +1,5 @@
 //! What the sidebar's tag rows do besides filtering: rename in place,
-//! recolour from the palette, delete (two presses; the tag leaves every note).
+//! recolour from the palette, delete (once confirmed; the tag leaves every note).
 
 use gpui::{Context, MouseButton, SharedString, Window, div, prelude::*, px};
 
@@ -16,7 +16,6 @@ impl NotesWindow {
         let Some(name) = self.tags.iter().find(|tag| tag.id == id).map(|tag| tag.name.clone()) else {
             return;
         };
-        self.armed_tag_delete = None;
         self.begin_draft(DraftTarget::RenameTag(id), name, window, cx);
     }
 
@@ -24,7 +23,6 @@ impl NotesWindow {
     pub(super) fn start_new_tag(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.nav_collapsed = false;
         self.tags_section_open = true;
-        self.armed_tag_delete = None;
         self.begin_draft(DraftTarget::NewTag, String::new(), window, cx);
     }
 
@@ -80,13 +78,8 @@ impl NotesWindow {
         cx.notify();
     }
 
-    /// The trash button: the first press asks, the second deletes.
-    pub(super) fn press_delete_tag(&mut self, id: i64, cx: &mut Context<Self>) {
-        if self.armed_tag_delete != Some(id) {
-            self.armed_tag_delete = Some(id);
-            return cx.notify();
-        }
-        self.armed_tag_delete = None;
+    /// Deletes tag `id` (its notes lose it).
+    pub(super) fn delete_tag(&mut self, id: i64, cx: &mut Context<Self>) {
         if let Err(error) = self.store.delete_tag(id) {
             eprintln!("cast: could not delete the tag: {error}");
             return cx.notify();

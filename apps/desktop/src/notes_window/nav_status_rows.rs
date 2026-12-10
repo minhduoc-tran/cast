@@ -4,6 +4,7 @@
 use gpui::{AnyElement, Context, MouseButton, MouseDownEvent, Window, div, prelude::*, px};
 
 use super::NotesWindow;
+use super::delete_confirm_dialog::DeleteRequest;
 use super::note_filter::NotesFilter;
 use super::notebook_editing::DraftTarget;
 use super::notes_icons::{PENCIL, PLUS};
@@ -67,21 +68,12 @@ impl NotesWindow {
             return row.child(self.name_field()).into_any_element();
         }
 
-        let armed = self.armed_status_delete == Some(id);
         let delete = self
             .row_hover_button("delete-status", id, TRASH, strings.delete_status_tooltip, true)
-            .on_click(cx.listener(move |this, _, _, cx| this.press_delete_status(id, cx)));
-        let trailing = if armed {
-            div()
-                .flex_none()
-                .flex()
-                .items_center()
-                .gap(px(2.))
-                .child(
-                    div().text_size(theme.text_small()).text_color(theme.danger).child(strings.confirm_delete_status),
-                )
-                .child(delete)
-        } else if hovered {
+            .on_click(cx.listener(move |this, _, window, cx| {
+                this.ask_to_delete(DeleteRequest::Status(id), window, cx)
+            }));
+        let trailing = if hovered {
             let rename = self
                 .row_hover_button("rename-status", id, PENCIL, strings.rename_status_tooltip, false)
                 .on_click(cx.listener(move |this, _, window, cx| this.start_rename_status(id, window, cx)));
