@@ -73,6 +73,11 @@ impl LauncherView {
         cx: &mut Context<Self>,
     ) {
         self.notes_window = None;
+        // Out of the Dock and ⌘⇥ again (see `setup_native_window`).
+        #[cfg(target_os = "macos")]
+        if let Err(error) = crate::macos_native_window::show_in_dock(false) {
+            eprintln!("cast: notes window closed: {error}");
+        }
         self.notes_window_bounds = Some(state.bounds);
         self.notes_nav_collapsed = state.nav_collapsed;
         self.notes_list_collapsed = state.list_collapsed;

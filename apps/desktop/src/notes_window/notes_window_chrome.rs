@@ -41,12 +41,12 @@ pub fn hand_back(launcher_window: WindowHandle<LauncherView>, state: ClosingStat
     });
 }
 
-/// Over other apps' windows until it is closed (the red button, ⌘W, Esc, ‹): a click in another app no longer
-/// buries it behind that app's windows, and with no Dock icon there was no clicking it back.
+/// A window like any app's: another app chosen goes over it. While it is open cast is in the Dock and in ⌘⇥
+/// (the launcher hands that back when it closes), so a covered notes window can be brought back.
 #[cfg(target_os = "macos")]
 pub fn setup_native_window(window: &mut Window, is_dark: bool) {
-    use crate::macos_native_window::{float_above_other_apps, follow_active_space, set_window_appearance};
-    let results = [follow_active_space(window), set_window_appearance(window, is_dark), float_above_other_apps(window)];
+    use crate::macos_native_window::{follow_active_space, set_window_appearance, show_in_dock};
+    let results = [follow_active_space(window), set_window_appearance(window, is_dark), show_in_dock(true)];
     for error in results.into_iter().filter_map(Result::err) {
         eprintln!("cast: notes window: {error}");
     }

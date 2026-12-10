@@ -198,19 +198,28 @@ pub fn set_app_icon() -> Result<(), String> {
 /// hidden launcher could not be brought back. (Not gpui's
 /// `App::set_activation_policy`: that also marks the app as headless.)
 pub fn use_accessory_activation_policy() -> Result<(), String> {
+    show_in_dock(false)
+}
+
+/// In the Dock and in ⌘⇥ like any app (`true`), or not (the accessory policy, `false`). While the notes
+/// window is open cast shows there: another app's windows may cover it, and that is the way back to it.
+pub fn show_in_dock(shown: bool) -> Result<(), String> {
+    const NS_APPLICATION_ACTIVATION_POLICY_REGULAR: isize = 0;
     const NS_APPLICATION_ACTIVATION_POLICY_ACCESSORY: isize = 1;
+    let wanted =
+        if shown { NS_APPLICATION_ACTIVATION_POLICY_REGULAR } else { NS_APPLICATION_ACTIVATION_POLICY_ACCESSORY };
     let app_class = AnyClass::get(c"NSApplication").ok_or("NSApplication class not found")?;
     // SAFETY: main thread; `sharedApplication` is the live NSApp.
     unsafe {
         let app: *mut AnyObject = msg_send![app_class, sharedApplication];
-        // Already (Cast.app's `LSUIElement`): setting it again is refused.
+        // Already so (Cast.app's `LSUIElement` is accessory): setting it again is refused.
         let current: isize = msg_send![app, activationPolicy];
-        if current == NS_APPLICATION_ACTIVATION_POLICY_ACCESSORY {
+        if current == wanted {
             return Ok(());
         }
-        let changed: Bool = msg_send![app, setActivationPolicy: NS_APPLICATION_ACTIVATION_POLICY_ACCESSORY];
+        let changed: Bool = msg_send![app, setActivationPolicy: wanted];
         if !changed.as_bool() {
-            return Err("NSApp refused the accessory activation policy".into());
+            return Err(format!("NSApp refused activation policy {wanted}"));
         }
     }
     Ok(())
