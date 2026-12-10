@@ -7,7 +7,7 @@ exclude = ["vendor/gpui_ce_elements"]
 
 # Shared metadata — each crate opts in with `edition.workspace = true`, etc.
 [workspace.package]
-version = "0.1.16"
+version = "0.1.17"
 edition = "2024"
 license = "MIT"
 
