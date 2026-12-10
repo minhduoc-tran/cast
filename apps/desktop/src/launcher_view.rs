@@ -167,6 +167,8 @@ pub struct LauncherView {
     selected_index: usize,
     /// Index of the first visible row in the result list.
     scroll_offset: usize,
+    /// Wheel and trackpad scrolling over the list not yet worth a whole row.
+    wheel_rows: crate::list_wheel_scroll::WheelRows,
     /// A command that needs a second Enter to run (see `command_actions`),
     /// whether Enter has been let go since it armed, and the timer that
     /// disarms it.
@@ -360,6 +362,7 @@ impl LauncherView {
             results: Vec::new(),
             selected_index: 0,
             scroll_offset: 0,
+            wheel_rows: Default::default(),
             armed_command: None,
             enter_released_since_arm: false,
             enter_released_since_list_opened: true,

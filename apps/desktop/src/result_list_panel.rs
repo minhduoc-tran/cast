@@ -4,12 +4,15 @@
 
 use cast_commands::CommandId;
 use cast_engine::{Aliases, Bookmarks, SearchHit};
-use gpui::{Div, MouseButton, div, prelude::*, px, svg};
+use std::rc::Rc;
+
+use gpui::{App, Div, MouseButton, Rgba, Window, div, prelude::*, px, svg};
 
 use crate::launcher_layout::{
     CARD_CORNER_RADIUS, LauncherGeometry,
 };
 use crate::launcher_theme::LauncherTheme;
+use crate::list_wheel_scroll::OnListScroll;
 use crate::alias_strings::AliasStrings;
 use crate::app_icon_cache::AppIconCache;
 use crate::clipboard_strings::ClipboardStrings;
@@ -31,10 +34,20 @@ const LIST_PADDING: f32 = 8.;
 const FOOTER_PADDING_Y: f32 = 8.;
 const CARD_BORDERS: f32 = 2.;
 
+/// A row's height for this text size.
+fn row_height(font_size: f32) -> f32 {
+    (font_size * LINE_HEIGHT).max(row_icon_size(font_size)) + 2. * ROW_PADDING_Y
+}
+
+/// From one row's top to the next one's: what a wheel scroll of one row covers.
+pub fn row_pitch(font_size: f32) -> f32 {
+    row_height(font_size) + ROW_GAP
+}
+
 /// How many rows fit above the footer for this text size, card gap and
 /// launcher size.
 pub fn visible_row_count(font_size: f32, inner_gap: f32, geometry: &LauncherGeometry) -> usize {
-    let row = (font_size * LINE_HEIGHT).max(row_icon_size(font_size)) + 2. * ROW_PADDING_Y;
+    let row = row_height(font_size);
     // + 1: the footer's top border.
     let footer = (font_size - 2.) * LINE_HEIGHT + 2. * FOOTER_PADDING_Y + 1.;
     let panel = geometry.content_height(inner_gap) - CARD_BORDERS;
@@ -67,8 +80,48 @@ pub struct ResultListProps<'a> {
     /// `Manage Aliases`: Enter sets an alias, ⌃X removes it.
     pub is_alias_mode: bool,
     pub icons: &'a AppIconCache,
+    /// A row was clicked: picks it and does what Enter does.
+    pub on_click: OnRowClick,
+    /// The wheel or trackpad scrolled over the rows.
+    pub on_scroll: OnListScroll,
     pub theme: &'a LauncherTheme,
     pub strings: &'static UiStrings,
+}
+
+/// Called with the index (in the whole list, not just the rows on screen) of the clicked row.
+pub type OnRowClick = Rc<dyn Fn(usize, &mut Window, &mut App)>;
+
+/// The column the rows sit in; it takes the wheel and trackpad scrolls over them.
+pub fn scrollable_rows(on_scroll: OnListScroll) -> Div {
+    div()
+        .flex_1()
+        .min_h_0()
+        .flex()
+        .flex_col()
+        .gap_1()
+        .p_2()
+        .on_scroll_wheel(move |event, window, cx| on_scroll(event, window, cx))
+}
+
+/// A list row the mouse can pick: a pointer, a faint highlight under it, and a click that reports
+/// `index`.
+pub fn clickable_row(
+    name: &'static str,
+    index: usize,
+    is_selected: bool,
+    on_click: &OnRowClick,
+    theme: &LauncherTheme,
+    row: impl IntoElement,
+) -> impl IntoElement {
+    let on_click = on_click.clone();
+    let hover = Rgba { alpha: theme.row_selected_bg.alpha * 0.5, ..theme.row_selected_bg };
+    div()
+        .id((name, index))
+        .rounded_lg()
+        .cursor_pointer()
+        .when(!is_selected, |row| row.hover(move |row| row.bg(hover)))
+        .on_click(move |_, window, cx| on_click(index, window, cx))
+        .child(row)
 }
 
 pub fn render_result_list_panel(props: ResultListProps<'_>) -> impl IntoElement {
@@ -88,18 +141,21 @@ pub fn render_result_list_panel(props: ResultListProps<'_>) -> impl IntoElement 
         is_typing_alias,
         is_alias_mode,
         icons,
+        on_click,
+        on_scroll,
         theme,
         strings,
     } = props;
-    let rows = div().flex_1().min_h_0().flex().flex_col().gap_1().p_2();
+    let rows = scrollable_rows(on_scroll);
     let rows = if results.is_empty() {
         rows.child(div().px_3().py_2().text_color(theme.text_muted).child(empty_message))
     } else {
         let visible = results.iter().enumerate().skip(scroll_offset).take(visible_rows);
         rows.children(visible.map(|(index, hit)| {
-            render_result_row(ResultRowProps {
+            let is_selected = index == selected_index;
+            let row = render_result_row(ResultRowProps {
                 hit,
-                is_selected: index == selected_index,
+                is_selected,
                 armed_command,
                 armed_trash,
                 web_engine,
@@ -109,7 +165,8 @@ pub fn render_result_list_panel(props: ResultListProps<'_>) -> impl IntoElement 
                 icons,
                 theme,
                 strings,
-            })
+            });
+            clickable_row("result-row", index, is_selected, &on_click, theme, row)
         }))
     };
     // Enter opens an app or a file, runs a command, pastes (or copies) an answer.

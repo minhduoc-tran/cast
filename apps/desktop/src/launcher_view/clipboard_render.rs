@@ -79,6 +79,8 @@ impl LauncherView {
                 thumbnails: &self.clip_thumbnails,
                 can_paste,
                 on_delete,
+                on_click: Self::row_click_handler(cx),
+                on_scroll: Self::list_scroll_handler(cx),
                 is_typing_name: self.name_edit.is_some(),
                 now,
                 theme,

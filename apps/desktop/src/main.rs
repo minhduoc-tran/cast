@@ -44,6 +44,7 @@ mod launcher_layout;
 mod launcher_theme;
 mod launcher_theme_presets;
 mod launcher_view;
+mod list_wheel_scroll;
 mod local_clock;
 mod memory_relief;
 mod notes_strings;

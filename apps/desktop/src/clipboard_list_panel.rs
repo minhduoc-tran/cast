@@ -15,7 +15,8 @@ use crate::alias_strings::AliasStrings;
 use crate::keycap_hint::{KEY_ENTER, KEY_ESCAPE, render_key_hint};
 use crate::launcher_theme::LauncherTheme;
 use crate::result_icon::{render_glyph_icon, render_thumbnail_icon};
-use crate::result_list_panel::{list_card, render_shortcut_footer};
+use crate::list_wheel_scroll::OnListScroll;
+use crate::result_list_panel::{OnRowClick, clickable_row, list_card, render_shortcut_footer, scrollable_rows};
 use crate::result_row::row_icon_size;
 use crate::ui_strings::UiStrings;
 
@@ -36,6 +37,10 @@ pub struct ClipboardListProps<'a> {
     pub can_paste: bool,
     /// A row's trash button was clicked.
     pub on_delete: OnDeleteClip,
+    /// A row was clicked: picks it and does what Enter does.
+    pub on_click: OnRowClick,
+    /// The wheel or trackpad scrolled over the rows.
+    pub on_scroll: OnListScroll,
     /// A bookmark's name is being typed (⌘⇧D): Enter saves, Esc cancels.
     pub is_typing_name: bool,
     pub now: SystemTime,
@@ -46,7 +51,7 @@ pub struct ClipboardListProps<'a> {
 
 pub fn render_clipboard_list_panel(props: ClipboardListProps<'_>) -> impl IntoElement {
     let ClipboardListProps { history, results, theme, clip_strings, .. } = props;
-    let rows = div().flex_1().min_h_0().flex().flex_col().gap_1().p_2();
+    let rows = scrollable_rows(props.on_scroll.clone());
     let rows = if results.is_empty() {
         let message = if history.is_empty() { clip_strings.empty } else { clip_strings.no_match };
         rows.child(div().px_3().py_2().text_color(theme.text_muted).child(message))
@@ -54,7 +59,9 @@ pub fn render_clipboard_list_panel(props: ClipboardListProps<'_>) -> impl IntoEl
         let visible = results.iter().enumerate().skip(props.scroll_offset).take(props.visible_rows);
         rows.children(visible.filter_map(|(index, id)| {
             let entry = history.get(*id)?;
-            Some(render_clip_row(entry, index == props.selected_index, &props))
+            let is_selected = index == props.selected_index;
+            let row = render_clip_row(entry, is_selected, &props);
+            Some(clickable_row("clip-row", index, is_selected, &props.on_click, theme, row))
         }))
     };
     // ⌘Enter (copy only) and ⌃⇧X (delete all) are in the ⌘K menu.

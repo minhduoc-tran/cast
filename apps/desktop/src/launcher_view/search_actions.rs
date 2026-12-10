@@ -1,13 +1,16 @@
 //! Typing, moving the selection, opening the selected app or file or running
 //! the selected command, Esc.
 
+use std::rc::Rc;
+
 use cast_engine::SearchHit;
-use gpui::{Context, Window};
+use gpui::{Context, ScrollWheelEvent, Window, px};
 
 use super::{LauncherMode, LauncherView};
 use crate::app_launcher::open_path;
 use crate::file_actions::FileAction;
-use crate::result_list_panel::scroll_offset_to_show;
+use crate::list_wheel_scroll::{OnListScroll, scroll_list_window};
+use crate::result_list_panel::{OnRowClick, row_pitch, scroll_offset_to_show};
 use crate::ui_strings::command_language;
 
 /// More than fit on screen; the list scrolls through them with ↑↓.
@@ -74,6 +77,71 @@ impl LauncherView {
         let len = len as isize;
         self.selected_index = (self.selected_index as isize + delta).rem_euclid(len) as usize;
         self.scroll_offset = scroll_offset_to_show(self.selected_index, self.scroll_offset, self.visible_rows());
+        cx.notify();
+    }
+
+    /// What a wheel or trackpad scroll over the list calls.
+    pub(super) fn list_scroll_handler(cx: &mut Context<Self>) -> OnListScroll {
+        let view = cx.weak_entity();
+        Rc::new(move |event, _, cx| {
+            let _ = view.update(cx, |this, cx| this.scroll_list(event, cx));
+        })
+    }
+
+    /// Scrolls the rows on screen, carrying the selection along when it would leave them.
+    fn scroll_list(&mut self, event: &ScrollWheelEvent, cx: &mut Context<Self>) {
+        let len = if self.is_clipboard_mode() { self.clip_results.len() } else { self.results.len() };
+        let pitch = row_pitch(self.theme().font_size);
+        // Positive y scrolls the content down, towards the list's start.
+        let pixels = -f32::from(event.delta.pixel_delta(px(pitch)).y);
+        let rows = self.wheel_rows.add(pixels, pitch);
+        if rows == 0 {
+            return;
+        }
+        let Some((offset, selected)) =
+            scroll_list_window(self.scroll_offset, self.selected_index, len, self.visible_rows(), rows)
+        else {
+            return self.wheel_rows.reset();
+        };
+        self.scroll_offset = offset;
+        if selected != self.selected_index {
+            self.disarm_command();
+            self.selected_index = selected;
+            // An open ⌘K menu belongs to the row that was selected.
+            self.file_action_menu = None;
+            self.clip_action_menu = None;
+        }
+        cx.notify();
+    }
+
+    /// What a click on a list row calls.
+    pub(super) fn row_click_handler(cx: &mut Context<Self>) -> OnRowClick {
+        let view = cx.weak_entity();
+        Rc::new(move |index, window, cx| {
+            let _ = view.update(cx, |this, cx| this.launch_clicked_row(index, window, cx));
+        })
+    }
+
+    /// A click on row `index` of the list (results or clips): picks it and does what Enter does.
+    pub(super) fn launch_clicked_row(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let len = if self.is_clipboard_mode() { self.clip_results.len() } else { self.results.len() };
+        if index >= len || self.name_edit.is_some() || self.is_settings_open {
+            return;
+        }
+        if index != self.selected_index {
+            self.disarm_command();
+            self.selected_index = index;
+        }
+        // An open ⌘K menu belongs to the row picked before.
+        self.file_action_menu = None;
+        self.clip_action_menu = None;
+        // A click is a fresh press: a second one confirms an armed command, and a list it opens
+        // takes the next Enter (the guards are for a held, auto-repeating Enter).
+        self.enter_released_since_arm = true;
+        self.enter_released_since_list_opened = true;
+        self.launch_selected(window, cx);
+        self.enter_released_since_arm = true;
+        self.enter_released_since_list_opened = true;
         cx.notify();
     }
 

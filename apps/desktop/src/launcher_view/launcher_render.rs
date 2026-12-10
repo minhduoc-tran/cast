@@ -100,6 +100,8 @@ impl LauncherView {
                 is_typing_alias: self.name_edit.is_some(),
                 is_alias_mode: self.is_alias_mode(),
                 icons: &self.icon_cache,
+                on_click: Self::row_click_handler(cx),
+                on_scroll: Self::list_scroll_handler(cx),
                 theme,
                 strings,
             }))
