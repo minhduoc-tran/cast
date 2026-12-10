@@ -1,6 +1,6 @@
 //! "Clean Up AI Leftovers": what AI coding tools (Claude Code, Codex, MCP servers, the test builds they make)
 //! leave on the Mac once they are done. Three kinds, each only when it is clearly finished with:
-//! - scratch files and folders in `/tmp` (see `tmp_leftovers`),
+//! - scratch files and folders in `/tmp` and the user's `$TMPDIR` (see `tmp_leftovers`),
 //! - caches the tools download again when needed (see `cache_leftovers`),
 //! - MCP and dev servers left running after the program that started them quit (see `orphan_processes`).
 //!
@@ -70,6 +70,9 @@ pub fn scan_ai_junk() -> Result<Vec<AiJunkItem>, String> {
     let processes = orphan_processes::running_processes()?;
     let mut scan = Scan { guard: Guard::new(&processes), items: Vec::new() };
     tmp_leftovers::scan(Path::new("/private/tmp"), &mut scan);
+    if let Some(user_temp) = tmp_leftovers::user_temp_dir() {
+        tmp_leftovers::scan_user_temp(&user_temp, &mut scan);
+    }
     cache_leftovers::scan(&home, &mut scan);
     scan.items.extend(orphan_processes::orphans(&processes).map(|process| AiJunkItem {
         kind: AiJunkKind::Process,

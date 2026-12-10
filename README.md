@@ -42,11 +42,11 @@ Raycast.
   delete it there); every delete asks first. `⌘[` / `⌘]` go back and forward
   through the notes you opened.
 - **Clean Up AI Leftovers** (`Dọn rác AI`): finds what AI coding tools left
-  behind: `/tmp` scratch untouched for a day (never anything holding a socket,
+  behind: `/tmp` scratch untouched for an hour, AI and test scratch in `$TMPDIR` (Playwright profiles, Codex sessions; never anything holding a socket,
   named by a running process, or with a private-looking name), `npx` packages
   older than a week, Claude Code undo history older than a month, old MCP logs,
-  uninstalled plugin versions, and MCP or dev servers whose parent quit. It
-  lists them first, grouped, with size and age; untick what to keep (`↑↓`,
+  uninstalled plugin versions, and MCP or dev servers whose parent quit. Press
+  Scan (nothing runs before); it lists them, grouped, with size and age; untick what to keep (`↑↓`,
   `Space`, `⌘A`), then `Enter` or Clean. Each item is checked again just before
   it goes; the HUD says how much was freed.
 - **Home screen**: clock with lunar date, toggles, battery, disk, RAM, weather.

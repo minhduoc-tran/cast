@@ -19,13 +19,33 @@ pub(crate) fn row_child_index(kinds: &[AiJunkKind], index: usize) -> usize {
     index + headers.count()
 }
 
-/// How a row names its item: a path as the user knows it (`~/…`, `/tmp/…`), a process by pid and command.
-fn item_label(target: &AiJunkTarget, home: Option<&str>) -> String {
+/// Where a row's path is shortened from: the home folder (`~`) and the user's temporary folder (`$TMPDIR`).
+struct LabelRoots {
+    home: Option<String>,
+    user_temp: Option<String>,
+}
+
+impl LabelRoots {
+    fn from_env() -> Self {
+        let var = |name| std::env::var(name).ok().map(|path: String| path.trim_end_matches('/').to_owned());
+        Self { home: var("HOME"), user_temp: var("TMPDIR") }
+    }
+}
+
+/// How a row names its item: a path as the user knows it (`~/…`, `/tmp/…`, `$TMPDIR/…`), a process by pid and
+/// command.
+fn item_label(target: &AiJunkTarget, roots: &LabelRoots) -> String {
+    let home = roots.home.as_deref();
     match target {
         AiJunkTarget::Path(path) => {
             let path = path.to_string_lossy();
             if let Some(rest) = path.strip_prefix("/private/tmp") {
                 return format!("/tmp{rest}");
+            }
+            // `/private/var/folders/…/T` is `$TMPDIR` (`/var/folders/…/T`) resolved.
+            let unresolved = path.strip_prefix("/private").unwrap_or(&path);
+            if let Some(rest) = roots.user_temp.as_deref().and_then(|temp| unresolved.strip_prefix(temp)) {
+                return format!("$TMPDIR{rest}");
             }
             match home.and_then(|home| path.strip_prefix(home)) {
                 Some(rest) => format!("~{rest}"),
@@ -78,6 +98,7 @@ impl Render for AiCleanupWindow {
         let body = match &self.stage {
             Stage::Review if !self.items.is_empty() => self.render_rows(cx),
             Stage::Review => self.render_message(strings.nothing_found, Some(strings.nothing_found_detail)),
+            Stage::Ready => self.render_message(strings.ready, Some(strings.ready_detail)),
             Stage::Scanning => self.render_message(strings.scanning, None),
             Stage::Cleaning => self.render_message(strings.cleaning, None),
             Stage::Failed(error) => self.render_message(strings.failed, Some(error)),
@@ -127,7 +148,12 @@ impl AiCleanupWindow {
             .child(div().font_weight(FontWeight::MEDIUM).child(SharedString::from(text.to_owned())))
             .when_some(detail, |message, detail| {
                 message.child(
-                    div().text_size(self.theme.text_small()).text_color(self.theme.text_muted).child(detail.to_owned()),
+                    div()
+                        .max_w(px(440.))
+                        .text_center()
+                        .text_size(self.theme.text_small())
+                        .text_color(self.theme.text_muted)
+                        .child(detail.to_owned()),
                 )
             })
             .into_any_element()
@@ -136,7 +162,7 @@ impl AiCleanupWindow {
     fn render_rows(&self, cx: &mut Context<Self>) -> AnyElement {
         let theme = &self.theme;
         let strings = AiCleanupStrings::for_language(self.language);
-        let home = std::env::var("HOME").ok();
+        let roots = LabelRoots::from_env();
         let mut list = div().id("ai-cleanup-rows").flex_1().min_h_0().overflow_y_scroll().track_scroll(&self.scroll);
         for (index, item) in self.items.iter().enumerate() {
             if index == 0 || self.items[index - 1].kind != item.kind {
@@ -164,7 +190,7 @@ impl AiCleanupWindow {
                 .hover(|row| row.bg(theme.row_selected_bg))
                 .on_click(cx.listener(move |this, _, _, cx| this.toggle(index, cx)))
                 .child(self.tick(self.ticked[index]))
-                .child(div().flex_1().min_w_0().truncate().child(item_label(&item.target, home.as_deref())))
+                .child(div().flex_1().min_w_0().truncate().child(item_label(&item.target, &roots)))
                 .child(
                     div()
                         .flex_none()
@@ -201,18 +227,30 @@ impl AiCleanupWindow {
         let footer = div().flex_none().pt(px(14.)).flex().items_center().gap(px(8.));
         let reviewing = matches!(self.stage, Stage::Review) && !self.items.is_empty();
         if !reviewing {
-            let close = button("ai-cleanup-close", strings.close.to_owned())
+            let ready = matches!(self.stage, Stage::Ready);
+            let close = button("ai-cleanup-close", (if ready { strings.cancel } else { strings.close }).to_owned())
                 .bg(theme.badge_bg)
                 .hover(|button| button.bg(theme.row_selected_bg))
                 .on_click(cx.listener(|this, _, window, cx| this.cancel(window, cx)));
-            let busy = matches!(self.stage, Stage::Cleaning);
-            return footer.child(div().flex_1()).when(!busy, |footer| footer.child(close));
+            let accent = rgb_to_hsla(theme.accent);
+            let mut accent_hover = accent;
+            accent_hover.alpha *= 0.85;
+            // Scan, or scan again after nothing was found or the scan failed.
+            let scan = button("ai-cleanup-scan", (if ready { strings.scan } else { strings.scan_again }).to_owned())
+                .bg(accent)
+                .text_color(gpui::white())
+                .hover(move |button| button.bg(accent_hover))
+                .on_click(cx.listener(|this, _, _, cx| this.scan(cx)));
+            let idle = matches!(self.stage, Stage::Ready | Stage::Review | Stage::Failed(_));
+            return footer.child(div().flex_1()).when(idle, |footer| footer.child(close).child(scan));
         }
         let all_ticked = self.ticked.iter().all(|ticked| *ticked);
         let toggle_all = button("ai-cleanup-toggle-all", (if all_ticked { strings.select_none } else { strings.select_all }).to_owned())
             .hover(|button| button.bg(theme.row_selected_bg))
             .on_click(cx.listener(|this, _, _, cx| this.toggle_all(cx)));
-        let hint = div().flex_1().text_size(theme.text_tiny()).text_color(theme.text_muted).child(strings.keys_hint);
+        // Gives way to the buttons (a wide font would push Clean out of the window): it shrinks and ends in "…".
+        let hint =
+            div().flex_1().min_w_0().truncate().text_size(theme.text_tiny()).text_color(theme.text_muted).child(strings.keys_hint);
         let cancel = button("ai-cleanup-cancel", strings.cancel.to_owned())
             .bg(theme.badge_bg)
             .hover(|button| button.bg(theme.row_selected_bg))
@@ -266,9 +304,11 @@ mod tests {
     #[test]
     fn paths_read_as_the_user_knows_them() {
         let path = |path: &str| AiJunkTarget::Path(path.into());
-        assert_eq!(item_label(&path("/private/tmp/cast-perf"), Some("/Users/me")), "/tmp/cast-perf");
-        assert_eq!(item_label(&path("/Users/me/.npm/_npx/ab"), Some("/Users/me")), "~/.npm/_npx/ab");
+        let roots = LabelRoots { home: Some("/Users/me".into()), user_temp: Some("/var/folders/7m/x/T".into()) };
+        assert_eq!(item_label(&path("/private/tmp/cast-perf"), &roots), "/tmp/cast-perf");
+        assert_eq!(item_label(&path("/Users/me/.npm/_npx/ab"), &roots), "~/.npm/_npx/ab");
+        assert_eq!(item_label(&path("/private/var/folders/7m/x/T/playwright-a"), &roots), "$TMPDIR/playwright-a");
         let process = AiJunkTarget::Process { pid: 7, command: "npx mcp".into() };
-        assert_eq!(item_label(&process, None), "PID 7 · npx mcp");
+        assert_eq!(item_label(&process, &LabelRoots { home: None, user_temp: None }), "PID 7 · npx mcp");
     }
 }

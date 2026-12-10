@@ -5,6 +5,10 @@ use cast_system::AiJunkKind;
 
 pub struct AiCleanupStrings {
     pub title: &'static str,
+    pub ready: &'static str,
+    pub ready_detail: &'static str,
+    pub scan: &'static str,
+    pub scan_again: &'static str,
     pub scanning: &'static str,
     pub cleaning: &'static str,
     pub failed: &'static str,
@@ -28,6 +32,10 @@ pub struct AiCleanupStrings {
 
 const EN: AiCleanupStrings = AiCleanupStrings {
     title: "Clean Up AI Leftovers",
+    ready: "Look for what AI tools left behind",
+    ready_detail: "Temporary files AI sessions and tests left, caches they download again, MCP and dev servers left running. Nothing is removed until you review the list.",
+    scan: "Scan",
+    scan_again: "Scan again",
     scanning: "Looking for what AI tools left behind…",
     cleaning: "Cleaning…",
     failed: "Couldn't look for leftovers",
@@ -40,7 +48,7 @@ const EN: AiCleanupStrings = AiCleanupStrings {
     close: "Close",
     clean: "Clean",
     keys_hint: "↑↓ move · Space tick · Enter clean · Esc cancel",
-    tmp: "Scratch in /tmp",
+    tmp: "Temporary files (/tmp, $TMPDIR)",
     cache: "Caches (downloaded again when needed)",
     process: "Servers left running",
     running: "running",
@@ -51,6 +59,10 @@ const EN: AiCleanupStrings = AiCleanupStrings {
 
 const VI: AiCleanupStrings = AiCleanupStrings {
     title: "Dọn rác AI",
+    ready: "Quét những gì AI để lại",
+    ready_detail: "File tạm phiên AI và test để lại, cache tải lại được, MCP và dev server chạy sót. Chưa xoá gì cho tới khi anh xem danh sách.",
+    scan: "Quét",
+    scan_again: "Quét lại",
     scanning: "Đang quét những gì AI để lại…",
     cleaning: "Đang dọn…",
     failed: "Không quét được",
@@ -63,7 +75,7 @@ const VI: AiCleanupStrings = AiCleanupStrings {
     close: "Đóng",
     clean: "Dọn",
     keys_hint: "↑↓ di chuyển · Space chọn · Enter dọn · Esc huỷ",
-    tmp: "File tạm trong /tmp",
+    tmp: "File tạm (/tmp, $TMPDIR)",
     cache: "Cache (tải lại được khi cần)",
     process: "Tiến trình chạy sót",
     running: "chạy",

@@ -1,5 +1,5 @@
-//! The "Clean Up AI Leftovers" review window: it scans first (in the background) and lists what it found, grouped by
-//! kind, each with its size and age and a tick. Nothing is removed until the user presses Clean (or Enter); only the
+//! The "Clean Up AI Leftovers" review window: it opens saying what it looks for and scans (in the background) only
+//! when the user presses Scan (or Enter), then lists what it found, grouped by kind, each with its size and age and a tick. Nothing is removed until the user presses Clean (or Enter); only the
 //! ticked items go, each checked again (see `cast_system::clean_ai_junk_items`). Esc or Cancel: nothing happens and
 //! the launcher comes back. When it is done the window goes and the HUD says what was freed.
 
@@ -18,6 +18,8 @@ const HEIGHT: f32 = 520.;
 
 /// Where the window is at.
 pub(crate) enum Stage {
+    /// Just opened: says what a scan looks for; nothing runs until Scan is pressed.
+    Ready,
     Scanning,
     Review,
     Cleaning,
@@ -65,20 +67,18 @@ impl AiCleanupWindow {
             cx.new(|cx| {
                 let focus = cx.focus_handle();
                 window.focus(&focus, cx);
-                let mut this = Self {
+                Self {
                     launcher_window,
                     theme,
                     language,
-                    stage: Stage::Scanning,
+                    stage: Stage::Ready,
                     items: Vec::new(),
                     ticked: Vec::new(),
                     highlighted: 0,
                     focus,
                     scroll: ScrollHandle::new(),
                     _work: None,
-                };
-                this.scan(cx);
-                this
+                }
             })
         });
         let handle = match handle {
@@ -99,8 +99,16 @@ impl AiCleanupWindow {
         Some(handle)
     }
 
-    /// Lists what can go, on a background thread; removes nothing.
-    fn scan(&mut self, cx: &mut Context<Self>) {
+    /// Lists what can go, on a background thread; removes nothing. Also "Scan again" after a scan.
+    pub(crate) fn scan(&mut self, cx: &mut Context<Self>) {
+        if matches!(self.stage, Stage::Scanning | Stage::Cleaning) {
+            return;
+        }
+        self.stage = Stage::Scanning;
+        self.items.clear();
+        self.ticked.clear();
+        self.highlighted = 0;
+        cx.notify();
         let task = cx.background_executor().spawn(async move { cast_system::scan_ai_junk() });
         self._work = Some(cx.spawn(async move |this, cx| {
             let found = task.await;
@@ -196,6 +204,7 @@ impl AiCleanupWindow {
             "a" if keystroke.modifiers.platform && reviewing => self.toggle_all(cx),
             _ if keystroke.modifiers.modified() => return,
             "enter" if has_list => self.clean(window, cx),
+            "enter" if matches!(self.stage, Stage::Ready) => self.scan(cx),
             // Nothing found, or the scan failed: Enter closes, like the Close button.
             "enter" if !matches!(self.stage, Stage::Scanning | Stage::Cleaning) => self.cancel(window, cx),
             "down" if reviewing => self.move_highlight(true, cx),
