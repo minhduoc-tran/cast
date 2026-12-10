@@ -115,7 +115,7 @@ mod tests {
         let confirmed: Vec<CommandId> = COMMANDS.iter().filter(|spec| spec.needs_confirmation).map(|spec| spec.id).collect();
         assert_eq!(
             confirmed,
-            [CommandId::Restart, CommandId::ShutDown, CommandId::LogOut, CommandId::EmptyTrash, CommandId::CleanAiJunk]
+            [CommandId::Restart, CommandId::ShutDown, CommandId::LogOut, CommandId::EmptyTrash]
         );
     }
 

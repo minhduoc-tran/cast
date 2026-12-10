@@ -2,6 +2,7 @@
 //! settings card. Behaviour is split across the child modules; they share
 //! this struct's private fields.
 
+mod ai_cleanup_actions;
 mod alias_actions;
 mod alias_manager_actions;
 mod appearance_actions;
@@ -250,6 +251,8 @@ pub struct LauncherView {
     #[cfg(target_os = "macos")]
     menu_bar: Option<crate::macos_menu_bar_item::MenuBarItem>,
     welcome_window: Option<gpui::WindowHandle<crate::welcome_window::WelcomeWindow>>,
+    /// The "Clean Up AI Leftovers" review window, while it is open.
+    ai_cleanup_window: Option<gpui::WindowHandle<crate::ai_cleanup_window::AiCleanupWindow>>,
 
     /// `false` after Esc / launching / clicking away hid the app.
     is_visible: bool,
@@ -404,6 +407,7 @@ impl LauncherView {
             #[cfg(target_os = "macos")]
             menu_bar: None,
             welcome_window: None,
+            ai_cleanup_window: None,
             is_visible: true,
             has_been_active_since_show: false,
             #[cfg(target_os = "macos")]

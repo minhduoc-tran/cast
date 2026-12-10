@@ -16,7 +16,7 @@ mod snapshot;
 mod toggles;
 mod weather;
 
-pub use ai_junk_cleanup::{AiCleanupReport, clean_ai_junk, preview_ai_junk};
+pub use ai_junk_cleanup::{AiCleanupReport, AiJunkItem, AiJunkKind, AiJunkTarget, clean_ai_junk_items, scan_ai_junk};
 pub use battery::BatteryStatus;
 pub use capacity::Capacity;
 pub use keep_awake::KeepAwake;

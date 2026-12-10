@@ -1,3 +1,6 @@
+mod ai_cleanup_panel;
+mod ai_cleanup_strings;
+mod ai_cleanup_window;
 mod alias_strings;
 mod app_icon_cache;
 mod app_launcher;

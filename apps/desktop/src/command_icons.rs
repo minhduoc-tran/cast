@@ -16,6 +16,8 @@ const LOG_OUT: &[u8] = line_icon!(r#"<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 
 /// Also a clip row's delete button.
 pub const TRASH: &[u8] =
     line_icon!(r#"<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13M9 7V4h6v3"/>"#);
+/// ‹: back to the launcher (the camera and AI clean-up windows).
+pub const BACK: &[u8] = line_icon!(r#"<path d="M15 5l-7 7 7 7"/>"#);
 const EJECT: &[u8] = line_icon!(r#"<path d="M12 4l8 9H4zM4 19h16"/>"#);
 const MUTE: &[u8] = line_icon!(r#"<path d="M11 5L6 9H3v6h3l5 4V5zM22 9l-6 6M16 9l6 6"/>"#);
 const SLIDERS: &[u8] = line_icon!(

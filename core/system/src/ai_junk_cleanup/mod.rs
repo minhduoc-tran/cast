@@ -4,6 +4,9 @@
 //! - caches the tools download again when needed (see `cache_leftovers`),
 //! - MCP and dev servers left running after the program that started them quit (see `orphan_processes`).
 //!
+//! Two steps: `scan_ai_junk` lists what it found (removing nothing) for the user to review, then
+//! `clean_ai_junk_items` removes the items they kept ticked, checking each again first.
+//!
 //! Never touched: anything another user owns, anything holding a socket, anything a running process names on its
 //! command line, and anything changed more recently than its kind's age limit. Symlinks are removed, not followed.
 
@@ -15,46 +18,139 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
+use orphan_processes::RunningProcess;
+
 /// What a clean-up removed.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct AiCleanupReport {
     pub bytes_freed: u64,
     pub items_removed: usize,
     pub processes_stopped: usize,
+    /// Ticked but left: changed, in use or gone since the scan.
+    pub items_skipped: usize,
 }
 
-/// Runs every clean-up. Blocks (it walks folders and calls `ps`): call from a background thread.
-pub fn clean_ai_junk() -> Result<AiCleanupReport, String> {
-    run_clean_up(false)
+/// Which kind of leftover an item is (the review list groups by it).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum AiJunkKind {
+    /// A file or folder in `/tmp`.
+    TmpScratch,
+    /// A cache folder the tool fetches again when needed.
+    Cache,
+    /// A server left running with no one using it.
+    Process,
 }
 
-/// What `clean_ai_junk` would remove now, removing nothing.
-pub fn preview_ai_junk() -> Result<AiCleanupReport, String> {
-    run_clean_up(true)
+/// What an item is on disk or in the process table.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AiJunkTarget {
+    Path(PathBuf),
+    Process { pid: i32, command: String },
 }
 
-fn run_clean_up(dry_run: bool) -> Result<AiCleanupReport, String> {
+/// One leftover the scan found.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AiJunkItem {
+    pub kind: AiJunkKind,
+    pub target: AiJunkTarget,
+    /// Space on disk (0 for a process).
+    pub bytes: u64,
+    /// Since anything in it last changed; for a process, how long it has been running.
+    pub idle_for: Duration,
+    /// Its kind's age limit, checked again before removing.
+    min_age: Duration,
+}
+
+/// Lists every leftover, removing nothing. Blocks (it walks folders and calls `ps`): call from a background thread.
+pub fn scan_ai_junk() -> Result<Vec<AiJunkItem>, String> {
     if !cfg!(target_os = "macos") {
         return Err("unsupported".into());
     }
     let home = std::env::var_os("HOME").map(PathBuf::from).ok_or("HOME is not set")?;
     let processes = orphan_processes::running_processes()?;
-    let guard = Guard { in_use: processes.iter().map(|process| process.command.clone()).collect(), dry_run };
+    let mut scan = Scan { guard: Guard::new(&processes), items: Vec::new() };
+    tmp_leftovers::scan(Path::new("/private/tmp"), &mut scan);
+    cache_leftovers::scan(&home, &mut scan);
+    scan.items.extend(orphan_processes::orphans(&processes).map(|process| AiJunkItem {
+        kind: AiJunkKind::Process,
+        target: AiJunkTarget::Process { pid: process.pid, command: process.command.clone() },
+        bytes: 0,
+        idle_for: process.running_for,
+        min_age: Duration::ZERO,
+    }));
+    Ok(scan.items)
+}
+
+/// Removes `items` (from `scan_ai_junk`), each only if it is still safe to: a folder changed since, now in use or
+/// now holding a socket stays; a process stops only if it is the same one and still orphaned. Blocks.
+pub fn clean_ai_junk_items(items: &[AiJunkItem]) -> Result<AiCleanupReport, String> {
+    let home = std::env::var_os("HOME").map(PathBuf::from).ok_or("HOME is not set")?;
+    let processes = orphan_processes::running_processes()?;
+    let guard = Guard::new(&processes);
     let mut report = AiCleanupReport::default();
-    tmp_leftovers::clean(Path::new("/private/tmp"), &guard, &mut report);
-    cache_leftovers::clean(&home, &guard, &mut report);
-    report.processes_stopped = orphan_processes::stop_orphans(&processes, dry_run);
+    for item in items {
+        match &item.target {
+            AiJunkTarget::Path(path) => {
+                let stats = guard.stale_stats(path, item.min_age);
+                let Some(stats) = stats.filter(|_| !cache_leftovers::is_installed_plugin(&home, path)) else {
+                    report.items_skipped += 1;
+                    continue;
+                };
+                match remove_path(path) {
+                    Ok(()) => {
+                        report.bytes_freed += stats.bytes;
+                        report.items_removed += 1;
+                    }
+                    Err(error) => {
+                        eprintln!("cast: could not remove {}: {error}", path.display());
+                        report.items_skipped += 1;
+                    }
+                }
+            }
+            AiJunkTarget::Process { pid, command } => {
+                if orphan_processes::is_still_orphaned(&processes, *pid, command) && orphan_processes::stop(*pid) {
+                    report.processes_stopped += 1;
+                } else {
+                    report.items_skipped += 1;
+                }
+            }
+        }
+    }
     Ok(report)
 }
 
-/// What must not be removed: the command lines of running processes (a server started from an npx folder names it).
+/// The items a scan has found so far, and what may not be listed.
+struct Scan {
+    guard: Guard,
+    items: Vec<AiJunkItem>,
+}
+
+impl Scan {
+    /// Lists `path` if it is stale and safe to remove; whether it did.
+    fn consider(&mut self, path: &Path, min_age: Duration, kind: AiJunkKind) -> bool {
+        let Some(stats) = self.guard.stale_stats(path, min_age) else { return false };
+        let idle_for = self.guard.now.duration_since(stats.newest).unwrap_or_default();
+        let target = AiJunkTarget::Path(path.to_path_buf());
+        self.items.push(AiJunkItem { kind, target, bytes: stats.bytes, idle_for, min_age });
+        true
+    }
+}
+
+/// What must not be removed: what running processes name on their command line (a server started from an npx folder
+/// names it) and the folders they run in.
 struct Guard {
     in_use: Vec<String>,
-    /// Count what would go, remove nothing (and say what, on stderr).
-    dry_run: bool,
+    /// When ages are measured from (tests move it forward rather than backdating files).
+    now: SystemTime,
 }
 
 impl Guard {
+    fn new(processes: &[RunningProcess]) -> Self {
+        let mut in_use: Vec<String> = processes.iter().map(|process| process.command.clone()).collect();
+        in_use.extend(orphan_processes::working_directories());
+        Self { in_use, now: SystemTime::now() }
+    }
+
     fn is_in_use(&self, path: &Path) -> bool {
         let path = path.to_string_lossy();
         let tmp_alias = path.strip_prefix("/private").map(str::to_owned);
@@ -63,39 +159,28 @@ impl Guard {
         })
     }
 
-    /// Removes `path` if nothing in it changed for `min_age`, it holds no socket and no process names it. Adds what
-    /// it freed to `report`.
-    fn remove_if_stale(&self, path: &Path, min_age: Duration, report: &mut AiCleanupReport) {
-        let Some(stats) = tree_stats(path) else { return };
-        let old_enough = SystemTime::now().duration_since(stats.newest).is_ok_and(|age| age >= min_age);
-        if !old_enough || stats.has_socket || self.is_in_use(path) {
-            return;
-        }
-        if self.dry_run {
-            eprintln!("would remove {} ({} KB)", path.display(), stats.bytes / 1024);
-            report.bytes_freed += stats.bytes;
-            report.items_removed += 1;
-            return;
-        }
-        let removed = match fs::symlink_metadata(path) {
-            Ok(meta) if meta.is_dir() => fs::remove_dir_all(path),
-            Ok(_) => fs::remove_file(path),
-            Err(error) => Err(error),
-        };
-        match removed {
-            Ok(()) => {
-                report.bytes_freed += stats.bytes;
-                report.items_removed += 1;
-            }
-            Err(error) => eprintln!("cast: could not remove {}: {error}", path.display()),
-        }
+    /// `path`'s stats if nothing in it changed for `min_age`, it holds no socket and no process names it.
+    fn stale_stats(&self, path: &Path, min_age: Duration) -> Option<TreeStats> {
+        let stats = tree_stats(path)?;
+        let old_enough = self.now.duration_since(stats.newest).is_ok_and(|age| age >= min_age);
+        (old_enough && !stats.has_socket && !self.is_in_use(path)).then_some(stats)
+    }
+}
+
+/// Removes a file, a symlink (not what it points to) or a whole folder.
+fn remove_path(path: &Path) -> std::io::Result<()> {
+    match fs::symlink_metadata(path) {
+        Ok(meta) if meta.is_dir() => fs::remove_dir_all(path),
+        Ok(_) => fs::remove_file(path),
+        Err(error) => Err(error),
     }
 }
 
 /// A file or folder tree, without following symlinks.
 struct TreeStats {
     bytes: u64,
-    /// The latest change of anything in it.
+    /// The latest change of anything in it: content (mtime) or inode (ctime). Unlike mtime, ctime can't be set back
+    /// (`tar -x`, `cp -p` and `curl -R` restore old mtimes, so a tree unpacked a minute ago looks years old).
     newest: SystemTime,
     has_socket: bool,
 }
@@ -112,6 +197,8 @@ fn tree_stats(path: &Path) -> Option<TreeStats> {
         if let Ok(modified) = meta.modified() {
             stats.newest = stats.newest.max(modified);
         }
+        let changed = Duration::new(meta.ctime().max(0) as u64, meta.ctime_nsec().clamp(0, 999_999_999) as u32);
+        stats.newest = stats.newest.max(SystemTime::UNIX_EPOCH + changed);
         if meta.is_dir() {
             for entry in fs::read_dir(&path).into_iter().flatten().flatten() {
                 // DirEntry::metadata does not follow symlinks.
@@ -142,50 +229,90 @@ pub(super) fn scratch_dir(name: &str) -> PathBuf {
 }
 
 #[cfg(test)]
+fn empty_scan() -> Scan {
+    Scan { guard: Guard { in_use: Vec::new(), now: SystemTime::now() }, items: Vec::new() }
+}
+
+/// A scan as it would run `by` from now: what was made just now looks `by` old.
+#[cfg(test)]
+fn scan_later(by: Duration) -> Scan {
+    let mut scan = empty_scan();
+    scan.guard.now += by;
+    scan
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
-    /// `cargo test -p cast-system preview -- --ignored --nocapture`: what a clean-up would remove on this Mac.
+    /// `cargo test -p cast-system scan_on_this_mac -- --ignored --nocapture`: what a clean-up would list here.
     #[test]
     #[ignore]
-    fn preview_on_this_mac() {
-        let report = preview_ai_junk().unwrap();
-        eprintln!("{report:?}");
+    fn scan_on_this_mac() {
+        let items = scan_ai_junk().unwrap();
+        for item in &items {
+            eprintln!("{:?} {:?} {} KB {:?}", item.kind, item.target, item.bytes / 1024, item.idle_for);
+        }
+        eprintln!("{} items, {} KB", items.len(), items.iter().map(|item| item.bytes).sum::<u64>() / 1024);
+    }
+
+    fn path_item(path: &Path, min_age: Duration) -> AiJunkItem {
+        let target = AiJunkTarget::Path(path.to_path_buf());
+        AiJunkItem { kind: AiJunkKind::TmpScratch, target, bytes: 0, idle_for: Duration::ZERO, min_age }
     }
 
     #[test]
-    fn a_fresh_tree_stays_and_an_old_one_goes() {
+    fn a_fresh_tree_is_not_listed_and_an_old_one_is() {
         let dir = scratch_dir("age");
         fs::write(dir.join("a.txt"), vec![b'x'; 10_000]).unwrap();
-        let guard = Guard { in_use: Vec::new(), dry_run: false };
-        let mut report = AiCleanupReport::default();
-        guard.remove_if_stale(&dir, DAY, &mut report);
-        assert!(dir.exists(), "changed just now");
-        guard.remove_if_stale(&dir, Duration::ZERO, &mut report);
-        assert!(!dir.exists());
-        assert_eq!(report.items_removed, 1);
-        assert!(report.bytes_freed >= 10_000);
-    }
-
-    #[test]
-    fn a_path_a_process_names_stays() {
-        let dir = scratch_dir("in-use");
-        let guard = Guard { in_use: vec![format!("node {}/lib/server.js", dir.display())], dry_run: false };
-        let mut report = AiCleanupReport::default();
-        guard.remove_if_stale(&dir, Duration::ZERO, &mut report);
-        assert!(dir.exists());
-        assert_eq!(report, AiCleanupReport::default());
+        let mut scan = empty_scan();
+        assert!(!scan.consider(&dir, DAY, AiJunkKind::TmpScratch), "changed just now");
+        let mut scan = scan_later(2 * DAY);
+        assert!(scan.consider(&dir, DAY, AiJunkKind::TmpScratch));
+        assert!(scan.items[0].bytes >= 10_000);
+        assert!(dir.exists(), "a scan removes nothing");
         fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
-    fn a_tree_holding_a_socket_stays() {
+    fn cleaning_removes_only_what_is_still_stale() {
+        let old = scratch_dir("clean-old");
+        let fresh = scratch_dir("clean-fresh");
+        let report = clean_ai_junk_items(&[path_item(&old, Duration::ZERO), path_item(&fresh, DAY)]).unwrap();
+        assert!(!old.exists());
+        assert!(fresh.exists(), "changed since the scan");
+        assert_eq!((report.items_removed, report.items_skipped), (1, 1));
+        fs::remove_dir_all(&fresh).unwrap();
+    }
+
+    #[test]
+    fn a_folder_a_process_names_or_runs_in_is_not_listed() {
+        let dir = scratch_dir("in-use");
+        let guard = Guard { in_use: vec![format!("node {}/lib/server.js", dir.display())], now: SystemTime::now() };
+        assert!(guard.stale_stats(&dir, Duration::ZERO).is_none());
+        let cwd = dir.join("project");
+        fs::create_dir(&cwd).unwrap();
+        let guard = Guard { in_use: vec![cwd.display().to_string()], now: SystemTime::now() };
+        assert!(guard.stale_stats(&dir, Duration::ZERO).is_none(), "a server runs inside it");
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_backdated_tree_still_counts_as_fresh() {
+        let dir = scratch_dir("backdated");
+        let file = dir.join("unpacked.txt");
+        fs::write(&file, "x").unwrap();
+        fs::File::options().write(true).open(&file).unwrap().set_modified(SystemTime::UNIX_EPOCH).unwrap();
+        assert!(empty_scan().guard.stale_stats(&dir, DAY).is_none(), "its ctime is now");
+        assert!(scan_later(2 * DAY).guard.stale_stats(&dir, DAY).is_some());
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_tree_holding_a_socket_is_not_listed() {
         let dir = scratch_dir("socket");
         let _listener = std::os::unix::net::UnixListener::bind(dir.join("s.sock")).unwrap();
-        let guard = Guard { in_use: Vec::new(), dry_run: false };
-        let mut report = AiCleanupReport::default();
-        guard.remove_if_stale(&dir, Duration::ZERO, &mut report);
-        assert!(dir.exists());
+        assert!(empty_scan().guard.stale_stats(&dir, Duration::ZERO).is_none());
         fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -195,9 +322,7 @@ mod tests {
         let target = scratch_dir("link-target");
         fs::write(target.join("keep.txt"), "keep").unwrap();
         std::os::unix::fs::symlink(&target, dir.join("link")).unwrap();
-        let guard = Guard { in_use: Vec::new(), dry_run: false };
-        let mut report = AiCleanupReport::default();
-        guard.remove_if_stale(&dir, Duration::ZERO, &mut report);
+        remove_path(&dir).unwrap();
         assert!(!dir.exists());
         assert!(target.join("keep.txt").exists());
         fs::remove_dir_all(&target).unwrap();

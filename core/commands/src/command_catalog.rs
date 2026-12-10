@@ -77,14 +77,15 @@ pub const COMMANDS: [CommandSpec; 25] = [
         CommandId::CleanAiJunk,
         text(
             "Clean Up AI Leftovers",
-            "Remove what AI tools left: old /tmp scratch, stale caches, orphaned MCP and dev servers.",
+            "Find what AI tools left (old /tmp scratch, stale caches, orphaned MCP and dev servers) and pick what to remove.",
         ),
         text(
             "Dọn rác AI",
-            "Xoá thứ AI để lại: file tạm cũ trong /tmp, cache cũ, MCP và dev server chạy sót.",
+            "Quét thứ AI để lại (file tạm cũ trong /tmp, cache cũ, MCP và dev server chạy sót) rồi chọn cái cần xoá.",
         ),
         &["ai", "mcp", "cleanup", "junk", "tmp", "rac", "don dep"],
-        true,
+        // The review window is the confirmation.
+        false,
     ),
     command(
         CommandId::EjectDisks,

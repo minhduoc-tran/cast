@@ -37,15 +37,35 @@ pub(super) fn running_processes() -> Result<Vec<RunningProcess>, String> {
     Ok(out.lines().filter_map(parse_line).collect())
 }
 
-/// Sends SIGTERM to each orphaned server (`dry_run`: only names it); how many it reached.
-pub(super) fn stop_orphans(processes: &[RunningProcess], dry_run: bool) -> usize {
-    let (uid, me) = (my_uid(), std::process::id() as i32);
-    let orphans = processes.iter().filter(|process| process.pid != me && is_orphaned_server(process, uid));
-    if dry_run {
-        return orphans.inspect(|process| eprintln!("would stop {} {}", process.pid, process.command)).count();
+/// The working folders of this user's processes (a server started in a `/tmp` folder may never name it). `lsof`
+/// exits non-zero when it can't see some process; what it printed still counts.
+pub(super) fn working_directories() -> Vec<String> {
+    let uid = my_uid().to_string();
+    let out = std::process::Command::new("/usr/sbin/lsof").args(["-a", "-u", &uid, "-d", "cwd", "-Fn"]).output();
+    match out {
+        Ok(out) => String::from_utf8_lossy(&out.stdout).lines().filter_map(|line| line.strip_prefix('n')).map(str::to_owned).collect(),
+        Err(error) => {
+            eprintln!("cast: lsof: {error}");
+            Vec::new()
+        }
     }
+}
+
+/// The orphaned servers among `processes` (never Cast itself).
+pub(super) fn orphans(processes: &[RunningProcess]) -> impl Iterator<Item = &RunningProcess> {
+    let (uid, me) = (my_uid(), std::process::id() as i32);
+    processes.iter().filter(move |process| process.pid != me && is_orphaned_server(process, uid))
+}
+
+/// Whether `pid` is still the orphaned server the scan found: same command (a reused pid is another program).
+pub(super) fn is_still_orphaned(processes: &[RunningProcess], pid: i32, command: &str) -> bool {
+    orphans(processes).any(|process| process.pid == pid && process.command == command)
+}
+
+/// Sends SIGTERM; whether it reached the process.
+pub(super) fn stop(pid: i32) -> bool {
     // SAFETY: plain kill(2) on a pid read from ps; a pid gone since is reported as an error, nothing else.
-    orphans.filter(|process| unsafe { libc::kill(process.pid, libc::SIGTERM) } == 0).count()
+    unsafe { libc::kill(pid, libc::SIGTERM) == 0 }
 }
 
 fn is_orphaned_server(process: &RunningProcess, uid: u32) -> bool {

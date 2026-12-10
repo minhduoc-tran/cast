@@ -56,25 +56,31 @@ fn done_text(command: CommandId, is_vietnamese: bool) -> Option<&'static str> {
     })
 }
 
-/// After "Clean Up AI Leftovers": how much space it freed and how many servers it stopped, or that there was
-/// nothing to do.
+/// After "Clean Up AI Leftovers": how much space it freed, how many servers it stopped, and how many ticked items it
+/// left because they changed or came into use since the scan.
 pub fn ai_cleanup_hud_text(report: &cast_system::AiCleanupReport, language: Language) -> String {
     let vi = language == Language::Vi;
-    if report.items_removed == 0 && report.processes_stopped == 0 {
-        return (if vi { "Không có rác AI để dọn" } else { "No AI leftovers to clean" }).to_owned();
+    let mut parts = Vec::new();
+    if report.items_removed > 0 || report.processes_stopped > 0 {
+        let size = human_size(report.bytes_freed);
+        parts.push(if vi { format!("Đã dọn {size}") } else { format!("Freed {size}") });
     }
-    let size = human_size(report.bytes_freed);
-    let mut text = if vi { format!("Đã dọn {size}") } else { format!("Freed {size}") };
     if report.processes_stopped > 0 {
         let count = report.processes_stopped;
-        let stopped = if vi { format!(" · dừng {count} tiến trình") } else { format!(" · stopped {count} processes") };
-        text += &stopped;
+        parts.push(if vi { format!("dừng {count} tiến trình") } else { format!("stopped {count} processes") });
     }
-    text
+    if report.items_skipped > 0 {
+        let count = report.items_skipped;
+        parts.push(if vi { format!("giữ lại {count} mục vừa đổi hoặc đang dùng") } else { format!("kept {count} changed or in use") });
+    }
+    if parts.is_empty() {
+        return (if vi { "Không có rác AI để dọn" } else { "No AI leftovers to clean" }).to_owned();
+    }
+    parts.join(" · ")
 }
 
 /// Bytes as the HUD shows them: "512 KB", "1.4 GB".
-fn human_size(bytes: u64) -> String {
+pub fn human_size(bytes: u64) -> String {
     const UNITS: [&str; 4] = ["KB", "MB", "GB", "TB"];
     let mut value = bytes as f64 / 1024.;
     let mut unit = 0;
@@ -133,11 +139,16 @@ mod tests {
             bytes_freed: bytes,
             items_removed: items,
             processes_stopped: processes,
+            items_skipped: 0,
         };
         assert_eq!(ai_cleanup_hud_text(&report(0, 0, 0), Language::En), "No AI leftovers to clean");
         assert_eq!(ai_cleanup_hud_text(&report(512 * 1024 * 1024, 3, 0), Language::Vi), "Đã dọn 512 MB");
         let text = ai_cleanup_hud_text(&report(1_500_000_000, 9, 2), Language::En);
         assert_eq!(text, "Freed 1.4 GB · stopped 2 processes");
         assert_eq!(ai_cleanup_hud_text(&report(4096, 1, 0), Language::En), "Freed 4 KB");
+        let skipped = cast_system::AiCleanupReport { items_skipped: 2, ..report(4096, 1, 0) };
+        assert_eq!(ai_cleanup_hud_text(&skipped, Language::En), "Freed 4 KB · kept 2 changed or in use");
+        let all_skipped = cast_system::AiCleanupReport { items_skipped: 1, ..report(0, 0, 0) };
+        assert_eq!(ai_cleanup_hud_text(&all_skipped, Language::Vi), "giữ lại 1 mục vừa đổi hoặc đang dùng");
     }
 }

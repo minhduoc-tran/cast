@@ -6,7 +6,7 @@ use std::fs;
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 
-use super::{AiCleanupReport, DAY, Guard, my_uid};
+use super::{AiJunkKind, DAY, Scan, my_uid};
 
 /// Not AI scratch, even when old: system and other tools' state that happens to live in `/tmp`.
 const KEEP_PREFIXES: &[&str] = &["com.apple.", "homebrew", "MozillaUpdateLock", "tmux-", "launch-", "ssh-", ".X"];
@@ -25,7 +25,9 @@ fn is_kept(name: &str) -> bool {
 const NESTED_ROOTS: &[&str] = &["claude-", "codex-"];
 const NESTED_DEPTH: usize = 2;
 
-pub(super) fn clean(tmp: &Path, guard: &Guard, report: &mut AiCleanupReport) {
+/// Lists the stale entries of `tmp`. A folder of sessions that is not stale as a whole is looked into instead, so
+/// the finished sessions are listed while a live one keeps the folder busy.
+pub(super) fn scan(tmp: &Path, scan: &mut Scan) {
     let uid = my_uid();
     for entry in fs::read_dir(tmp).into_iter().flatten().flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
@@ -34,73 +36,69 @@ pub(super) fn clean(tmp: &Path, guard: &Guard, report: &mut AiCleanupReport) {
             continue;
         }
         let path = entry.path();
-        if meta.is_dir() && NESTED_ROOTS.iter().any(|root| name.starts_with(root)) {
-            clean_inside(&path, NESTED_DEPTH, guard, report);
+        if !scan.consider(&path, DAY, AiJunkKind::TmpScratch)
+            && meta.is_dir()
+            && NESTED_ROOTS.iter().any(|root| name.starts_with(root))
+        {
+            scan_inside(&path, NESTED_DEPTH, scan);
         }
-        guard.remove_if_stale(&path, DAY, report);
     }
 }
 
-/// Removes the stale entries `depth` levels down in `dir`, deepest first.
-fn clean_inside(dir: &Path, depth: usize, guard: &Guard, report: &mut AiCleanupReport) {
+/// Lists the stale entries `depth` levels down in `dir`, a whole folder rather than what is in it.
+fn scan_inside(dir: &Path, depth: usize, scan: &mut Scan) {
     if depth == 0 {
         return;
     }
     for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
         let path = entry.path();
-        if entry.metadata().is_ok_and(|meta| meta.is_dir()) {
-            clean_inside(&path, depth - 1, guard, report);
+        if !scan.consider(&path, DAY, AiJunkKind::TmpScratch) && entry.metadata().is_ok_and(|meta| meta.is_dir()) {
+            scan_inside(&path, depth - 1, scan);
         }
-        guard.remove_if_stale(&path, DAY, report);
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::super::scratch_dir;
+    use super::super::{AiJunkTarget, scan_later, scratch_dir};
     use super::*;
-    use std::time::{Duration, SystemTime};
 
-    fn age(path: &Path, by: Duration) {
-        let when = SystemTime::now() - by;
-        let file = fs::File::options().write(true).open(path).or_else(|_| fs::File::open(path)).unwrap();
-        file.set_modified(when).unwrap();
+    fn listed(scan: &Scan) -> Vec<std::path::PathBuf> {
+        scan.items
+            .iter()
+            .filter_map(|item| match &item.target {
+                AiJunkTarget::Path(path) => Some(path.clone()),
+                AiJunkTarget::Process { .. } => None,
+            })
+            .collect()
     }
 
     #[test]
-    fn old_scratch_goes_kept_names_and_fresh_ones_stay() {
+    fn old_scratch_is_listed_and_kept_names_are_not() {
         let tmp = scratch_dir("tmp");
-        for name in ["old-bench", "com.apple.thing", "fresh"] {
+        for name in ["old-bench", "com.apple.thing"] {
             fs::create_dir(tmp.join(name)).unwrap();
             fs::write(tmp.join(name).join("f"), "x").unwrap();
         }
-        for name in ["old-bench", "com.apple.thing"] {
-            age(&tmp.join(name).join("f"), 2 * DAY);
-            age(&tmp.join(name), 2 * DAY);
-        }
-        let mut report = AiCleanupReport::default();
-        clean(&tmp, &Guard { in_use: Vec::new(), dry_run: false }, &mut report);
-        assert!(!tmp.join("old-bench").exists());
-        assert!(tmp.join("com.apple.thing").exists());
-        assert!(tmp.join("fresh").exists());
-        assert_eq!(report.items_removed, 1);
+        let mut found = scan_later(2 * DAY);
+        scan(&tmp, &mut found);
+        assert_eq!(listed(&found), vec![tmp.join("old-bench")]);
         fs::remove_dir_all(&tmp).unwrap();
     }
 
     #[test]
-    fn a_finished_session_goes_while_a_live_one_keeps_its_root() {
+    fn a_finished_session_is_listed_while_a_live_one_keeps_its_root() {
         let tmp = scratch_dir("nested");
         let project = tmp.join("claude-501").join("project");
         for session in ["done", "live"] {
             fs::create_dir_all(project.join(session)).unwrap();
             fs::write(project.join(session).join("out"), "x").unwrap();
         }
-        age(&project.join("done").join("out"), 2 * DAY);
-        age(&project.join("done"), 2 * DAY);
-        let mut report = AiCleanupReport::default();
-        clean(&tmp, &Guard { in_use: Vec::new(), dry_run: false }, &mut report);
-        assert!(!project.join("done").exists());
-        assert!(project.join("live").join("out").exists());
+        // A running process names the live session: it, its project and the root are not listed whole.
+        let mut found = scan_later(2 * DAY);
+        found.guard.in_use.push(format!("node {}/out", project.join("live").display()));
+        scan(&tmp, &mut found);
+        assert_eq!(listed(&found), vec![project.join("done")]);
         fs::remove_dir_all(&tmp).unwrap();
     }
 

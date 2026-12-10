@@ -7,37 +7,53 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use super::{AiCleanupReport, DAY, Guard};
+use super::{AiJunkKind, DAY, Scan};
 
-pub(super) fn clean(home: &Path, guard: &Guard, report: &mut AiCleanupReport) {
+pub(super) fn scan(home: &Path, scan: &mut Scan) {
     for dir in children(&home.join(".npm/_npx")) {
-        guard.remove_if_stale(&dir, 7 * DAY, report);
+        scan.consider(&dir, 7 * DAY, AiJunkKind::Cache);
     }
     for dir in children(&home.join(".claude/file-history")) {
-        guard.remove_if_stale(&dir, 30 * DAY, report);
+        scan.consider(&dir, 30 * DAY, AiJunkKind::Cache);
     }
     for project in children(&home.join("Library/Caches/claude-cli-nodejs")) {
         for logs in children(&project) {
-            guard.remove_if_stale(&logs, 7 * DAY, report);
+            scan.consider(&logs, 7 * DAY, AiJunkKind::Cache);
         }
     }
-    clean_plugin_versions(&home.join(".claude/plugins"), guard, report);
+    scan_plugin_versions(&home.join(".claude/plugins"), scan);
 }
 
 /// Versions in the plugin cache that `installed_plugins.json` no longer points to. Without that file nothing goes.
-fn clean_plugin_versions(plugins: &Path, guard: &Guard, report: &mut AiCleanupReport) {
-    let Ok(installed) = fs::read_to_string(plugins.join("installed_plugins.json")) else { return };
-    let Ok(installed) = serde_json::from_str::<serde_json::Value>(&installed) else { return };
-    let in_use = install_paths(&installed);
+fn scan_plugin_versions(plugins: &Path, scan: &mut Scan) {
+    let Some(in_use) = installed_plugin_paths(plugins) else { return };
     for marketplace in children(&plugins.join("cache")) {
         for plugin in children(&marketplace) {
             for version in children(&plugin) {
                 if !in_use.iter().any(|path| path.starts_with(&version) || version.starts_with(path)) {
-                    guard.remove_if_stale(&version, DAY, report);
+                    scan.consider(&version, DAY, AiJunkKind::Cache);
                 }
             }
         }
     }
+}
+
+/// Whether `path` (a plugin version the scan listed) was installed again since: checked just before removing it.
+pub(super) fn is_installed_plugin(home: &Path, path: &Path) -> bool {
+    let plugins = home.join(".claude/plugins");
+    if !path.starts_with(plugins.join("cache")) {
+        return false;
+    }
+    // The list unreadable now: keep it, as the scan would have.
+    installed_plugin_paths(&plugins)
+        .is_none_or(|in_use| in_use.iter().any(|installed| installed.starts_with(path) || path.starts_with(installed)))
+}
+
+/// The installed plugins' folders; `None` without a readable `installed_plugins.json`.
+fn installed_plugin_paths(plugins: &Path) -> Option<Vec<PathBuf>> {
+    let installed = fs::read_to_string(plugins.join("installed_plugins.json")).ok()?;
+    let installed = serde_json::from_str::<serde_json::Value>(&installed).ok()?;
+    Some(install_paths(&installed))
 }
 
 /// Every `installPath` in the installed-plugins file, wherever it sits.
@@ -74,13 +90,28 @@ mod tests {
     }
 
     #[test]
-    fn without_the_installed_list_no_plugin_goes() {
+    fn without_the_installed_list_no_plugin_is_listed() {
         let plugins = super::super::scratch_dir("plugins");
         let version = plugins.join("cache/m/a/0.9");
         fs::create_dir_all(&version).unwrap();
-        let mut report = AiCleanupReport::default();
-        clean_plugin_versions(&plugins, &Guard { in_use: Vec::new(), dry_run: false }, &mut report);
-        assert!(version.exists());
+        let mut scan = super::super::empty_scan();
+        scan_plugin_versions(&plugins, &mut scan);
+        assert!(scan.items.is_empty());
         fs::remove_dir_all(&plugins).unwrap();
+    }
+
+    #[test]
+    fn a_version_installed_again_since_the_scan_stays() {
+        let home = super::super::scratch_dir("plugin-home");
+        let version = home.join(".claude/plugins/cache/m/a/1.0");
+        fs::create_dir_all(&version).unwrap();
+        let list = |path: &Path| serde_json::json!({ "plugins": { "a@m": [{ "installPath": path }] } }).to_string();
+        let installed = home.join(".claude/plugins/installed_plugins.json");
+        fs::write(&installed, list(&home.join(".claude/plugins/cache/m/a/2.0"))).unwrap();
+        assert!(!is_installed_plugin(&home, &version));
+        fs::write(&installed, list(&version)).unwrap();
+        assert!(is_installed_plugin(&home, &version));
+        assert!(!is_installed_plugin(&home, Path::new("/private/tmp/x")), "not a plugin");
+        fs::remove_dir_all(&home).unwrap();
     }
 }

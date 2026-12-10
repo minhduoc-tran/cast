@@ -18,7 +18,7 @@ const FLASH_DURATION: Duration = Duration::from_millis(150);
 const CAMERA_PRIVACY_URL: &str = "x-apple.systempreferences:com.apple.preference.security?Privacy_Camera";
 const MENU_WIDTH: f32 = 260.;
 const ROW_SELECTED_BG: u32 = 0xffffff26;
-const BACK_ICON: &[u8] = crate::home_tile_icons::line_icon!(r#"<path d="M15 5l-7 7 7 7"/>"#);
+use crate::command_icons::BACK as BACK_ICON;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CameraAction {
