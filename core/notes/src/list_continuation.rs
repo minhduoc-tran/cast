@@ -109,7 +109,7 @@ impl Marker {
 
 /// The length of a list marker at the start of `rest` when a space follows it: `-`, `*`, `+`,
 /// or up to nine digits then `.` or `)`.
-fn list_marker(rest: &str) -> Option<usize> {
+pub(crate) fn list_marker(rest: &str) -> Option<usize> {
     let bytes = rest.as_bytes();
     let len = match bytes.first()? {
         b'-' | b'*' | b'+' => 1,

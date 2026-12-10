@@ -58,10 +58,15 @@ impl Render for NotesWindow {
                     cx.stop_propagation();
                 }
             }))
+            // Tab takes the "/" menu's entry, else nests or indents (the field itself would type a tab).
             .capture_action(cx.listener(|this, _: &Tab, window, cx| {
-                if this.quick_insert_visible(window, cx) && this.commit_quick_insert(window, cx) {
+                let committed = this.quick_insert_visible(window, cx) && this.commit_quick_insert(window, cx);
+                if committed || this.indent_on_tab(false, window, cx) {
                     cx.stop_propagation();
                 }
+            }))
+            .on_action(cx.listener(|this, _: &Outdent, window, cx| {
+                this.indent_on_tab(true, window, cx);
             }))
             .on_action(cx.listener(|this, _: &Enter, window, cx| this.on_enter(window, cx)))
             .on_action(cx.listener(|this, _: &EditNote, window, cx| {

@@ -27,13 +27,13 @@ pub(super) fn mermaid_block(source: &str, cx: &PreviewCx) -> AnyElement {
                 )
                 .into_any_element()
         }
-        DiagramState::Pending => code_block(source, cx),
+        DiagramState::Pending => code_block(None, source, cx),
         DiagramState::Failed(message) => div()
             .w_full()
             .flex()
             .flex_col()
             .gap(px(4.))
-            .child(code_block(source, cx))
+            .child(code_block(None, source, cx))
             .child(
                 div()
                     .text_size(theme.text_small())

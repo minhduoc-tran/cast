@@ -1206,7 +1206,10 @@ impl EntityInputHandler for EditableTextState {
         _cx: &mut Context<Self>,
     ) -> Option<Bounds<Pixels>> {
         let range = self.storage.utf_range_16to8(&range_utf16);
-        let line_height = window.line_height();
+        // Modified for cast: the field's own line height (the one it lays out and paints with), not the
+        // window's default; with a different text size every row below the first was off.
+        let _ = window;
+        let line_height = self.layout_data.line_height;
 
         let document = self.current_document().ok()?;
         let document_origin = bounds.origin + self.layout_data.document_offset

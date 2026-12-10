@@ -1,14 +1,14 @@
-//! The "/" menu's state in the notes window: when it opens (the caret ends a "/word" or a "[[title"),
-//! its highlight and scroll, and what choosing an entry does. Also Enter carrying a list on.
+//! The caret's menu in the notes window: when it opens (the caret ends a "/word", a "[[title", a "```"
+//! fence or a word in a code block),
+//! its highlight and scroll, and what choosing an entry does.
 
 use std::cell::Cell;
 
 use cast_matching::fold;
-use cast_notes::{continue_list, find_note_link_token, find_token};
 use gpui::{Context, Focusable, Pixels, Point, ScrollHandle, Window, point, px};
 
 use super::NotesWindow;
-use super::quick_insert_menu_model::{QuickInsertMenu, insertion, menu_at, row_child_index, starts_group};
+use super::quick_insert_menu_model::{MenuSource, QuickInsertMenu, insertion, menu_at, row_child_index, starts_group};
 use crate::local_clock::local_now;
 
 /// Most notes a "[[" lists.
@@ -24,6 +24,9 @@ pub(super) struct QuickInsertState {
     pub anchor: Cell<Option<(usize, Point<Pixels>)>>,
     /// The list's scroll: ↑↓ keep the highlighted row in view.
     pub scroll: ScrollHandle,
+    /// The text's version at the last refresh: a code word or a fence opens the menu only when typed,
+    /// not when the caret just lands on one (it would take the arrows and Enter).
+    seen_version: Option<u16>,
 }
 
 fn today() -> String {
@@ -66,9 +69,16 @@ impl NotesWindow {
                 return None;
             }
             let before = self.quick_insert.menu.as_ref();
-            menu_at(input.as_str(), input.caret_byte_offset()?, before, |query| self.notes_to_link(query))
+            let menu = menu_at(input.as_str(), input.caret_byte_offset()?, before, |query| self.notes_to_link(query))?;
+            let typed = self.quick_insert.seen_version != Some(input.version());
+            let already_open =
+                before.is_some_and(|open| open.source == menu.source && open.token.range.start == menu.token.range.start);
+            let opens_on_typing = matches!(menu.source, MenuSource::CodeWord | MenuSource::Fence);
+            (typed || already_open || !opens_on_typing).then_some(menu)
         });
+        let version = self.open_note.as_ref().map(|open| open.input.read(cx).version());
         let state = &mut self.quick_insert;
+        state.seen_version = version;
         let menu = match menu {
             Some(menu) if state.dismissed_at == Some(menu.token.range.start) => None,
             Some(menu) => Some(menu),
@@ -137,8 +147,7 @@ impl NotesWindow {
             let at_end = state.caret_byte_offset() == Some(menu.token.range.end);
             let text = state.as_str();
             let end = menu.token.range.end;
-            let unchanged =
-                [find_token(text, end), find_note_link_token(text, end)].contains(&Some(menu.token.clone()));
+            let unchanged = menu.source.token_at(text, end).as_ref() == Some(&menu.token);
             if !at_end || !unchanged {
                 cx.notify();
                 return false;
@@ -150,29 +159,5 @@ impl NotesWindow {
         window.focus(&input.focus_handle(cx), cx);
         cx.notify();
         true
-    }
-
-    /// Enter in the note's text on a list, to-do or quote line: the next line gets the marker, or an
-    /// empty item ends the list. `false` when Enter should just break the line.
-    pub(super) fn continue_list_on_enter(&mut self, window: &Window, cx: &mut Context<Self>) -> bool {
-        let Some(open) = self.open_note.as_ref().filter(|_| self.editor_mode.shows_text()) else {
-            return false;
-        };
-        let input = open.input.clone();
-        if !input.focus_handle(cx).is_focused(window) {
-            return false;
-        }
-        let edit = {
-            let state = input.read(cx);
-            if state.is_composing() {
-                return false;
-            }
-            state.caret_byte_offset().and_then(|caret| continue_list(state.as_str(), caret))
-        };
-        let Some(edit) = edit else {
-            return false;
-        };
-        // Refused while an input method holds marked text: Enter then does its usual job.
-        input.update(cx, |input, cx| input.edit_range_and_place_caret(edit.range, &edit.text, edit.caret, cx))
     }
 }

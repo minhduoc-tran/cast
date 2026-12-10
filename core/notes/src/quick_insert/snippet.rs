@@ -57,6 +57,10 @@ pub fn expand(kind: QuickInsert, context: &ExpansionContext) -> Expansion {
             fence = format!("```{}\n", language.tag());
             (fence.as_str(), "\n```\n")
         }
+        QuickInsert::CodeFor(framework) => {
+            fence = format!("```{}\n", framework.info());
+            (fence.as_str(), "\n```\n")
+        }
         QuickInsert::Quote => ("> ", ""),
         // The caret on the alert's first body line.
         QuickInsert::Alert(kind) => {
@@ -92,7 +96,7 @@ pub fn expand(kind: QuickInsert, context: &ExpansionContext) -> Expansion {
 mod tests {
     use super::*;
     use crate::markdown_blocks::AlertKind;
-    use crate::quick_insert::code_languages::CodeLanguage;
+    use crate::code_syntax::CodeLanguage;
 
     fn start() -> ExpansionContext {
         ExpansionContext { today: "2026-12-09".into(), at_line_start: true, line_above_has_text: false }

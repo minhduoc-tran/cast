@@ -66,3 +66,35 @@ fn rows_follow_their_group_headings() {
     assert_eq!(children, [1, 3, 4, 6]);
     assert!(starts_group(&entries, 1) && !starts_group(&entries, 2) && starts_group(&entries, 3));
 }
+
+#[test]
+fn a_typed_fence_lists_languages_and_writes_a_closed_block() {
+    let text = "```";
+    let menu = menu_at(text, text.len(), None, no_notes).expect("menu");
+    assert_eq!(menu.source, MenuSource::Fence);
+    assert_eq!(menu.entries[0], MenuEntry::Fence(FenceChoice::Plain));
+    // Frameworks come after the languages, under their own heading.
+    assert_eq!(menu.entries.last().map(MenuEntry::heading), Some(Some(5)));
+    let text = "```ts";
+    let menu = menu_at(text, text.len(), None, no_notes).expect("menu");
+    assert_eq!(menu.entries[0], MenuEntry::Fence(FenceChoice::Language(cast_notes::CodeLanguage::TypeScript)));
+    let (range, inserted, caret) = insertion(text, &menu.token, &menu.entries[0], "");
+    assert_eq!((range, inserted.as_str(), caret), (0..5, "```ts\n\n```", 6));
+    assert_eq!(MenuSource::Fence.token_at(text, 5), Some(menu.token));
+}
+
+#[test]
+fn a_word_in_code_lists_completions_without_a_heading() {
+    let text = "```ts\nconst loadUser = 1;\nlo";
+    let menu = menu_at(text, text.len(), None, no_notes).expect("menu");
+    assert_eq!(menu.source, MenuSource::CodeWord);
+    let MenuEntry::Completion(first) = &menu.entries[0] else { panic!("{:?}", menu.entries[0]) };
+    assert_eq!(first.word, "loadUser");
+    assert_eq!(menu.entries[0].heading(), None);
+    assert!(!starts_group(&menu.entries, 0));
+    assert_eq!(row_child_index(&menu.entries, 0), 0);
+    let (range, inserted, caret) = insertion(text, &menu.token, &menu.entries[0], "");
+    assert_eq!((range, inserted.as_str(), caret), (text.len() - 2..text.len(), "loadUser", text.len() + 6));
+    // A "/" in code is not the insert menu when it ends a word being completed.
+    assert!(menu_at("```ts\nlet a = 1;\n", 17, None, no_notes).is_none());
+}

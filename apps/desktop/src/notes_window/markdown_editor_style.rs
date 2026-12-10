@@ -7,6 +7,7 @@ use cast_notes::{MarkdownSpanKind, highlight_spans};
 use gpui::{FontStyle, FontWeight, HighlightStyle, Hsla, Rgba, StrikethroughStyle, UnderlineStyle, px, rgb_to_hsla};
 use gpui_ce_elements::editable_text::Highlighter;
 
+use super::code_syntax_colors::code_token_style;
 use crate::launcher_theme::LauncherTheme;
 
 /// The monospace face of the note text (and of code in the preview).
@@ -21,6 +22,7 @@ struct Palette {
     code_text: Hsla,
     /// Bold text, red as in Inkdrop (the preview uses the same).
     strong: Hsla,
+    is_dark: bool,
 }
 
 impl Palette {
@@ -33,6 +35,7 @@ impl Palette {
             muted: rgb_to_hsla(theme.text_muted),
             code_bg,
             code_text: with_alpha(theme.text_primary, 0.85),
+            is_dark: theme.is_dark,
         }
     }
 }
@@ -56,7 +59,7 @@ fn bold(color: Hsla) -> HighlightStyle {
 
 /// The look of one kind of span (never a size, so every run keeps the same advance).
 fn style_of(kind: MarkdownSpanKind, palette: Palette) -> HighlightStyle {
-    let Palette { accent, muted, code_bg, code_text, strong } = palette;
+    let Palette { accent, muted, code_bg, code_text, strong, is_dark } = palette;
     match kind {
         MarkdownSpanKind::Heading(_) => bold(accent),
         MarkdownSpanKind::HeadingMarker => colored(with_alpha_hsla(accent, 0.6)),
@@ -80,6 +83,7 @@ fn style_of(kind: MarkdownSpanKind, palette: Palette) -> HighlightStyle {
         },
         MarkdownSpanKind::ListMarker | MarkdownSpanKind::TaskMarker { .. } => bold(accent),
         MarkdownSpanKind::CodeBlock => colored(code_text),
+        MarkdownSpanKind::Code(kind) => code_token_style(kind, is_dark),
     }
 }
 

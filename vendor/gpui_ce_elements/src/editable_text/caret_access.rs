@@ -2,12 +2,26 @@
 
 use crate::editable_text::EditableTextState;
 use gpui::{Bounds, Context, EntityInputHandler, Pixels, Window};
+use std::ops::Range;
 
 impl EditableTextState {
     /// The caret's UTF-8 byte offset, or `None` while text is selected.
     pub fn caret_byte_offset(&self) -> Option<usize> {
         let range = self.selected_byte_range();
         (range.start == range.end).then_some(range.start)
+    }
+
+    /// The selection as a UTF-8 byte range in logical order (empty: just the caret).
+    pub fn selection_byte_range(&self) -> Range<usize> {
+        self.selected_byte_range()
+    }
+
+    /// Selects the UTF-8 byte `range`, the caret at its end (a caret when it is empty).
+    pub fn select_byte_range(&mut self, range: Range<usize>, cx: &mut Context<Self>) {
+        self.move_to(range.start, cx);
+        if range.end != range.start {
+            self.select_to(range.end, cx);
+        }
     }
 
     /// True while an input method (Telex, kana, ...) holds uncommitted text.

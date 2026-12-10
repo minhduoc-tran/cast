@@ -144,7 +144,7 @@ pub(super) fn render_block_at(block: &Block, cx: &PreviewCx, depth: usize) -> An
         Block::CodeBlock { .. } if block.mermaid_source().is_some() => {
             preview_diagram::mermaid_block(block.mermaid_source().unwrap_or_default(), cx)
         }
-        Block::CodeBlock { text, .. } => preview_blocks::code_block(text, cx),
+        Block::CodeBlock { lang, text } => preview_blocks::code_block(lang.as_deref(), text, cx),
         Block::Quote(blocks) => preview_blocks::quote(blocks, cx, depth),
         Block::Alert { kind, blocks } => preview_alert::alert(*kind, blocks, cx, depth),
         Block::Table { aligns, header, rows } => preview_table::table(aligns, header, rows, cx),

@@ -48,7 +48,7 @@ fn quote_markers_on_every_line_including_nested() {
 #[test]
 fn fenced_code_marks_fences_and_body_and_hides_inner_markup() {
     let s = spans("```rust\nlet **x** = `y`;\n```\n");
-    assert_eq!(s, [(CodeFence, "```rust"), (CodeBlock, "let **x** = `y`;"), (CodeFence, "```")]);
+    assert_eq!(s, [(CodeFence, "```rust"), (CodeBlock, "let **x** = `y`;"), (Code(CodeTokenKind::Keyword), "let"), (CodeFence, "```")]);
 }
 
 #[test]

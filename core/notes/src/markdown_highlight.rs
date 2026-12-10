@@ -12,7 +12,9 @@ use std::{cmp::Reverse, ops::Range};
 
 use pulldown_cmark::{CodeBlockKind, Event, Parser, Tag, TagEnd};
 
+use crate::code_syntax::{CodeLanguage, CodeTokenKind};
 use crate::markdown_highlight_builder::{LinkInProgress, Spans, trim_end};
+use crate::markdown_highlight_code::CodeInProgress;
 use crate::markdown_parser::options;
 
 /// What a [`MarkdownSpan`] marks.
@@ -46,6 +48,8 @@ pub enum MarkdownSpanKind {
     CodeFence,
     /// The body of a code block.
     CodeBlock,
+    /// A token of a code block in a known language (inside its [`CodeBlock`](Self::CodeBlock) span).
+    Code(CodeTokenKind),
     /// A horizontal rule.
     Rule,
 }
@@ -63,6 +67,7 @@ pub fn highlight_spans(source: &str) -> Vec<MarkdownSpan> {
     let mut out = Spans { source, spans: Vec::new() };
     let mut quote_depth = 0usize;
     let mut link: Option<LinkInProgress> = None;
+    let mut code: Option<CodeInProgress> = None;
     for (event, range) in Parser::new_ext(source, options()).into_offset_iter() {
         if matches!(event, Event::End(TagEnd::Link | TagEnd::Image)) {
             if let Some(open) = link.take() {
@@ -93,7 +98,22 @@ pub fn highlight_spans(source: &str) -> Vec<MarkdownSpan> {
                 quote_depth += 1;
             }
             Event::End(TagEnd::BlockQuote(_)) => quote_depth = quote_depth.saturating_sub(1),
-            Event::Start(Tag::CodeBlock(kind)) => out.code_block(range, matches!(kind, CodeBlockKind::Fenced(_))),
+            Event::Start(Tag::CodeBlock(kind)) => {
+                if let CodeBlockKind::Fenced(info) = &kind {
+                    code = CodeLanguage::from_info(info).map(|language| CodeInProgress { language, segments: Vec::new() });
+                }
+                out.code_block(range, matches!(kind, CodeBlockKind::Fenced(_)));
+            }
+            Event::Text(_) if code.is_some() => {
+                if let Some(code) = code.as_mut() {
+                    code.segments.push(range);
+                }
+            }
+            Event::End(TagEnd::CodeBlock) => {
+                if let Some(code) = code.take() {
+                    out.code_tokens(code);
+                }
+            }
             Event::Rule => out.push(trim_end(source, range), MarkdownSpanKind::Rule),
             _ => {}
         }

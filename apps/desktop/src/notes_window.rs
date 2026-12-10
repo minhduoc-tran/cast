@@ -15,6 +15,7 @@
 //! or search for the list, then goes back to the launcher; ⌘W (or the red
 //! button) just closes.
 
+mod code_syntax_colors;
 mod editor_mode;
 mod follow_launcher_appearance;
 mod markdown_editor_style;
@@ -37,6 +38,7 @@ mod note_list_pane;
 mod note_list_resize;
 mod note_list_row;
 mod preview_selection_actions;
+mod note_text_keys;
 mod note_text_summary;
 mod notebook_editing;
 mod notebook_icon_picker;

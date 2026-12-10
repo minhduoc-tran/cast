@@ -30,8 +30,14 @@ pub struct NotesStrings {
     pub preview_empty: &'static str,
     /// The "/" menu's entries without a language or alert kind, in `QuickInsert::PLAIN` order.
     pub quick_insert_names: [&'static str; 20],
-    /// The "/" menu's section headings, in `Section` order (basic, code, alerts), then the notes a `[[` lists.
-    pub quick_insert_sections: [&'static str; 4],
+    /// The "/" menu's section headings, in `Section` order (basic, code, alerts), then the notes a `[[` lists,
+    /// then the languages and the frameworks a "```" lists.
+    pub quick_insert_sections: [&'static str; 6],
+    /// The "```" menu's entry for a block with no language.
+    pub plain_text_block: &'static str,
+    /// What a code completion is: keyword, type, constant, builtin, name (a framework's word shows the
+    /// framework's name).
+    pub completion_kinds: [&'static str; 5],
     /// Alert titles, in `AlertKind::ALL` order: the "/" menu's entries and the preview's alert headings.
     pub alert_titles: [&'static str; 5],
     pub back_tooltip: &'static str,
@@ -194,7 +200,9 @@ static ENGLISH: NotesStrings = NotesStrings {
         "Code block",
         "Mermaid diagram",
     ],
-    quick_insert_sections: ["Basic formatting", "Code blocks", "Alerts", "Link to a note"],
+    quick_insert_sections: ["Basic formatting", "Code blocks", "Alerts", "Link to a note", "Language", "Framework"],
+    plain_text_block: "Plain text",
+    completion_kinds: ["keyword", "type", "constant", "function", "name"],
     alert_titles: ["Note", "Tip", "Important", "Warning", "Caution"],
     back_tooltip: "Back",
     forward_tooltip: "Forward",
@@ -313,7 +321,9 @@ static VIETNAMESE: NotesStrings = NotesStrings {
         "Khối mã",
         "Sơ đồ Mermaid",
     ],
-    quick_insert_sections: ["Định dạng cơ bản", "Khối mã", "Cảnh báo", "Liên kết tới note"],
+    quick_insert_sections: ["Định dạng cơ bản", "Khối mã", "Cảnh báo", "Liên kết tới note", "Ngôn ngữ", "Framework"],
+    plain_text_block: "Văn bản thường",
+    completion_kinds: ["từ khóa", "kiểu", "hằng", "hàm", "tên"],
     alert_titles: ["Ghi chú", "Mẹo", "Quan trọng", "Cảnh báo", "Thận trọng"],
     back_tooltip: "Quay lại",
     forward_tooltip: "Tiến tới",

@@ -1,6 +1,6 @@
 //! The entries of the "/" menu, their sections, and how a typed query ranks them.
 
-use super::code_languages::CodeLanguage;
+use crate::code_syntax::{CodeFramework, CodeLanguage};
 use crate::markdown_blocks::AlertKind;
 
 /// A group of entries under its own heading in the menu, in menu order.
@@ -37,6 +37,8 @@ pub enum QuickInsert {
     Mermaid,
     /// A fenced code block in that language.
     CodeIn(CodeLanguage),
+    /// A code block for a framework: ```` ```py django ````.
+    CodeFor(CodeFramework),
     /// A `> [!NOTE]` (and so on) alert.
     Alert(AlertKind),
 }
@@ -66,11 +68,13 @@ impl QuickInsert {
         Self::Mermaid,
     ];
 
-    /// Every entry, in menu order: the plain ones, a code block per language, the alerts.
+    /// Every entry, in menu order: the plain ones, a code block per language and per framework, the
+    /// alerts.
     pub fn all() -> impl Iterator<Item = QuickInsert> {
         Self::PLAIN
             .into_iter()
             .chain(CodeLanguage::ALL.map(Self::CodeIn))
+            .chain(CodeFramework::ALL.map(Self::CodeFor))
             .chain(AlertKind::ALL.map(Self::Alert))
     }
 
@@ -81,7 +85,7 @@ impl QuickInsert {
 
     pub fn section(self) -> Section {
         match self {
-            Self::Code | Self::Mermaid | Self::CodeIn(_) => Section::Code,
+            Self::Code | Self::Mermaid | Self::CodeIn(_) | Self::CodeFor(_) => Section::Code,
             Self::Alert(_) => Section::Alert,
             _ => Section::Basic,
         }
@@ -125,7 +129,8 @@ impl QuickInsert {
             Self::Date => &["date", "today"],
             Self::Code => &["code", "codeblock", "fence"],
             Self::Mermaid => &["mermaid", "flow", "diagram", "flowchart"],
-            Self::CodeIn(language) => language.keywords(),
+            Self::CodeIn(language) => language.aliases(),
+            Self::CodeFor(framework) => framework.aliases(),
             Self::Alert(AlertKind::Note) => &["note", "alert", "info", "callout"],
             Self::Alert(AlertKind::Tip) => &["tip", "alert", "hint", "callout"],
             Self::Alert(AlertKind::Important) => &["important", "alert", "callout"],
@@ -135,16 +140,22 @@ impl QuickInsert {
     }
 
     /// How well `query` (lowercase) fits: lower is better, `None` is no match.
-    /// Prefix of the main keyword, prefix of another, inside one, letters in order.
+    /// The main keyword itself, a prefix of it, prefix of another, inside one, letters in order.
     fn rank(self, query: &str) -> Option<u8> {
         let keywords = self.keywords();
-        if keywords[0].starts_with(query) {
+        if keywords[0] == query {
             return Some(0);
         }
+        if keywords[0].starts_with(query) {
+            return Some(1);
+        }
         let best = |rank: u8, fits: &dyn Fn(&str) -> bool| keywords.iter().any(|word| fits(word)).then_some(rank);
-        best(1, &|word| word.starts_with(query))
-            .or_else(|| best(2, &|word| word.contains(query)))
-            .or_else(|| best(3, &|word| is_subsequence(query, word)))
+        // Every language also answers to "code".
+        let code_block = matches!(self, Self::CodeIn(_) | Self::CodeFor(_)) && "code".starts_with(query);
+        best(2, &|word| word.starts_with(query))
+            .or(code_block.then_some(2))
+            .or_else(|| best(3, &|word| word.contains(query)))
+            .or_else(|| best(4, &|word| is_subsequence(query, word)))
     }
 }
 

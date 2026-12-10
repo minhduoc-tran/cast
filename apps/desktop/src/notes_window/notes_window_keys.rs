@@ -32,6 +32,8 @@ actions!(notes, [
     TogglePin,
     OpenStatusPicker,
     OpenTagPicker,
+    /// Shift+Tab in the note's text: the line (or selected lines) one level out.
+    Outdent,
     /// Return and Esc in the delete question.
     ConfirmDelete,
     CancelDelete,
@@ -61,6 +63,7 @@ pub fn notes_key_bindings() -> Vec<KeyBinding> {
         KeyBinding::new("enter", EditNote, context),
         KeyBinding::new("escape", GoBack, context),
         KeyBinding::new("cmd-w", CloseNotes, context),
+        KeyBinding::new("shift-tab", Outdent, context),
         KeyBinding::new("enter", ConfirmDelete, Some(DELETE_DIALOG_KEY_CONTEXT)),
         KeyBinding::new("escape", CancelDelete, Some(DELETE_DIALOG_KEY_CONTEXT)),
     ]

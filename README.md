@@ -34,8 +34,14 @@ Raycast.
   list in the middle (search, pins, status, tags, checklist progress); the
   note on the right with a title field and a Markdown editor (syntax
   highlighting, line numbers) in Edit, Split or Preview mode. Saved as you
-  type. Type `/` in the text for commands (heading 1–3, bullet, numbered,
-  todo, code, quote, divider, table, Mermaid diagram, link, date). A
+  type. Type `/` in the text for commands (heading 1–4, bullet, numbered,
+  todo, code, quote, divider, table, alerts, Mermaid diagram, link, note link
+  `[[`, date). Typing ```` ``` ```` offers a language (36 of them: TypeScript,
+  Python, Rust, Go, SQL, YAML…) or a framework (React, Next.js, Vue, Svelte,
+  Angular, Express, NestJS, Django, Flask, FastAPI, Laravel, Rails, Spring Boot,
+  Flutter, SwiftUI); code blocks are coloured in the editor and the preview
+  (JSX and Vue/Svelte `<script>`/`<style>` too), and words in them complete from
+  the language's keywords, the framework's API and the note's own names. Tab / Shift+Tab nest list items or indent lines. A
   ```` ```mermaid ```` code block renders as a flowchart or sequence diagram
   in the preview, where text can be selected (drag, double click a word,
   `⌘A`) and copied with `⌘C`. `⌘⌫` moves a note to the Trash (restore or
@@ -58,6 +64,7 @@ Raycast.
 | `⌥ Space` | Open the launcher |
 | `⌥⌘V` | Clipboard history |
 | `Enter` | Open / run / paste |
+| Click / scroll | Open a row as `Enter` does / scroll the list |
 | `⌘K` | Actions for the selected item |
 | `⌘D` | Bookmark (or remove the bookmark) |
 | `⌘⇧D` | Name the bookmark |
@@ -83,6 +90,8 @@ Raycast.
 | `⌘[` / `⌘]` | Back / forward through opened notes |
 | `⌘⌫` | Move to Trash (in Trash: delete for good) |
 | `/` | Commands in the text (`↑` `↓`, `Enter`, `Esc`) |
+| ```` ``` ```` | Pick the code block's language |
+| `Tab` / `⇧Tab` | Nest / un-nest a list item; indent lines (completion open: take it) |
 | `Esc` | Text or search to the list, then back to the launcher |
 | `⌘W` | Close the window |
 
