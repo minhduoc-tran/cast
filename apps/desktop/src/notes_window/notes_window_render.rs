@@ -46,14 +46,15 @@ impl Render for NotesWindow {
                     this.on_search_arrow(1, window, cx);
                 }
             }))
-            // The "/" menu, or a status or tag list, open takes Enter before the field under it.
+            // The "/" menu, or a status or tag list, open takes Enter before the field under it; on a list
+            // line in the note, Enter carries the list on.
             .capture_action(cx.listener(|this, _: &Enter, window, cx| {
                 if this.quick_insert_visible(window, cx) {
                     // An aborted insert lets Enter through (a new line).
                     if this.commit_quick_insert(window, cx) {
                         cx.stop_propagation();
                     }
-                } else if this.commit_popover(cx) {
+                } else if this.commit_popover(cx) || this.continue_list_on_enter(window, cx) {
                     cx.stop_propagation();
                 }
             }))

@@ -4,6 +4,7 @@
 mod diagram_cache;
 mod diagram_lookup;
 mod diagram_render;
+mod preview_alert;
 mod preview_blocks;
 mod preview_diagram;
 mod preview_inline;
@@ -30,6 +31,8 @@ use crate::launcher_theme::LauncherTheme;
 
 /// Called with the byte offset of a task's `[ ]` / `[x]` when its checkbox is clicked.
 type ToggleTask = Rc<dyn Fn(usize, &mut Window, &mut App)>;
+/// Called with a note's id when a link to it (`cast://note/<id>`) is clicked.
+type OpenNote = Rc<dyn Fn(i64, &mut Window, &mut App)>;
 
 /// What every block renderer shares: the theme, the task callback and an id source.
 pub(super) struct PreviewCx {
@@ -37,6 +40,9 @@ pub(super) struct PreviewCx {
     /// Where mermaid blocks get their rendered diagrams.
     pub diagrams: DiagramLookup,
     on_toggle_task: ToggleTask,
+    on_open_note: OpenNote,
+    /// The alerts' headings, in `AlertKind::ALL` order.
+    pub alert_titles: [&'static str; 5],
     next_id: Cell<usize>,
     selection: Rc<PreviewSelection>,
     /// How selected text is drawn.
@@ -53,6 +59,10 @@ impl PreviewCx {
 
     pub fn toggle_task(&self) -> ToggleTask {
         self.on_toggle_task.clone()
+    }
+
+    pub fn open_note(&self) -> OpenNote {
+        self.on_open_note.clone()
     }
 
     /// `text` styled with `highlights`, selectable: registered with the selection, its selected part drawn so.
@@ -81,18 +91,21 @@ impl PreviewCx {
     }
 }
 
-/// The preview of `blocks`. Links open (http, https, mailto only) on click;
+/// The preview of `blocks`. Links open (http, https, mailto only) on click, a link to a note calls `on_open_note`;
 /// a task checkbox click calls `on_toggle_task` with its marker offset. Mermaid blocks draw
 /// the diagrams `diagrams` has; the caller starts the ones it lacks (`DiagramLookup::render_missing`).
 /// Its texts register with `selection`, which the caller's mouse and key handlers drive.
 pub(super) fn render_preview(
     blocks: &[Block],
     theme: &LauncherTheme,
+    alert_titles: [&'static str; 5],
     diagrams: DiagramLookup,
     selection: Rc<PreviewSelection>,
     on_toggle_task: impl Fn(usize, &mut Window, &mut App) + 'static,
+    on_open_note: impl Fn(i64, &mut Window, &mut App) + 'static,
 ) -> Div {
     let on_toggle_task = Rc::new(on_toggle_task);
+    let on_open_note = Rc::new(on_open_note);
     let mut selection_bg = rgb_to_hsla(theme.accent);
     selection_bg.alpha = 0.3;
     let selection_style = HighlightStyle { background_color: Some(selection_bg), ..Default::default() };
@@ -101,6 +114,8 @@ pub(super) fn render_preview(
         theme: theme.clone(),
         diagrams,
         on_toggle_task,
+        on_open_note,
+        alert_titles,
         next_id: Cell::new(0),
         selection,
         selection_style,
@@ -131,6 +146,7 @@ pub(super) fn render_block_at(block: &Block, cx: &PreviewCx, depth: usize) -> An
         }
         Block::CodeBlock { text, .. } => preview_blocks::code_block(text, cx),
         Block::Quote(blocks) => preview_blocks::quote(blocks, cx, depth),
+        Block::Alert { kind, blocks } => preview_alert::alert(*kind, blocks, cx, depth),
         Block::Table { aligns, header, rows } => preview_table::table(aligns, header, rows, cx),
         Block::Rule => preview_blocks::rule(&cx.theme),
     }

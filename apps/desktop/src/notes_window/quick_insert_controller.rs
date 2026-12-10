@@ -1,47 +1,29 @@
-//! The "/" menu's state in the notes window: when it opens (the caret ends a
-//! "/word" in the text), its highlight, and what choosing an entry does.
+//! The "/" menu's state in the notes window: when it opens (the caret ends a "/word" or a "[[title"),
+//! its highlight and scroll, and what choosing an entry does. Also Enter carrying a list on.
 
-use std::ops::Range;
+use std::cell::Cell;
 
-use cast_notes::{ExpansionContext, QuickInsert, Token, expand, find_token, matching};
-use gpui::{Context, Focusable, Window};
+use cast_matching::fold;
+use cast_notes::{continue_list, find_note_link_token, find_token};
+use gpui::{Context, Focusable, Pixels, Point, ScrollHandle, Window, point, px};
 
 use super::NotesWindow;
+use super::quick_insert_menu_model::{QuickInsertMenu, insertion, menu_at, row_child_index, starts_group};
 use crate::local_clock::local_now;
 
-/// The entries shown for the "/word" under the caret.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct QuickInsertMenu {
-    pub token: Token,
-    pub entries: Vec<QuickInsert>,
-    pub highlight: usize,
-}
+/// Most notes a "[[" lists.
+const MAX_NOTES: usize = 30;
 
-/// The menu, and the "/" Esc closed (it stays closed until that token ends).
+/// The menu, and the token Esc closed (it stays closed until that token ends).
 #[derive(Default)]
 pub(super) struct QuickInsertState {
     pub menu: Option<QuickInsertMenu>,
     dismissed_at: Option<usize>,
-}
-
-/// The menu for `caret` in `text`, keeping the highlight if the token and its
-/// matches did not change.
-fn menu_at(text: &str, caret: usize, before: Option<&QuickInsertMenu>) -> Option<QuickInsertMenu> {
-    let token = find_token(text, caret)?;
-    let entries = matching(&token.query);
-    if entries.is_empty() {
-        return None;
-    }
-    let highlight = before.filter(|menu| menu.entries == entries).map_or(0, |menu| menu.highlight);
-    Some(QuickInsertMenu { token, entries, highlight })
-}
-
-/// What choosing `entry` for `token` does to `text`: the byte range to
-/// replace, the text, and where the caret goes (a byte offset in the new text).
-fn insertion(text: &str, token: &Token, entry: QuickInsert, today: &str) -> (Range<usize>, String, usize) {
-    let context = ExpansionContext::after(&text[..token.range.start], today);
-    let expansion = expand(entry, &context);
-    (token.range.clone(), expansion.text, token.range.start + expansion.caret)
+    /// Where the card was last drawn, for the token starting at that byte: typing after the
+    /// "/" keeps it there through the frame before the text is laid out again.
+    pub anchor: Cell<Option<(usize, Point<Pixels>)>>,
+    /// The list's scroll: ↑↓ keep the highlighted row in view.
+    pub scroll: ScrollHandle,
 }
 
 fn today() -> String {
@@ -57,6 +39,22 @@ impl NotesWindow {
             && self.open_note.as_ref().is_some_and(|open| open.input.focus_handle(cx).is_focused(window))
     }
 
+    /// The notes (not in the Trash, not the open one) whose title holds `query`, in list order.
+    fn notes_to_link(&self, query: &str) -> Vec<(i64, String)> {
+        let (query, open) = (fold(query.trim()), self.selected_id());
+        let untitled = self.strings().untitled;
+        self.notes
+            .iter()
+            .filter(|note| note.stored.deleted_at.is_none() && Some(note.stored.id) != open)
+            .filter(|note| note.title_matches(&query))
+            .take(MAX_NOTES)
+            .map(|note| {
+                let title = note.stored.title.trim();
+                (note.stored.id, if title.is_empty() { untitled.to_owned() } else { title.to_owned() })
+            })
+            .collect()
+    }
+
     /// Re-reads the caret and text: opens, updates or closes the menu.
     pub(super) fn refresh_quick_insert(&mut self, cx: &mut Context<Self>) {
         let trashed =
@@ -67,7 +65,8 @@ impl NotesWindow {
             if input.is_composing() {
                 return None;
             }
-            menu_at(input.as_str(), input.caret_byte_offset()?, self.quick_insert.menu.as_ref())
+            let before = self.quick_insert.menu.as_ref();
+            menu_at(input.as_str(), input.caret_byte_offset()?, before, |query| self.notes_to_link(query))
         });
         let state = &mut self.quick_insert;
         let menu = match menu {
@@ -79,6 +78,10 @@ impl NotesWindow {
             }
         };
         if state.menu != menu {
+            // New matches start at the top.
+            if menu.as_ref().is_none_or(|menu| state.menu.as_ref().is_none_or(|old| old.entries != menu.entries)) {
+                state.scroll.set_offset(point(px(0.), px(0.)));
+            }
             state.menu = menu;
             cx.notify();
         }
@@ -97,10 +100,16 @@ impl NotesWindow {
         }
     }
 
-    /// ↑↓: moves the highlight, staying at the ends.
+    /// ↑↓: moves the highlight, staying at the ends, and scrolls it into view.
     pub(super) fn step_quick_insert(&mut self, step: isize, cx: &mut Context<Self>) {
-        if let Some(menu) = &mut self.quick_insert.menu {
+        let state = &mut self.quick_insert;
+        if let Some(menu) = &mut state.menu {
             menu.highlight = menu.highlight.saturating_add_signed(step).min(menu.entries.len() - 1);
+            let row = row_child_index(&menu.entries, menu.highlight);
+            // Going up onto a group's first row, its heading comes into view too (going down, the row
+            // lands at the bottom with the heading above it).
+            let heading_too = step < 0 && starts_group(&menu.entries, menu.highlight);
+            state.scroll.scroll_to_item(if heading_too { row - 1 } else { row });
             cx.notify();
         }
     }
@@ -112,25 +121,29 @@ impl NotesWindow {
         highlight.is_some_and(|index| self.insert_quick_entry(index, window, cx))
     }
 
-    /// Replaces the "/word" with entry `index` (one undo step), caret placed. `false` if the
-    /// menu was gone or the caret had moved off the "/word" (nothing changes then).
+    /// Replaces the token with entry `index` (one undo step), caret placed. `false` if the
+    /// menu was gone or the caret had moved off the token (nothing changes then).
     pub(super) fn insert_quick_entry(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let Some(menu) = self.quick_insert.menu.take() else {
             return false;
         };
-        let (Some(&entry), Some(open)) = (menu.entries.get(index), self.open_note.as_ref()) else {
+        let (Some(entry), Some(open)) = (menu.entries.get(index), self.open_note.as_ref()) else {
             return false;
         };
         let input = open.input.clone();
         let (range, text, caret) = {
             let state = input.read(cx);
             // The caret may have moved since the menu was drawn.
-            let still_there = find_token(state.as_str(), menu.token.range.end).as_ref() == Some(&menu.token);
-            if state.caret_byte_offset() != Some(menu.token.range.end) || !still_there {
+            let at_end = state.caret_byte_offset() == Some(menu.token.range.end);
+            let text = state.as_str();
+            let end = menu.token.range.end;
+            let unchanged =
+                [find_token(text, end), find_note_link_token(text, end)].contains(&Some(menu.token.clone()));
+            if !at_end || !unchanged {
                 cx.notify();
                 return false;
             }
-            insertion(state.as_str(), &menu.token, entry, &today())
+            insertion(text, &menu.token, entry, &today())
         };
         // Refused (menu stays closed, text unchanged) while an input method holds marked text.
         input.update(cx, |input, cx| input.edit_range_and_place_caret(range, &text, caret, cx));
@@ -138,41 +151,28 @@ impl NotesWindow {
         cx.notify();
         true
     }
-}
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn opens_after_vietnamese_text_and_highlights_table() {
-        let text = "Đi chợ /ta";
-        let menu = menu_at(text, text.len(), None).expect("menu");
-        assert_eq!(menu.entries[0], QuickInsert::Table);
-        assert_eq!(menu.token.range, "Đi chợ ".len()..text.len());
-    }
-
-    #[test]
-    fn no_menu_inside_words_or_without_match() {
-        assert!(menu_at("a/b", 3, None).is_none());
-        assert!(menu_at("/zzzz", 5, None).is_none());
-    }
-
-    #[test]
-    fn highlight_is_kept_while_matches_do_not_change() {
-        let first = menu_at("/", 1, None).unwrap();
-        let moved = QuickInsertMenu { highlight: 3, ..first };
-        assert_eq!(menu_at("/", 1, Some(&moved)).unwrap().highlight, 3);
-        assert_eq!(menu_at("/h", 2, Some(&moved)).unwrap().highlight, 0);
-    }
-
-    #[test]
-    fn insertion_uses_byte_range_after_vietnamese() {
-        let text = "Đi chợ /date";
-        let token = find_token(text, text.len()).unwrap();
-        let (range, inserted, caret) = insertion(text, &token, QuickInsert::Date, "2026-12-09");
-        assert_eq!(range, "Đi chợ ".len()..text.len());
-        assert_eq!(inserted, "2026-12-09");
-        assert_eq!(caret, "Đi chợ ".len() + 10);
+    /// Enter in the note's text on a list, to-do or quote line: the next line gets the marker, or an
+    /// empty item ends the list. `false` when Enter should just break the line.
+    pub(super) fn continue_list_on_enter(&mut self, window: &Window, cx: &mut Context<Self>) -> bool {
+        let Some(open) = self.open_note.as_ref().filter(|_| self.editor_mode.shows_text()) else {
+            return false;
+        };
+        let input = open.input.clone();
+        if !input.focus_handle(cx).is_focused(window) {
+            return false;
+        }
+        let edit = {
+            let state = input.read(cx);
+            if state.is_composing() {
+                return false;
+            }
+            state.caret_byte_offset().and_then(|caret| continue_list(state.as_str(), caret))
+        };
+        let Some(edit) = edit else {
+            return false;
+        };
+        // Refused while an input method holds marked text: Enter then does its usual job.
+        input.update(cx, |input, cx| input.edit_range_and_place_caret(edit.range, &edit.text, edit.caret, cx))
     }
 }

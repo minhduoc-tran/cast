@@ -42,25 +42,44 @@ const MERMAID_AFTER_CARET: &str = "] --> B{Decision}\n    B -->|Yes| C[Do it]\n 
 /// the insertion is mid-line; a divider also gets a blank line above text,
 /// else the text would become a heading (`text\n---`).
 pub fn expand(kind: QuickInsert, context: &ExpansionContext) -> Expansion {
+    let fence;
+    let alert;
     let (before_caret, after_caret): (&str, &str) = match kind {
         QuickInsert::Heading1 => ("# ", ""),
         QuickInsert::Heading2 => ("## ", ""),
         QuickInsert::Heading3 => ("### ", ""),
+        QuickInsert::Heading4 => ("#### ", ""),
         QuickInsert::Bullet => ("- ", ""),
         QuickInsert::Numbered => ("1. ", ""),
         QuickInsert::Todo => ("- [ ] ", ""),
         QuickInsert::Code => ("```\n", "\n```\n"),
+        QuickInsert::CodeIn(language) => {
+            fence = format!("```{}\n", language.tag());
+            (fence.as_str(), "\n```\n")
+        }
         QuickInsert::Quote => ("> ", ""),
+        // The caret on the alert's first body line.
+        QuickInsert::Alert(kind) => {
+            alert = format!("> [!{}]\n> ", kind.marker());
+            (alert.as_str(), "")
+        }
         QuickInsert::Divider => ("---\n", ""),
         // The caret goes in the first body cell.
         QuickInsert::Table => ("| Column | Column |\n| --- | --- |\n| ", "| |"),
         // A starter flowchart; the caret ends the first node's label.
         QuickInsert::Mermaid => (MERMAID_BEFORE_CARET, MERMAID_AFTER_CARET),
         QuickInsert::Link => ("[", "](https://)"),
+        // Opens the note list (see `find_note_link_token`).
+        QuickInsert::NoteLink => ("[[", ""),
+        QuickInsert::Image => ("![", "](https://)"),
+        QuickInsert::Bold => ("**", "**"),
+        QuickInsert::Italic => ("*", "*"),
+        QuickInsert::Strike => ("~~", "~~"),
+        QuickInsert::InlineCode => ("`", "`"),
         QuickInsert::Date => (context.today.as_str(), ""),
     };
     let lead = match kind {
-        QuickInsert::Link | QuickInsert::Date => "",
+        _ if kind.is_inline() => "",
         QuickInsert::Divider if !context.at_line_start => "\n\n",
         QuickInsert::Divider if context.line_above_has_text => "\n",
         _ if !context.at_line_start => "\n",
@@ -72,6 +91,8 @@ pub fn expand(kind: QuickInsert, context: &ExpansionContext) -> Expansion {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::markdown_blocks::AlertKind;
+    use crate::quick_insert::code_languages::CodeLanguage;
 
     fn start() -> ExpansionContext {
         ExpansionContext { today: "2026-12-09".into(), at_line_start: true, line_above_has_text: false }
@@ -83,6 +104,7 @@ mod tests {
             (QuickInsert::Heading1, "# ", 2),
             (QuickInsert::Heading2, "## ", 3),
             (QuickInsert::Heading3, "### ", 4),
+            (QuickInsert::Heading4, "#### ", 5),
             (QuickInsert::Bullet, "- ", 2),
             (QuickInsert::Numbered, "1. ", 3),
             (QuickInsert::Todo, "- [ ] ", 6),
@@ -91,6 +113,13 @@ mod tests {
             (QuickInsert::Divider, "---\n", 4),
             (QuickInsert::Link, "[](https://)", 1),
             (QuickInsert::Date, "2026-12-09", 10),
+            (QuickInsert::Image, "![](https://)", 2),
+            (QuickInsert::Bold, "****", 2),
+            (QuickInsert::Italic, "**", 1),
+            (QuickInsert::Strike, "~~~~", 2),
+            (QuickInsert::InlineCode, "``", 1),
+            (QuickInsert::CodeIn(CodeLanguage::Rust), "```rust\n\n```\n", 8),
+            (QuickInsert::Alert(AlertKind::Warning), "> [!WARNING]\n> ", 15),
         ];
         for (kind, text, caret) in cases {
             assert_eq!(expand(kind, &start()), Expansion { text: text.into(), caret }, "{kind:?}");
@@ -123,6 +152,8 @@ mod tests {
         // Inline kinds stay on the line.
         assert_eq!(expand(QuickInsert::Link, &mid).text, "[](https://)");
         assert_eq!(expand(QuickInsert::Date, &mid).text, "2026-12-09");
+        assert_eq!(expand(QuickInsert::Bold, &mid).text, "****");
+        assert!(expand(QuickInsert::Alert(AlertKind::Note), &mid).text.starts_with("\n> [!NOTE]"));
     }
 
     #[test]

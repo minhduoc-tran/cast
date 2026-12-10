@@ -6,11 +6,13 @@
 //! - [`digest`] gives a note's title, preview and checklist progress.
 //! - [`toggle_task`] flips the `[ ]` / `[x]` at a [`TaskMarker`] offset.
 //! - [`find_token`], [`matching`] and [`expand`] drive the "/" menu.
+//! - [`continue_list`] carries a list, to-do or quote on to the next line on Enter.
 //! - [`utf16_to_byte`] and [`byte_to_utf16`] bridge editor and Rust offsets.
 //!
 //! All offsets in this crate's types are UTF-8 byte offsets unless a name
 //! says `utf16`.
 
+mod list_continuation;
 mod markdown_blocks;
 mod markdown_highlight;
 mod markdown_highlight_builder;
@@ -22,10 +24,14 @@ mod quick_insert;
 mod task_toggle;
 mod utf16_offsets;
 
-pub use markdown_blocks::{Align, Block, InlineSpan, ListItem, SpanStyle, TaskMarker};
+pub use list_continuation::{ListEdit, continue_list};
+pub use markdown_blocks::{AlertKind, Align, Block, InlineSpan, ListItem, SpanStyle, TaskMarker};
 pub use markdown_highlight::{MarkdownSpan, MarkdownSpanKind, highlight_spans};
 pub use markdown_parser::parse_markdown;
 pub use note_digest::{NoteDigest, TaskProgress, digest};
-pub use quick_insert::{Expansion, ExpansionContext, QuickInsert, Token, expand, find_token, matching};
+pub use quick_insert::{
+    CodeLanguage, Expansion, ExpansionContext, NOTE_LINK_PREFIX, QuickInsert, Section, Token, expand,
+    find_note_link_token, find_token, matching, note_link, note_link_target,
+};
 pub use task_toggle::toggle_task;
 pub use utf16_offsets::{byte_to_utf16, utf16_to_byte};

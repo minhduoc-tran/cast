@@ -49,6 +49,7 @@ mod notes_icons;
 mod notes_nav_sidebar;
 mod notes_navigation;
 mod quick_insert_controller;
+mod quick_insert_menu_model;
 mod quick_insert_popup;
 mod notes_window_chrome;
 mod notes_window_keys;

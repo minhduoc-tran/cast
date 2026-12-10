@@ -123,9 +123,20 @@ impl NotesWindow {
         let content = if blocks.is_empty() {
             div().text_color(theme.text_muted).child(self.strings().preview_empty)
         } else {
-            render_preview(&blocks, theme, diagrams.clone(), open.preview_selection.clone(), move |offset, window, cx| {
-                let _ = view.update(cx, |this, cx| this.toggle_task_at(offset, window, cx));
-            })
+            let open_note = view.clone();
+            render_preview(
+                &blocks,
+                theme,
+                self.strings().alert_titles,
+                diagrams.clone(),
+                open.preview_selection.clone(),
+                move |offset, window, cx| {
+                    let _ = view.update(cx, |this, cx| this.toggle_task_at(offset, window, cx));
+                },
+                move |id, _, cx| {
+                    let _ = open_note.update(cx, |this, cx| this.open_linked_note(id, cx));
+                },
+            )
         };
         diagrams.render_missing(cx);
         div()

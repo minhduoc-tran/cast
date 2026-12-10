@@ -3,7 +3,7 @@
 
 use std::ops::Range;
 
-use cast_notes::{InlineSpan, SpanStyle};
+use cast_notes::{InlineSpan, SpanStyle, note_link_target};
 use gpui::{
     AnyElement, FontStyle, FontWeight, HighlightStyle, InteractiveText, IntoElement, StrikethroughStyle,
     UnderlineStyle, px, rgb_to_hsla,
@@ -73,7 +73,7 @@ fn highlight_of(style: &SpanStyle, linked: bool, theme: &LauncherTheme) -> Highl
     out
 }
 
-/// `spans` as a block of wrapping text; a click on a link opens it.
+/// `spans` as a block of wrapping text; a click on a link opens it (a note link, in this window).
 pub(super) fn inline_text(spans: &[InlineSpan], cx: &PreviewCx) -> AnyElement {
     let layout = layout_inline(spans);
     let highlights = layout
@@ -83,11 +83,15 @@ pub(super) fn inline_text(spans: &[InlineSpan], cx: &PreviewCx) -> AnyElement {
         .collect::<Vec<_>>();
     let (ranges, urls): (Vec<_>, Vec<_>) = layout.links.into_iter().unzip();
     let id = (!ranges.is_empty()).then(|| cx.fresh_id());
+    let open_note = cx.open_note();
     cx.selectable_text(layout.text, highlights, move |text| match id {
         None => text.into_any_element(),
         Some(id) => InteractiveText::new(id, text)
-            .on_click(ranges, move |index, _window, app| {
-                if let Some(url) = urls.get(index).filter(|url| is_openable_link(url)) {
+            .on_click(ranges, move |index, window, app| {
+                let Some(url) = urls.get(index) else { return };
+                if let Some(note) = note_link_target(url) {
+                    open_note(note, window, app);
+                } else if is_openable_link(url) {
                     app.open_url(url.trim());
                 }
             })

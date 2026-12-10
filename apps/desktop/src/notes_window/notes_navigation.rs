@@ -91,8 +91,26 @@ impl NotesWindow {
         let Some(id) = reached else {
             return;
         };
+        if self.reveal_note(id, cx) {
+            self.select_as(id, SelectCause::History, cx);
+            cx.notify();
+        }
+    }
+
+    /// A click on a link to note `id` in the preview: opens it (in the history, as a pick from the list).
+    /// A note in the Trash, or gone, does not open.
+    pub(super) fn open_linked_note(&mut self, id: i64, cx: &mut Context<Self>) {
+        if self.note(id).is_some_and(|note| note.stored.deleted_at.is_none()) && self.reveal_note(id, cx) {
+            self.select(id, cx);
+            cx.notify();
+        }
+    }
+
+    /// Makes the list show note `id`: one it doesn't show brings its notebook up, and the search goes.
+    /// `false` if there is no such note.
+    fn reveal_note(&mut self, id: i64, cx: &mut Context<Self>) -> bool {
         let Some(filter) = self.note(id).map(|note| NotesFilter::of_note(&note.stored)) else {
-            return;
+            return false;
         };
         if !self.visible_ids().contains(&id) {
             if !self.query.is_empty() {
@@ -101,8 +119,7 @@ impl NotesWindow {
             }
             self.set_filter(filter, cx);
         }
-        self.select_as(id, SelectCause::History, cx);
-        cx.notify();
+        true
     }
 
     /// The toolbar button and ⌘⇧L; kept for the session (see `NotesSetup`).

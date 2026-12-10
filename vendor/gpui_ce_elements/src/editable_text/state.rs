@@ -405,8 +405,13 @@ impl EditableTextState {
 
 // Screen space (text layout engine output) & String space transformers
 impl EditableTextState {
+    /// Modified for cast: true while the text changed since it was last laid out (until the next paint).
+    pub fn layout_is_stale(&self) -> bool {
+        self.layout_data.state.last_seen_storage_version != self.storage.version()
+    }
+
     fn current_document(&self) -> Result<&ShapedText, OldDocumentVersion> {
-        if self.layout_data.state.last_seen_storage_version != self.storage.version() {
+        if self.layout_is_stale() {
             return Err(OldDocumentVersion);
         }
 

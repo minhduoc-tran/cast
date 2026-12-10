@@ -15,11 +15,16 @@ impl EditableTextState {
         self.marked_range().is_some()
     }
 
-    /// The caret's box in window coordinates as of the last paint, or `None`
-    /// while text is selected or nothing was laid out yet.
-    pub fn caret_bounds(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<Bounds<Pixels>> {
-        let caret = self.caret_byte_offset()?;
-        let utf16 = self.as_str()[..caret].encode_utf16().count();
+    /// The box of a caret placed at byte `offset`, in window coordinates, or `None`
+    /// when the text changed since the last layout (it is laid out while painting,
+    /// so for the frame right after an edit; ask again on the next frame).
+    pub fn bounds_at_byte(
+        &mut self,
+        offset: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Bounds<Pixels>> {
+        let utf16 = self.as_str().get(..offset)?.encode_utf16().count();
         let origin = Bounds { origin: self.layout_data.text_origin, size: Default::default() };
         self.bounds_for_range(utf16..utf16, origin, window, cx)
     }

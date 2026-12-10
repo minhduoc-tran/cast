@@ -6,12 +6,12 @@ use std::ops::Range;
 use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
 
 use crate::markdown_blocks::{Block, ListItem, TaskMarker};
-use crate::markdown_parser_frames::{Frame, FrameKind, TableState, align};
+use crate::markdown_parser_frames::{Frame, FrameKind, TableState, alert_kind, align};
 use crate::markdown_inline_collector::{InlineCollector, Mark};
 
-/// The Markdown features notes support.
+/// The Markdown features notes support (GFM: the `> [!NOTE]` alerts).
 pub(crate) fn options() -> Options {
-    Options::ENABLE_TABLES | Options::ENABLE_TASKLISTS | Options::ENABLE_STRIKETHROUGH
+    Options::ENABLE_TABLES | Options::ENABLE_TASKLISTS | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_GFM
 }
 
 /// Parse a note body. Never fails: anything unknown shows up as plain text.
@@ -80,7 +80,7 @@ impl Builder {
     fn start(&mut self, tag: Tag<'_>) {
         match tag {
             Tag::Paragraph | Tag::Heading { .. } | Tag::HtmlBlock => self.flush_inline(),
-            Tag::BlockQuote(_) => self.open_frame(FrameKind::Quote),
+            Tag::BlockQuote(kind) => self.open_frame(FrameKind::Quote(kind.map(alert_kind))),
             Tag::CodeBlock(kind) => {
                 self.flush_inline();
                 let lang = match kind {
@@ -183,7 +183,8 @@ impl Builder {
         let Some(frame) = self.frames.pop() else { return };
         match frame.kind {
             FrameKind::Root => {}
-            FrameKind::Quote => self.push_block(Block::Quote(frame.blocks)),
+            FrameKind::Quote(None) => self.push_block(Block::Quote(frame.blocks)),
+            FrameKind::Quote(Some(kind)) => self.push_block(Block::Alert { kind, blocks: frame.blocks }),
             FrameKind::List(ordered) => self.push_block(Block::List { ordered, items: frame.items }),
             FrameKind::Item => {
                 if let Some(list) = self.frames.last_mut() {

@@ -44,10 +44,12 @@ pub const SPLIT_VIEW: &[u8] = line_icon!(r#"<rect x="3" y="5" width="18" height=
 /// An eye: the preview.
 pub const EYE: &[u8] =
     line_icon!(r#"<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>"#);
-/// The "/" menu's entries: H1-H3, lists, to-do, code, quote, divider, table, link, date.
+/// The "/" menu's entries: H1-H4, lists, to-do, code, quote, divider, table, link, date; the inline styles, image
+/// and alert glyphs are Lucide's (via Rust/UI, MIT / ISC), copied as markup.
 pub const QI_HEADING1: &[u8] = line_icon!(r#"<path d="M3 6v12M11 6v12M3 12h8M16 10l3-2v10"/>"#);
 pub const QI_HEADING2: &[u8] =
     line_icon!(r#"<path d="M3 6v12M11 6v12M3 12h8M15 10a2.5 2.5 0 0 1 5 0c0 3-5 5-5 8h5"/>"#);
+pub const QI_HEADING4: &[u8] = line_icon!(r#"<path d="M3 6v12M11 6v12M3 12h8M15 8v6h5M19 8v10"/>"#);
 pub const QI_HEADING3: &[u8] =
     line_icon!(r#"<path d="M3 6v12M11 6v12M3 12h8M15 8h5l-3 4a3 3 0 1 1-2.5 4.5"/>"#);
 pub const QI_BULLET: &[u8] = line_icon!(r#"<path d="M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01"/>"#);
@@ -96,4 +98,46 @@ pub fn status_color(status_id: i64) -> Rgba {
         4 => rgb(0xef4444),
         _ => rgb(0x8e8e93),
     }
+}
+pub const QI_IMAGE: &[u8] = line_icon!(
+    r#"<rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>"#
+);
+pub const QI_BOLD: &[u8] =
+    line_icon!(r#"<path d="M6 12h9a4 4 0 0 1 0 8H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h7a4 4 0 0 1 0 8"/>"#);
+pub const QI_ITALIC: &[u8] = line_icon!(r#"<path d="M19 4h-9M14 20H5M15 4 9 20"/>"#);
+pub const QI_STRIKE: &[u8] =
+    line_icon!(r#"<path d="M16 4H9a3 3 0 0 0-2.83 4M14 12a4 4 0 0 1 0 8H6M4 12h16"/>"#);
+pub const QI_INLINE_CODE: &[u8] = line_icon!(r#"<path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/>"#);
+
+/// The alerts' glyphs: info, light bulb, speech bubble with "!", triangle, octagon.
+pub fn alert_glyph(kind: cast_notes::AlertKind) -> &'static [u8] {
+    use cast_notes::AlertKind;
+    match kind {
+        AlertKind::Note => line_icon!(r#"<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>"#),
+        AlertKind::Tip => line_icon!(
+            r#"<path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5M9 18h6M10 22h4"/>"#
+        ),
+        AlertKind::Important => line_icon!(
+            r#"<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2zM12 7v2M12 13h.01"/>"#
+        ),
+        AlertKind::Warning => line_icon!(
+            r#"<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3M12 9v4M12 17h.01"/>"#
+        ),
+        AlertKind::Caution => line_icon!(
+            r#"<path d="M12 16h.01M12 8v4M15.312 2a2 2 0 0 1 1.414.586l4.688 4.688A2 2 0 0 1 22 8.688v6.624a2 2 0 0 1-.586 1.414l-4.688 4.688a2 2 0 0 1-1.414.586H8.688a2 2 0 0 1-1.414-.586l-4.688-4.688A2 2 0 0 1 2 15.312V8.688a2 2 0 0 1 .586-1.414l4.688-4.688A2 2 0 0 1 8.688 2z"/>"#
+        ),
+    }
+}
+
+/// An alert's colour (GitHub's), for the dark or the light theme.
+pub fn alert_color(kind: cast_notes::AlertKind, is_dark: bool) -> Rgba {
+    use cast_notes::AlertKind;
+    let (dark, light) = match kind {
+        AlertKind::Note => (0x4493f8, 0x0969da),
+        AlertKind::Tip => (0x3fb950, 0x1a7f37),
+        AlertKind::Important => (0xab7df8, 0x8250df),
+        AlertKind::Warning => (0xd29922, 0x9a6700),
+        AlertKind::Caution => (0xf85149, 0xd1242f),
+    };
+    rgb(if is_dark { dark } else { light })
 }

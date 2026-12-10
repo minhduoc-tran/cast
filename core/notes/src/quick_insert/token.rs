@@ -40,6 +40,38 @@ pub fn find_token(text: &str, caret: usize) -> Option<Token> {
     starts_word.then(|| Token { range: at..caret, query: text[at + 1..caret].to_owned() })
 }
 
+/// The longest note title search after `[[`, in characters.
+const MAX_NOTE_QUERY: usize = 40;
+
+/// The "[[query" the caret ends, a link to another note being typed: `[[` on the caret's line, then
+/// no `]` up to the caret. The query (maybe empty) is what to look for in the notes' titles.
+pub fn find_note_link_token(text: &str, caret: usize) -> Option<Token> {
+    if !text.is_char_boundary(caret) {
+        return None;
+    }
+    let line_start = text[..caret].rfind('\n').map_or(0, |newline| newline + 1);
+    let open = line_start + text[line_start..caret].rfind("[[")?;
+    let query = &text[open + 2..caret];
+    if query.contains(']') || query.contains('[') || query.chars().count() > MAX_NOTE_QUERY {
+        return None;
+    }
+    Some(Token { range: open..caret, query: query.to_owned() })
+}
+
+/// A Markdown link to note `id`, the title's brackets escaped.
+pub fn note_link(id: i64, title: &str) -> String {
+    let title = title.replace('[', "\\[").replace(']', "\\]");
+    format!("[{title}]({NOTE_LINK_PREFIX}{id})")
+}
+
+/// Where a link to a note points: `cast://note/<id>`.
+pub const NOTE_LINK_PREFIX: &str = "cast://note/";
+
+/// The note a link points at, if it is a note link.
+pub fn note_link_target(url: &str) -> Option<i64> {
+    url.trim().strip_prefix(NOTE_LINK_PREFIX)?.parse().ok()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -97,5 +129,24 @@ mod tests {
         // A caret inside "Đ" is not a char boundary.
         assert_eq!(token(text, 1), None);
         assert_eq!(token("/x", 99), None);
+    }
+
+    #[test]
+    fn note_link_tokens_run_from_the_double_bracket_to_the_caret() {
+        let text = "xem [[Đi chợ";
+        let found = find_note_link_token(text, text.len()).expect("token");
+        assert_eq!((found.range, found.query.as_str()), ("xem ".len()..text.len(), "Đi chợ"));
+        assert_eq!(find_note_link_token("[[", 2).map(|t| t.query), Some(String::new()));
+        assert!(find_note_link_token("[[done]] after", 14).is_none());
+        assert!(find_note_link_token("[[a\nb", 5).is_none());
+        assert!(find_note_link_token("plain", 5).is_none());
+    }
+
+    #[test]
+    fn note_links_round_trip() {
+        assert_eq!(note_link(42, "Plan [v2]"), "[Plan \\[v2\\]](cast://note/42)");
+        assert_eq!(note_link_target("cast://note/42"), Some(42));
+        assert_eq!(note_link_target("https://a.b"), None);
+        assert_eq!(note_link_target("cast://note/x"), None);
     }
 }

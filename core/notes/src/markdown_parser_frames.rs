@@ -1,12 +1,13 @@
 //! The containers and table the Markdown parser keeps open while it walks events.
 
-use pulldown_cmark::Alignment;
+use pulldown_cmark::{Alignment, BlockQuoteKind};
 
-use crate::markdown_blocks::{Align, Block, InlineSpan, ListItem, TaskMarker};
+use crate::markdown_blocks::{AlertKind, Align, Block, InlineSpan, ListItem, TaskMarker};
 
 pub(crate) enum FrameKind {
     Root,
-    Quote,
+    /// A quote, or an alert when it opened with `[!KIND]`.
+    Quote(Option<AlertKind>),
     List(Option<u64>),
     Item,
 }
@@ -39,5 +40,15 @@ pub(crate) fn align(alignment: &Alignment) -> Align {
         Alignment::Left => Align::Left,
         Alignment::Center => Align::Center,
         Alignment::Right => Align::Right,
+    }
+}
+
+pub(crate) fn alert_kind(kind: BlockQuoteKind) -> AlertKind {
+    match kind {
+        BlockQuoteKind::Note => AlertKind::Note,
+        BlockQuoteKind::Tip => AlertKind::Tip,
+        BlockQuoteKind::Important => AlertKind::Important,
+        BlockQuoteKind::Warning => AlertKind::Warning,
+        BlockQuoteKind::Caution => AlertKind::Caution,
     }
 }

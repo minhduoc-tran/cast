@@ -1,5 +1,5 @@
 use super::*;
-use crate::markdown_blocks::{Align, InlineSpan, SpanStyle};
+use crate::markdown_blocks::{AlertKind, Align, InlineSpan, SpanStyle};
 
 fn plain(text: &str) -> InlineSpan {
     InlineSpan { text: text.into(), style: SpanStyle::default(), link: None }
@@ -135,6 +135,18 @@ fn block_quotes_hold_blocks_including_lists() {
     let Block::Quote(inner) = &blocks[0] else { panic!("{blocks:?}") };
     assert_eq!(inner[0], Block::Paragraph(vec![plain("quoted")]));
     assert!(matches!(&inner[1], Block::List { items, .. } if items.len() == 2));
+}
+
+#[test]
+fn github_alerts_become_alert_blocks_without_their_marker_line() {
+    let source = "> [!WARNING]\n> Back up first.\n\n> [!tip]\n> Lowercase works too.\n\n> [!NOPE]\n> a quote\n";
+    let blocks = parse_markdown(source);
+    let body = vec![Block::Paragraph(vec![plain("Back up first.")])];
+    assert_eq!(blocks[0], Block::Alert { kind: AlertKind::Warning, blocks: body });
+    assert!(matches!(&blocks[1], Block::Alert { kind: AlertKind::Tip, .. }));
+    // An unknown kind stays a quote, its marker as text.
+    let Block::Quote(inner) = &blocks[2] else { panic!("{blocks:?}") };
+    assert!(matches!(&inner[0], Block::Paragraph(spans) if spans.iter().any(|span| span.text.contains("NOPE"))));
 }
 
 #[test]

@@ -28,6 +28,11 @@ impl NoteEntry {
     pub fn matches(&self, folded_query: &str) -> bool {
         folded_query.is_empty() || self.folded.contains(folded_query)
     }
+
+    /// Whether the title alone holds `folded_query` (an empty query matches every note).
+    pub fn title_matches(&self, folded_query: &str) -> bool {
+        self.folded.split('\0').next().is_some_and(|title| title.contains(folded_query))
+    }
 }
 
 /// The nav sidebar's pick.

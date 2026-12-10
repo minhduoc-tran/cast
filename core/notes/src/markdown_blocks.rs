@@ -42,6 +42,31 @@ pub struct ListItem {
     pub blocks: Vec<Block>,
 }
 
+/// The kind of a GitHub-style alert (a quote opening with `[!NOTE]` and the like), in GitHub's order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AlertKind {
+    Note,
+    Tip,
+    Important,
+    Warning,
+    Caution,
+}
+
+impl AlertKind {
+    pub const ALL: [AlertKind; 5] = [Self::Note, Self::Tip, Self::Important, Self::Warning, Self::Caution];
+
+    /// The word between `[!` and `]` on the alert's first line.
+    pub fn marker(self) -> &'static str {
+        match self {
+            Self::Note => "NOTE",
+            Self::Tip => "TIP",
+            Self::Important => "IMPORTANT",
+            Self::Warning => "WARNING",
+            Self::Caution => "CAUTION",
+        }
+    }
+}
+
 /// A block of a note.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Block {
@@ -52,6 +77,8 @@ pub enum Block {
     /// `lang` is the first word after the opening fence.
     CodeBlock { lang: Option<String>, text: String },
     Quote(Vec<Block>),
+    /// A quote that opens with `[!NOTE]`, `[!TIP]`...: its body, without that line.
+    Alert { kind: AlertKind, blocks: Vec<Block> },
     Table { aligns: Vec<Align>, header: Vec<Vec<InlineSpan>>, rows: Vec<Vec<Vec<InlineSpan>>> },
     Rule,
 }
