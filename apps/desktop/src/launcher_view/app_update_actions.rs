@@ -1,0 +1,172 @@
+//! Cast keeping itself up to date: a check shortly after launch and every
+//! few hours turns the menu bar's "Check for Updates…" into "Update to Cast
+//! X…". Clicking it, or running `Check for Updates`, installs the newer
+//! release (download, signature check and swap in `cast_system`), then Cast
+//! quits and reopens as the new version.
+
+use std::time::Duration;
+
+use cast_system::AppRelease;
+use gpui::{Context, Task};
+
+use super::LauncherView;
+use crate::app_update_strings::{AppUpdateStrings, with_version};
+
+/// After launch, once the launcher has settled.
+const FIRST_CHECK_DELAY: Duration = Duration::from_secs(10);
+const CHECK_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
+/// The running Cast's version (the workspace's).
+const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
+
+#[derive(Default)]
+pub(super) struct AppUpdate {
+    /// A release newer than this Cast, once a check found one.
+    available: Option<AppRelease>,
+    is_checking: bool,
+    /// `update_now` came while the periodic check ran: install what it finds.
+    install_when_found: bool,
+    is_installing: bool,
+}
+
+impl LauncherView {
+    pub(super) fn start_update_checks(cx: &mut Context<Self>) -> Task<()> {
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(FIRST_CHECK_DELAY).await;
+            loop {
+                if this.update(cx, |this, cx| this.check_for_updates(false, cx)).is_err() {
+                    return;
+                }
+                cx.background_executor().timer(CHECK_INTERVAL).await;
+            }
+        })
+    }
+
+    /// `Check for Updates` and the menu bar row: install a newer release
+    /// right away, else say in the HUD that Cast is up to date.
+    pub(super) fn update_now(&mut self, cx: &mut Context<Self>) {
+        if self.app_update.available.is_some() {
+            self.install_available_update(cx);
+        } else if self.app_update.is_checking {
+            self.app_update.install_when_found = true;
+            self.show_hud(self.update_strings().checking, cx);
+        } else {
+            self.check_for_updates(true, cx);
+        }
+    }
+
+    /// `asked`: from `update_now`, which installs what it finds and reports
+    /// in the HUD; the periodic check only updates the menu bar row.
+    fn check_for_updates(&mut self, asked: bool, cx: &mut Context<Self>) {
+        if self.app_update.is_checking || self.app_update.is_installing {
+            return;
+        }
+        self.app_update.is_checking = true;
+        if asked {
+            self.show_hud(self.update_strings().checking, cx);
+        }
+        let task = cx.background_executor().spawn(async { cast_system::fetch_latest_release() });
+        cx.spawn(async move |this, cx| {
+            let result = task.await;
+            let _ = this.update(cx, |this, cx| this.on_release_checked(result, asked, cx));
+        })
+        .detach();
+    }
+
+    fn on_release_checked(&mut self, result: Result<AppRelease, String>, asked: bool, cx: &mut Context<Self>) {
+        self.app_update.is_checking = false;
+        let asked = asked || std::mem::take(&mut self.app_update.install_when_found);
+        let strings = self.update_strings();
+        match result {
+            Ok(release) if cast_system::is_newer_version(&release.version, CURRENT_VERSION) => {
+                self.app_update.available = Some(release);
+                if asked {
+                    self.install_available_update(cx);
+                    return;
+                }
+            }
+            Ok(_) => {
+                self.app_update.available = None;
+                if asked {
+                    self.show_hud(&with_version(strings.up_to_date, CURRENT_VERSION), cx);
+                }
+            }
+            Err(error) => {
+                eprintln!("cast: update check: {error}");
+                if asked {
+                    self.show_hud(strings.check_failed, cx);
+                }
+            }
+        }
+        self.sync_menu_bar_update();
+        cx.notify();
+    }
+
+    /// Downloads and installs the newer release, then quits; the new Cast
+    /// opens once this one has exited. On failure the old app stays.
+    fn install_available_update(&mut self, cx: &mut Context<Self>) {
+        if self.app_update.is_installing {
+            return;
+        }
+        let Some(release) = self.app_update.available.clone() else {
+            return;
+        };
+        let Some(app) = cast_system::running_app_bundle() else {
+            // A `cargo run` build has no Cast.app to replace: show the release.
+            if let Err(error) = crate::app_launcher::open_url(&release.page_url) {
+                eprintln!("cast: open release page: {error}");
+            }
+            return;
+        };
+        self.app_update.is_installing = true;
+        self.show_hud(&with_version(self.update_strings().downloading, &release.version), cx);
+        self.sync_menu_bar_update();
+        cx.notify();
+
+        // Outer error: nothing changed on disk. Inner: installed, but the
+        // relaunch couldn't be scheduled.
+        let task = cx.background_executor().spawn(async move {
+            cast_system::install_update(&release, &app)?;
+            Ok::<_, String>(cast_system::relaunch_when_exited(&app))
+        });
+        cx.spawn(async move |this, cx| {
+            let result = task.await;
+            let _ = this.update(cx, |this, cx| match result {
+                Ok(Ok(())) => cx.quit(),
+                Ok(Err(error)) => {
+                    // The new version is on disk; this one keeps running
+                    // (still "installing", so nothing installs it again).
+                    eprintln!("cast: updated, but no relaunch: {error}");
+                    this.show_hud(this.update_strings().reopen_needed, cx);
+                }
+                Err(error) => {
+                    eprintln!("cast: update failed: {error}");
+                    // Checked again next time: the release may have changed.
+                    this.app_update.available = None;
+                    this.app_update.is_installing = false;
+                    this.show_hud(this.update_strings().install_failed, cx);
+                    this.sync_menu_bar_update();
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// The menu bar row: check, "Update to Cast X…", or installing.
+    pub(super) fn sync_menu_bar_update(&self) {
+        #[cfg(target_os = "macos")]
+        if let Some(item) = &self.menu_bar {
+            let strings = self.update_strings();
+            let title = match &self.app_update.available {
+                _ if self.app_update.is_installing => strings.menu_installing.to_owned(),
+                Some(release) => with_version(strings.menu_update, &release.version),
+                None => strings.menu_check.to_owned(),
+            };
+            item.set_update_title(&title);
+        }
+    }
+
+    fn update_strings(&self) -> &'static AppUpdateStrings {
+        AppUpdateStrings::for_language(self.settings.language)
+    }
+}

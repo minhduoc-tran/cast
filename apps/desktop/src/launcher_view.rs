@@ -5,6 +5,7 @@
 mod ai_cleanup_actions;
 mod alias_actions;
 mod alias_manager_actions;
+mod app_update_actions;
 mod appearance_actions;
 mod background_app_actions;
 mod bookmark_actions;
@@ -282,6 +283,9 @@ pub struct LauncherView {
     /// Settings → Home → weather city.
     weather_city_input: Entity<EditableTextState>,
     _home_refresh: Task<()>,
+    /// Newer releases found and the install in progress (see `app_update_actions`).
+    app_update: app_update_actions::AppUpdate,
+    _update_checks: Task<()>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -429,6 +433,8 @@ impl LauncherView {
             keep_awake: KeepAwake::new(),
             weather_city_input,
             _home_refresh: Self::start_home_refresh(cx),
+            app_update: Default::default(),
+            _update_checks: Self::start_update_checks(cx),
             _subscriptions: vec![
                 on_query_changed,
                 on_font_filter_changed,

@@ -55,6 +55,8 @@ const CLOCK: &[u8] = line_icon!(r#"<circle cx="12" cy="12" r="9"/><path d="M12 7
 pub const GLOBE: &[u8] =
     line_icon!(r#"<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>"#);
 pub const WEB_COLOR: u32 = 0x0a84ff;
+/// An arrow into a tray (Lucide "download"): Check for Updates.
+const DOWNLOAD: &[u8] = line_icon!(r#"<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>"#);
 /// A price tag: an alias, a short name stuck on an app.
 pub const TAG: &[u8] =
     line_icon!(r#"<path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z"/><circle cx="7.5" cy="7.5" r="1.5"/>"#);
@@ -115,6 +117,7 @@ pub fn command_icon(command: CommandId) -> (&'static [u8], u32) {
         CommandId::OpenSettings => (SLIDERS, GRAY),
         // The circling arrow again, in another colour: "read it again".
         CommandId::ReloadConfig => (RESTART, TEAL),
+        CommandId::CheckForUpdates => (DOWNLOAD, BLUE),
         CommandId::QuitCast => (QUIT, GRAY),
     }
 }

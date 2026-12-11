@@ -4,6 +4,7 @@ mod ai_cleanup_window;
 mod alias_strings;
 mod app_icon_cache;
 mod app_launcher;
+mod app_update_strings;
 mod bookmark_strings;
 mod browser_search_engine;
 mod calculation_detail_view;

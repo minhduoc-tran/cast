@@ -22,6 +22,7 @@ impl LauncherView {
     #[cfg(target_os = "macos")]
     pub fn attach_menu_bar(&mut self, item: MenuBarItem) {
         self.menu_bar = Some(item);
+        self.sync_menu_bar_update();
     }
 
     /// The menu bar icon is up: Cast stays reachable without a hotkey.
@@ -38,6 +39,8 @@ impl LauncherView {
         if let Some(item) = &self.menu_bar {
             item.set_language(self.settings.language);
         }
+        // `set_language` put back the plain "Check for Updates…".
+        self.sync_menu_bar_update();
     }
 
     #[cfg(target_os = "macos")]
@@ -60,6 +63,7 @@ impl LauncherView {
                 }
             }
             MenuBarCommand::Welcome => self.open_welcome_window(window, cx),
+            MenuBarCommand::CheckForUpdates => self.update_now(cx),
             MenuBarCommand::Quit => cx.quit(),
         }
     }

@@ -5,6 +5,7 @@
 //! targets reads return `None` and actions return `Err("unsupported")`.
 
 mod ai_junk_cleanup;
+mod app_update;
 mod battery;
 mod capacity;
 mod command;
@@ -17,6 +18,7 @@ mod toggles;
 mod weather;
 
 pub use ai_junk_cleanup::{AiCleanupReport, AiJunkItem, AiJunkKind, AiJunkTarget, clean_ai_junk_items, scan_ai_junk};
+pub use app_update::{AppRelease, fetch_latest_release, install_update, is_newer_version, relaunch_when_exited, running_app_bundle};
 pub use battery::BatteryStatus;
 pub use capacity::Capacity;
 pub use keep_awake::KeepAwake;

@@ -15,16 +15,19 @@ pub enum MenuBarCommand {
     ClipboardHistory,
     Settings,
     Welcome,
+    /// "Check for Updates…", or "Update to Cast X…" once one is out.
+    CheckForUpdates,
     Quit,
 }
 
 /// The menu, top to bottom; `None` is a separator. A row's tag is its index here.
-const ROWS: [Option<MenuBarCommand>; 7] = [
+const ROWS: [Option<MenuBarCommand>; 8] = [
     Some(MenuBarCommand::Open),
     Some(MenuBarCommand::ClipboardHistory),
     None,
     Some(MenuBarCommand::Settings),
     Some(MenuBarCommand::Welcome),
+    Some(MenuBarCommand::CheckForUpdates),
     None,
     Some(MenuBarCommand::Quit),
 ];
@@ -42,6 +45,8 @@ fn title(command: MenuBarCommand, language: Language) -> &'static str {
         (MenuBarCommand::Settings, Language::Vi) => "Cài đặt…",
         (MenuBarCommand::Welcome, Language::En) => "Welcome to Cast",
         (MenuBarCommand::Welcome, Language::Vi) => "Chào mừng đến với Cast",
+        // Its title changes with the update state (`set_update_title`).
+        (MenuBarCommand::CheckForUpdates, _) => crate::app_update_strings::AppUpdateStrings::for_language(language).menu_check,
         (MenuBarCommand::Quit, Language::En) => "Quit Cast",
         (MenuBarCommand::Quit, Language::Vi) => "Thoát Cast",
     }
@@ -152,6 +157,24 @@ impl MenuBarItem {
                     if !item.is_null() {
                         let _: () = msg_send![item, setTitle: &*NSString::from_str(title(*command, language))];
                     }
+                }
+            }
+        });
+    }
+}
+
+impl MenuBarItem {
+    /// The update row's title: "Check for Updates…", "Update to Cast X…"…
+    pub fn set_update_title(&self, title: &str) {
+        let Some(index) = ROWS.iter().position(|row| *row == Some(MenuBarCommand::CheckForUpdates)) else {
+            return;
+        };
+        autoreleasepool(|_| {
+            // SAFETY: main thread; the menu holds `ROWS.len()` items.
+            unsafe {
+                let item: *mut AnyObject = msg_send![&*self.menu, itemAtIndex: index as isize];
+                if !item.is_null() {
+                    let _: () = msg_send![item, setTitle: &*NSString::from_str(title)];
                 }
             }
         });

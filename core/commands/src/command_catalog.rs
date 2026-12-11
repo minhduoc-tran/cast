@@ -16,7 +16,7 @@ const fn command(
     CommandSpec { id, en, vi, keywords, needs_confirmation }
 }
 
-pub const COMMANDS: [CommandSpec; 25] = [
+pub const COMMANDS: [CommandSpec; 26] = [
     command(
         CommandId::LockScreen,
         text("Lock Screen", "Lock the Mac right away."),
@@ -186,6 +186,13 @@ pub const COMMANDS: [CommandSpec; 25] = [
         text("cast Settings", "Open the launcher's settings."),
         text("Cài đặt cast", "Mở cài đặt của launcher."),
         &["preferences"],
+        false,
+    ),
+    command(
+        CommandId::CheckForUpdates,
+        text("Check for Updates", "Install a newer Cast if one is out; Cast then reopens."),
+        text("Kiểm tra cập nhật", "Cài bản Cast mới nếu có; Cast tự mở lại sau đó."),
+        &["update", "upgrade", "new version", "release", "cập nhật", "nâng cấp", "phiên bản mới"],
         false,
     ),
     command(

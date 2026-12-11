@@ -31,6 +31,7 @@ pub enum CommandId {
     ManageAliases,
     Welcome,
     OpenSettings,
+    CheckForUpdates,
     ReloadConfig,
     QuitCast,
 }

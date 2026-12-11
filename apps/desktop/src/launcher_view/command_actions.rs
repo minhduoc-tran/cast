@@ -90,6 +90,11 @@ impl LauncherView {
                 self.open_ai_cleanup_window(window, cx);
                 return;
             }
+            CommandId::CheckForUpdates => {
+                self.clear_query(cx);
+                self.update_now(cx);
+                return;
+            }
             CommandId::ReloadConfig => match self.reload_settings(window, cx) {
                 Ok(()) => self.show_command_hud(command, &Ok(None), cx),
                 Err(error) => {
@@ -229,6 +234,7 @@ fn system_action(command: CommandId) -> Option<SystemAction> {
         | CommandId::ManageAliases
         | CommandId::Welcome
         | CommandId::ReloadConfig
+        | CommandId::CheckForUpdates
         | CommandId::OpenSettings
         | CommandId::QuitCast => {
             return None;

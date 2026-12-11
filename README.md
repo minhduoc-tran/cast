@@ -12,7 +12,16 @@ write a note, without reaching for the mouse.
 brew install --cask minhduoc-tran/tap/cast
 ```
 
-Apple Silicon only. Update later with `brew upgrade --cask cast`.
+Apple Silicon only.
+
+### Updates
+
+Cast checks GitHub for a new version shortly after it starts and every six
+hours. When one is out, the menu bar menu shows `Update to Cast X…`. Click it,
+or run `Check for Updates` in the launcher, and Cast downloads the release,
+makes sure it is signed with the same certificate as the Cast you are
+running, replaces itself and opens again. `brew upgrade --cask cast` works
+too.
 
 Cast runs in the background: no Dock icon, just the menu bar icon and the
 hotkey. To let it paste (clipboard history, emoji, calculator answers), allow
