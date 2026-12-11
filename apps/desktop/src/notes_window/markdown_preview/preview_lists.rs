@@ -1,12 +1,17 @@
 //! Bulleted, numbered and task lists of the preview.
 
-use cast_notes::{ListItem, TaskMarker};
+use std::borrow::Cow;
+
+use cast_notes::{Block, ListItem, TaskMarker};
 use gpui::{
     AnyElement, InteractiveElement, IntoElement, MouseButton, ParentElement, StatefulInteractiveElement, Styled, div,
     px, rgb_to_hsla,
 };
 
 use super::{PreviewCx, render_block_at};
+
+/// gpui's default line height (φ times the font size), what the item's text lines use.
+const TEXT_LINE_HEIGHT: f32 = std::f32::consts::GOLDEN_RATIO;
 
 /// The list's marker for item `index`: a number, or a bullet that changes with `depth`.
 pub(super) fn marker_text(ordered: Option<u64>, index: usize, depth: usize) -> String {
@@ -41,13 +46,29 @@ pub(super) fn list(ordered: Option<u64>, items: &[ListItem], cx: &PreviewCx, dep
                     .flex_1()
                     .min_w_0()
                     .gap(px(cx.theme.font_size * 0.3))
-                    .children(item.blocks.iter().map(|block| render_block_at(block, cx, depth + 1))),
+                    .children(item.blocks.iter().map(|block| {
+                        let checked = item.task.is_some_and(|task| task.checked);
+                        render_block_at(&done_text(block, checked), cx, depth + 1)
+                    })),
             )
         }))
         .into_any_element()
 }
 
-/// A square that is filled with a tick when checked; a click toggles the task.
+/// A done task's own text, struck through (its sub-lists keep their own look).
+fn done_text(block: &Block, checked: bool) -> Cow<'_, Block> {
+    match block {
+        Block::Paragraph(spans) if checked => {
+            let mut spans = spans.clone();
+            spans.iter_mut().for_each(|span| span.style.strike = true);
+            Cow::Owned(Block::Paragraph(spans))
+        }
+        _ => Cow::Borrowed(block),
+    }
+}
+
+/// A square that is filled with a tick when checked; a click toggles the task. It sits in a box one text
+/// line tall, so it is centred on the item's first line.
 fn checkbox(task: TaskMarker, cx: &PreviewCx) -> AnyElement {
     let accent = rgb_to_hsla(cx.theme.accent);
     let on_toggle = cx.toggle_task();
@@ -59,8 +80,6 @@ fn checkbox(task: TaskMarker, cx: &PreviewCx) -> AnyElement {
         .justify_center()
         .flex_none()
         .size(px(size))
-        .mr(px(8.))
-        .mt(px(1.))
         .rounded(px(3.))
         .border_1()
         .border_color(accent)
@@ -71,7 +90,8 @@ fn checkbox(task: TaskMarker, cx: &PreviewCx) -> AnyElement {
     if task.checked {
         square = square.bg(accent).text_color(rgb_to_hsla(cx.theme.panel_bg)).child("✓");
     }
-    square.into_any_element()
+    let line_height = size * TEXT_LINE_HEIGHT;
+    div().h(px(line_height)).flex().items_center().flex_none().mr(px(8.)).child(square).into_any_element()
 }
 
 #[cfg(test)]
