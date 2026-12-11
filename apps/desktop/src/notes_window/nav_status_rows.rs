@@ -14,8 +14,8 @@ use super::status_display::{no_status_mark, status_mark};
 use crate::command_icons::TRASH;
 
 impl NotesWindow {
-    /// The Status section: header, then the status rows (and the name field of a new one).
-    pub(super) fn render_status_section(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+    /// The Status section: its header, and the status rows (and the name field of a new one).
+    pub(super) fn render_status_section(&self, cx: &mut Context<Self>) -> (AnyElement, Vec<AnyElement>) {
         let strings = self.strings();
         let buttons = vec![self.header_button(
             "new-status",
@@ -25,9 +25,9 @@ impl NotesWindow {
             cx.listener(|this, _, window, cx| this.start_new_status(window, cx)),
         )];
         let header = self.section_header("nav-status-header", strings.status, self.status_section_open, buttons, cx);
-        let mut elements = vec![header];
+        let mut elements = Vec::new();
         if !self.status_section_open {
-            return elements;
+            return (header, elements);
         }
         if self.notebook_draft.as_ref().is_some_and(|draft| draft.target == DraftTarget::NewStatus) {
             let mark = no_status_mark(16., self.theme.text_muted);
@@ -36,7 +36,7 @@ impl NotesWindow {
         }
         let ids: Vec<i64> = self.statuses.iter().map(|status| status.id).collect();
         elements.extend(ids.into_iter().map(|id| self.render_status_row(id, cx)));
-        elements
+        (header, elements)
     }
 
     fn render_status_row(&self, id: i64, cx: &mut Context<Self>) -> AnyElement {

@@ -218,8 +218,8 @@ pub struct LauncherView {
     notes_list_collapsed: bool,
     /// How the notes window showed its note when it last closed.
     notes_editor_mode: crate::notes_window::EditorMode,
-    /// The notebooks left open in the notes window's tree, for this session.
-    notes_expanded_notebooks: std::collections::HashSet<i64>,
+    /// The notebooks folded in the notes window's tree, for this session.
+    notes_collapsed_notebooks: std::collections::HashSet<i64>,
     /// The notes window's dragged list width, for this session.
     notes_list_width: Option<f32>,
     /// The selected clip's ⌘K menu, while open.
@@ -390,7 +390,7 @@ impl LauncherView {
             notes_nav_collapsed: false,
             notes_list_collapsed: false,
             notes_editor_mode: Default::default(),
-            notes_expanded_notebooks: std::collections::HashSet::new(),
+            notes_collapsed_notebooks: std::collections::HashSet::new(),
             notes_list_width: None,
             clip_action_menu: None,
             emoji_picker: None,

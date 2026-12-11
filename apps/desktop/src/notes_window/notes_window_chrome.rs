@@ -28,7 +28,7 @@ pub struct ClosingState {
     pub nav_collapsed: bool,
     pub list_collapsed: bool,
     pub editor_mode: EditorMode,
-    pub expanded_notebooks: HashSet<i64>,
+    pub collapsed_notebooks: HashSet<i64>,
     pub list_width: Option<f32>,
 }
 

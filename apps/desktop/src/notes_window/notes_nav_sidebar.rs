@@ -9,6 +9,7 @@ use gpui_ce_elements::editable_text::text_input;
 use super::NotesWindow;
 use super::note_filter::NotesFilter;
 use super::notebook_editing::DraftTarget;
+use super::notes_drag_drop::DropTarget;
 use super::notes_icons::{ALL_NOTES, INBOX, PLUS};
 use super::notes_window_chrome::{nav_color, render_toolbar_strip, toolbar_button};
 use crate::command_icons::TRASH;
@@ -26,9 +27,12 @@ pub(super) enum NavRowKey {
 /// A sub-notebook's step in, from the row's own padding.
 const INDENT: f32 = 14.;
 
+/// A row's padding at each side: rows run edge to edge (their fill too), the space is inside them.
+const ROW_PADDING: f32 = 16.;
+
 /// The left padding of a row `depth` levels down.
 pub(super) fn nav_indent(depth: usize) -> f32 {
-    8. + INDENT * depth as f32
+    ROW_PADDING + INDENT * depth as f32
 }
 
 impl NotesWindow {
@@ -40,10 +44,12 @@ impl NotesWindow {
             .child(self.nav_label(SharedString::from(strings.all_notes)))
             .child(self.nav_count(self.nav_counts().all));
 
+        // A notebook dropped on the header goes to the top level.
         let header = div()
+            .id("nav-notebooks-header")
             .flex_none()
             .mt(px(14.))
-            .px(px(14.))
+            .px(px(22.))
             .flex()
             .items_center()
             .justify_between()
@@ -61,6 +67,7 @@ impl NotesWindow {
                 theme,
                 cx.listener(|this, _, window, cx| this.start_new_notebook(None, window, cx)),
             ));
+        let header = self.accept_drops(header, DropTarget::TopLevel, cx);
 
         // Inbox sits beside the top-level notebooks, so it keeps an empty
         // chevron slot and its icon lines up with theirs.
@@ -73,30 +80,30 @@ impl NotesWindow {
             .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| this.set_filter(NotesFilter::Inbox, cx)))
             .child(self.nav_label(SharedString::from(strings.inbox)))
             .child(self.nav_count(self.nav_counts().inbox));
+        let inbox = self.accept_drops(inbox, DropTarget::Inbox, cx);
 
-        let mut list = div()
-            .id("nav-list")
+        let mut notebooks = vec![inbox.into_any_element()];
+        notebooks.extend(self.render_notebook_tree(cx));
+        let (status_header, statuses) = self.render_status_section(cx);
+        let (tags_header, tags) = self.render_tags_section(cx);
+        // Each section scrolls on its own; All Notes and the Trash stay put.
+        let list = div()
             .flex_1()
             .min_h_0()
-            // A popover would be clipped by the scroll area, so it scrolls only without one.
-            .when(self.popover.is_none(), |list| list.overflow_y_scroll())
             .flex()
             .flex_col()
-            .gap(px(2.))
-            .px(px(8.))
-            .child(all)
-            .child(header)
-            .child(inbox);
-        list = list.children(self.render_notebook_tree(cx));
-        list = list.children(self.render_status_section(cx)).children(self.render_tags_section(cx));
+            .child(div().flex_none().child(all))
+            .children(self.nav_section("nav-notebooks", header.into_any_element(), notebooks))
+            .children(self.nav_section("nav-statuses", status_header, statuses))
+            .children(self.nav_section("nav-tags", tags_header, tags));
 
-        // Pinned to the bottom, under the (scrolling) notebooks.
+        // Pinned to the bottom, under the (scrolling) sections.
         let trash = self
             .nav_row("nav-trash", TRASH, self.filter == NotesFilter::Trash)
             .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| this.set_filter(NotesFilter::Trash, cx)))
             .child(self.nav_label(SharedString::from(strings.trash)))
             .child(self.nav_count(self.nav_counts().trash));
-        let trash = div().flex_none().px(px(8.)).pb(px(10.)).child(trash);
+        let trash = div().flex_none().pb(px(10.)).child(trash);
 
         div()
             .flex_none()
@@ -123,11 +130,10 @@ impl NotesWindow {
             .id(id)
             .flex_none()
             .h(px(28.))
-            .px(px(8.))
+            .px(px(ROW_PADDING))
             .flex()
             .items_center()
             .gap(px(8.))
-            .rounded(px(6.))
             .cursor_pointer()
             .when(selected, |row| row.bg(theme.row_selected_bg))
     }

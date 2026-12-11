@@ -41,7 +41,7 @@ impl NotesWindow {
         // The field lives in the nav column, under its parent.
         self.nav_collapsed = false;
         self.list_collapsed = false;
-        self.expanded.extend(parent);
+        self.open_in_tree(parent);
         self.begin_draft(DraftTarget::New(parent), String::new(), window, cx);
     }
 
@@ -158,7 +158,7 @@ impl NotesWindow {
             Err(error) => eprintln!("cast: could not read the notebooks: {error}"),
         }
         let known: HashSet<i64> = self.notebooks.iter().map(|notebook| notebook.id).collect();
-        self.expanded.retain(|id| known.contains(id));
+        self.collapsed.retain(|id| known.contains(id));
         self.refresh_scope();
     }
 

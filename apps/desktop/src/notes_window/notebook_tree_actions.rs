@@ -10,10 +10,17 @@ use super::notebook_tree::can_move;
 use super::notes_popover::NotesPopover;
 
 impl NotesWindow {
+    /// Unfolds `parent` (when there is one), so a notebook made or moved into it shows.
+    pub(super) fn open_in_tree(&mut self, parent: Option<i64>) {
+        if let Some(parent) = parent {
+            self.collapsed.remove(&parent);
+        }
+    }
+
     /// The chevron.
-    pub(super) fn toggle_expanded(&mut self, id: i64, cx: &mut Context<Self>) {
-        if !self.expanded.remove(&id) {
-            self.expanded.insert(id);
+    pub(super) fn toggle_collapsed(&mut self, id: i64, cx: &mut Context<Self>) {
+        if !self.collapsed.remove(&id) {
+            self.collapsed.insert(id);
         }
         cx.notify();
     }
@@ -79,7 +86,7 @@ impl NotesWindow {
         }
         match self.store.move_notebook(id, parent) {
             Ok(true) => {
-                self.expanded.extend(parent);
+                self.open_in_tree(parent);
                 self.reload_notebooks();
                 // The viewed notebook may now hold more or fewer.
                 self.reselect(cx);

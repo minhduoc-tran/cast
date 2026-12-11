@@ -14,6 +14,7 @@ use super::notebook_editing::DraftTarget;
 use super::notebook_icon_set::glyph;
 use super::notebook_picker_popover::POPOVER_WIDTH;
 use super::notebook_tree::{TreeRow, flatten, flatten_all, subtree};
+use super::notes_drag_drop::{DraggedNotebook, DropTarget};
 use super::notes_popover::NotesPopover;
 use super::notes_icons::{ARROW_RIGHT, ARROW_UP, CHEVRON_DOWN, CHEVRON_RIGHT, PLUS};
 use super::notes_nav_sidebar::{NavRowKey, nav_indent};
@@ -32,7 +33,7 @@ impl NotesWindow {
         if new_under == Some(None) {
             elements.push(self.draft_row(0, cx).into_any_element());
         }
-        for row in flatten(&self.notebooks, &self.expanded) {
+        for row in flatten(&self.notebooks, &self.collapsed) {
             let count = counts.notebooks.get(&row.id).copied().unwrap_or(0);
             elements.push(self.render_notebook_row(row, count, cx));
             if new_under == Some(Some(row.id)) {
@@ -77,16 +78,24 @@ impl NotesWindow {
             .nav_frame(("nav-notebook", id as u64), self.filter == filter || renaming)
             .pl(px(nav_indent(tree.depth)));
         let (row, hovered) = self.track_row_hover(row, NavRowKey::Notebook(id), cx);
+        // Notes and notebooks dropped on it go inside; it can be dragged into another one (not while renamed).
+        let row = self.accept_drops(row, DropTarget::Notebook(id), cx);
+        let row = if renaming {
+            row
+        } else {
+            let dragged = DraggedNotebook { id, name: notebook.name.clone().into() };
+            self.drag_notebook_source(row, dragged, glyph(notebook.icon.as_deref()))
+        };
 
         let chevron = div().flex_none().w(px(14.)).h(px(18.)).flex().items_center().justify_center();
         let chevron = if tree.has_children {
-            let glyph = if self.expanded.contains(&id) { CHEVRON_DOWN } else { CHEVRON_RIGHT };
+            let glyph = if self.collapsed.contains(&id) { CHEVRON_RIGHT } else { CHEVRON_DOWN };
             chevron
                 .id(("nav-chevron", id as u64))
                 .rounded(px(3.))
                 .hover(|chevron| chevron.bg(theme.badge_bg))
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .on_click(cx.listener(move |this, _, _, cx| this.toggle_expanded(id, cx)))
+                .on_click(cx.listener(move |this, _, _, cx| this.toggle_collapsed(id, cx)))
                 .child(svg().data(glyph).size(px(12.)).text_color(theme.text_muted))
         } else {
             chevron.id(("nav-chevron", id as u64))

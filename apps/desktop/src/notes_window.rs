@@ -47,6 +47,7 @@ mod notebook_picker_popover;
 mod notebook_tree;
 mod notebook_tree_actions;
 mod notebook_tree_rows;
+mod notes_drag_drop;
 mod notes_icons;
 mod notes_nav_sidebar;
 mod notes_navigation;
@@ -115,8 +116,8 @@ pub struct NotesSetup {
     pub list_collapsed: bool,
     /// How the note showed when it last closed.
     pub editor_mode: EditorMode,
-    /// The notebooks open in the sidebar's tree when it last closed.
-    pub expanded_notebooks: HashSet<i64>,
+    /// The notebooks folded in the sidebar's tree when it last closed (the others show their sub-notebooks).
+    pub collapsed_notebooks: HashSet<i64>,
     /// The note list's width when it last closed, if its edge was dragged.
     pub list_width: Option<f32>,
     /// To go back to it.
@@ -167,8 +168,8 @@ pub struct NotesWindow {
     hovered_nav_row: Option<notes_nav_sidebar::NavRowKey>,
     /// The notes opened by the user, for ⌘[ and ⌘].
     history: NoteHistory,
-    /// The notebooks shown open in the tree.
-    expanded: HashSet<i64>,
+    /// The notebooks folded in the tree; the others show their sub-notebooks.
+    collapsed: HashSet<i64>,
     /// The note list's dragged width; `None`: a share of the window (see `note_list_resize`).
     list_width: Option<f32>,
     /// The list's right edge is held.
@@ -264,7 +265,7 @@ impl NotesWindow {
             notebook_draft: None,
             hovered_nav_row: None,
             history: NoteHistory::default(),
-            expanded: setup.expanded_notebooks,
+            collapsed: setup.collapsed_notebooks,
             list_width: setup.list_width,
             dragging_list_edge: false,
             filter_scope: HashSet::new(),

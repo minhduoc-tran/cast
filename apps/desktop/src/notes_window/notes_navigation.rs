@@ -22,7 +22,9 @@ impl NotesWindow {
         self.filter = filter;
         if let NotesFilter::Notebook(id) = filter {
             // Shown in the tree, whatever was collapsed.
-            self.expanded.extend(ancestors(&self.notebooks, id));
+            for ancestor in ancestors(&self.notebooks, id) {
+                self.collapsed.remove(&ancestor);
+            }
         }
         self.refresh_scope();
         self.reselect(cx);
@@ -43,7 +45,7 @@ impl NotesWindow {
             nav_collapsed: self.nav_collapsed,
             list_collapsed: self.list_collapsed,
             editor_mode: self.editor_mode,
-            expanded_notebooks: self.expanded.clone(),
+            collapsed_notebooks: self.collapsed.clone(),
             list_width: self.list_width,
         }
     }
@@ -144,19 +146,24 @@ impl NotesWindow {
         }
     }
 
-    /// Moves the open note to a notebook (`None`: the Inbox). If the filter no longer lists it,
-    /// the row below it (else above) opens, as when a note leaves the list any other way.
+    /// Moves the open note to a notebook (`None`: the Inbox).
     pub(super) fn move_open_note(&mut self, notebook_id: Option<i64>, cx: &mut Context<Self>) {
         self.close_popovers();
-        let Some(id) = self.selected_id() else {
-            return;
-        };
+        if let Some(id) = self.selected_id() {
+            self.move_note(id, notebook_id, cx);
+        }
+    }
+
+    /// Moves note `id` to a notebook (`None`: the Inbox), from the picker or a drop. If it was open and the filter no
+    /// longer lists it, the row below it (else above) opens, as when a note leaves the list any other way.
+    pub(super) fn move_note(&mut self, id: i64, notebook_id: Option<i64>, cx: &mut Context<Self>) {
+        let was_open = self.selected_id() == Some(id);
         let listed = self.visible_ids();
         match self.store.set_notebook(id, notebook_id) {
             Ok(()) => self.patch_note(id, |note| note.notebook_id = notebook_id),
             Err(error) => return eprintln!("cast: could not move the note: {error}"),
         }
-        if !self.visible_ids().contains(&id) {
+        if was_open && !self.visible_ids().contains(&id) {
             match neighbour_after_leaving(&listed, id) {
                 Some(next) => self.select_as(next, SelectCause::Auto, cx),
                 None => self.reselect(cx),

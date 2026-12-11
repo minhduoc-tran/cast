@@ -48,7 +48,7 @@ impl LauncherView {
             nav_collapsed: self.notes_nav_collapsed,
             list_collapsed: self.notes_list_collapsed,
             editor_mode: self.notes_editor_mode,
-            expanded_notebooks: self.notes_expanded_notebooks.clone(),
+            collapsed_notebooks: self.notes_collapsed_notebooks.clone(),
             list_width: self.notes_list_width,
             launcher_window,
             launcher: cx.entity(),
@@ -82,7 +82,7 @@ impl LauncherView {
         self.notes_nav_collapsed = state.nav_collapsed;
         self.notes_list_collapsed = state.list_collapsed;
         self.notes_editor_mode = state.editor_mode;
-        self.notes_expanded_notebooks = state.expanded_notebooks;
+        self.notes_collapsed_notebooks = state.collapsed_notebooks;
         self.notes_list_width = state.list_width;
         self.return_from_own_window(back, window, cx);
     }

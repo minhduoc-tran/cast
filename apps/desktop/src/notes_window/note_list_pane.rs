@@ -86,7 +86,8 @@ impl NotesWindow {
             )
             .track_scroll(&self.list_scroll)
             .size_full();
-            div().flex_1().min_h_0().px(px(10.)).pb(px(10.)).child(rows).into_any_element()
+            // Rows run edge to edge; their padding is inside (see `note_list_row`).
+            div().flex_1().min_h_0().pb(px(10.)).child(rows).into_any_element()
         };
 
         div()

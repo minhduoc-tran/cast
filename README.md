@@ -30,7 +30,9 @@ Raycast.
   delete.
 - **Emoji picker**: search emoji in English or Vietnamese.
 - **Notes**: `Notes` opens its own window, laid out like Inkdrop. Nested
-  notebooks with icons, All Notes and Trash on the left; the note
+  notebooks with icons, All Notes and Trash on the left (drag a note onto a
+  notebook or the Inbox to move it; drag a notebook onto another to nest it,
+  onto the Notebooks header to bring it to the top); the note
   list in the middle (search, pins, status, tags, checklist progress); the
   note on the right with a title field and a Markdown editor (syntax
   highlighting, line numbers) in Edit, Split or Preview mode. Saved as you
@@ -41,7 +43,10 @@ Raycast.
   Angular, Express, NestJS, Django, Flask, FastAPI, Laravel, Rails, Spring Boot,
   Flutter, SwiftUI); code blocks are coloured in the editor and the preview
   (JSX and Vue/Svelte `<script>`/`<style>` too), and words in them complete from
-  the language's keywords, the framework's API and the note's own names. Tab / Shift+Tab nest list items or indent lines. A
+  the language's keywords, the framework's API and the note's own names. In the
+  preview a block gets a header with its language and file, and numbered lines
+  (```` ```php title="src/Order.php" line=12 ````; after the language a space
+  suggests `title=""` and `line=`). Tab / Shift+Tab nest list items or indent lines. A
   ```` ```mermaid ```` code block renders as a flowchart or sequence diagram
   in the preview, where text can be selected (drag, double click a word,
   `⌘A`) and copied with `⌘C`. `⌘⌫` moves a note to the Trash (restore or

@@ -1,6 +1,7 @@
 //! The navigation column's Tags section and the headers of it and the Status section (see
 //! `nav_status_rows`): a folding title with its "+" button, then a row per tag (colour dot,
-//! name, count; under the pointer a pencil and a trash button). Rows filter the list.
+//! name, count; under the pointer a pencil and a trash button). Rows filter the list. Each section's rows
+//! scroll on their own under its header (`nav_section`).
 
 use gpui::{
     AnyElement, Context, FontWeight, MouseButton, MouseDownEvent, SharedString, Window, div, prelude::*, px, svg,
@@ -12,6 +13,11 @@ use super::note_filter::NotesFilter;
 use super::notebook_editing::DraftTarget;
 use super::notes_icons::{CHEVRON_DOWN, CHEVRON_RIGHT, PENCIL, PLUS, TAG};
 use super::notes_nav_sidebar::NavRowKey;
+
+/// Rows a section keeps in view however short the column is.
+const SECTION_MIN_ROWS: usize = 3;
+/// A row's height and the gap after it.
+const NAV_ROW_PITCH: f32 = 30.;
 use super::notes_popover::NotesPopover;
 use super::tag_chip::{tag_color, tag_dot};
 use crate::command_icons::TRASH;
@@ -44,7 +50,7 @@ impl NotesWindow {
             .id(id)
             .flex_none()
             .mt(px(10.))
-            .px(px(6.))
+            .px(px(14.))
             .h(px(24.))
             .flex()
             .items_center()
@@ -62,8 +68,8 @@ impl NotesWindow {
             .into_any_element()
     }
 
-    /// The Tags section.
-    pub(super) fn render_tags_section(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+    /// The Tags section: its header, and a row per tag.
+    pub(super) fn render_tags_section(&self, cx: &mut Context<Self>) -> (AnyElement, Vec<AnyElement>) {
         let strings = self.strings();
         let add = self.header_button(
             "new-tag",
@@ -73,16 +79,34 @@ impl NotesWindow {
             cx.listener(|this, _, window, cx| this.start_new_tag(window, cx)),
         );
         let header = self.section_header("nav-tags-header", strings.tags, self.tags_section_open, vec![add], cx);
-        let mut elements = vec![header];
+        let mut elements = Vec::new();
         if !self.tags_section_open {
-            return elements;
+            return (header, elements);
         }
         if self.notebook_draft.as_ref().is_some_and(|draft| draft.target == DraftTarget::NewTag) {
             let icon = svg().data(TAG).flex_none().size(px(16.)).text_color(self.theme.text_muted);
             elements.push(self.nav_frame("nav-new-tag", true).child(icon).child(self.name_field()).into_any_element());
         }
         elements.extend(self.tags.iter().map(|tag| self.render_tag_row(tag.id, cx)));
-        elements
+        (header, elements)
+    }
+
+    /// A section of the column, as its two children: `header`, which stays put, and `rows`, which scroll under it.
+    /// The rows take the room they need; when the column is too short for every section, each list gives some up
+    /// (keeping a few rows) and scrolls. Header and list are siblings, not a box, so only the lists shrink.
+    pub(super) fn nav_section(&self, id: &'static str, header: AnyElement, rows: Vec<AnyElement>) -> [AnyElement; 2] {
+        let keep = rows.len().min(SECTION_MIN_ROWS) as f32 * NAV_ROW_PITCH;
+        let body = div()
+            .id(id)
+            .flex_initial()
+            .min_h(px(keep))
+            // A popover would be clipped by the scroll area, so it scrolls only without one.
+            .when(self.popover.is_none(), |body| body.overflow_y_scroll())
+            .flex()
+            .flex_col()
+            .gap(px(2.))
+            .children(rows);
+        [header, body.into_any_element()]
     }
 
     fn render_tag_row(&self, id: i64, cx: &mut Context<Self>) -> AnyElement {

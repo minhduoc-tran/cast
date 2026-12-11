@@ -39,10 +39,10 @@ fn walk(
     }
 }
 
-/// The rows in order, below only the notebooks in `expanded`.
-pub fn flatten(notebooks: &[StoredNotebook], expanded: &HashSet<i64>) -> Vec<TreeRow> {
+/// The rows in order: every notebook is open (its sub-notebooks shown) unless it is in `collapsed`.
+pub fn flatten(notebooks: &[StoredNotebook], collapsed: &HashSet<i64>) -> Vec<TreeRow> {
     let mut rows = Vec::new();
-    walk(&children_of(notebooks), None, 0, &|id| expanded.contains(&id), &mut rows);
+    walk(&children_of(notebooks), None, 0, &|id| !collapsed.contains(&id), &mut rows);
     rows
 }
 
@@ -111,18 +111,17 @@ mod tests {
     }
 
     #[test]
-    fn collapsed_shows_the_top_level_only() {
-        let rows = flatten(&sample(), &HashSet::new());
-        assert_eq!(shown(&rows), [(1, 0, true), (5, 0, false)]);
+    fn sub_notebooks_show_unless_collapsed() {
+        assert_eq!(flatten(&sample(), &HashSet::new()).len(), 5);
+        assert_eq!(flatten_all(&sample()).len(), 5);
     }
 
     #[test]
-    fn expanding_opens_just_that_branch() {
+    fn collapsing_hides_just_that_branch() {
         let rows = flatten(&sample(), &HashSet::from([1]));
+        assert_eq!(shown(&rows), [(1, 0, true), (5, 0, false)]);
+        let rows = flatten(&sample(), &HashSet::from([2]));
         assert_eq!(shown(&rows), [(1, 0, true), (2, 1, true), (4, 1, false), (5, 0, false)]);
-        // An open child under a closed parent stays hidden.
-        assert_eq!(flatten(&sample(), &HashSet::from([2])).len(), 2);
-        assert_eq!(flatten_all(&sample()).len(), 5);
     }
 
     #[test]
