@@ -120,8 +120,9 @@ codex mcp add cast -- /Applications/Cast.app/Contents/MacOS/cast-mcp
 
 Then say "note this" or "ghi chú lại" in the chat. Tools: `create_note`
 (Markdown body, notebook path, tags, status, pin; the Inbox by default),
-`append_to_note`, `search_notes`, `get_note`, `list_notebooks`, `list_tags`,
-`list_statuses`. There is no delete or overwrite tool. It uses the same
+`append_to_note`, `create_notebook` (a path like `Work/Projects`; missing
+notebooks along it are made), `search_notes`, `get_note`, `list_notebooks`,
+`list_tags`, `list_statuses`. There is no delete or overwrite tool. It uses the same
 `notes-library.db` as the app (`$CAST_CONFIG_PATH` is honoured), and the Notes
 window shows the changes when you switch back to it.
 

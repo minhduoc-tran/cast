@@ -8,8 +8,8 @@ use rmcp::{
 };
 
 use crate::library_access::{self, Library};
-use crate::params::{AppendToNoteParams, CreateNoteParams, GetNoteParams, SearchNotesParams};
-use crate::{note_read_ops, note_write_ops};
+use crate::params::{AppendToNoteParams, CreateNoteParams, CreateNotebookParams, GetNoteParams, SearchNotesParams};
+use crate::{note_read_ops, note_write_ops, notebook_write_ops};
 
 #[derive(Clone, Default)]
 pub struct NotesServer;
@@ -61,6 +61,17 @@ impl NotesServer {
         run(note_read_ops::list_notebooks)
     }
 
+    #[tool(description = "Create a notebook in the user's cast Notes. `path` is \"Work\" or \"Work/Projects\" (a \
+        notebook inside another); every missing notebook along it is created, existing ones are kept. Use it when \
+        the user asks for a new notebook, or before create_note when they want a note in a notebook that does not \
+        exist yet (create_note refuses unknown notebooks).")]
+    async fn create_notebook(
+        &self,
+        Parameters(p): Parameters<CreateNotebookParams>,
+    ) -> Result<CallToolResult, ErrorData> {
+        run(|library| notebook_write_ops::create_notebook(library, p))
+    }
+
     #[tool(description = "List the tags with how many notes use each.")]
     async fn list_tags(&self) -> Result<CallToolResult, ErrorData> {
         run(note_read_ops::list_tags)
@@ -79,6 +90,7 @@ impl NotesServer {
         call create_note. Unless the user names a notebook, leave `notebook` out so it goes to the Inbox. \
         Write the note in the user's language. Bodies are Markdown; a ```mermaid code block \
         (flowchart, sequenceDiagram…) renders as a diagram in the app. Use search_notes and get_note to find and \
-        re-read notes, append_to_note to add to one that exists. You cannot delete or overwrite notes."
+        re-read notes, append_to_note to add to one that exists, create_notebook to make a notebook (\"Work/Projects\"). \
+        You cannot delete or overwrite notes or notebooks."
 )]
 impl ServerHandler for NotesServer {}

@@ -130,6 +130,7 @@ Nói tự nhiên trong chat, tiếng Việt hay tiếng Anh đều được:
 | "note vào notebook Coding, tag rust: cách viết MCP server bằng rmcp" | `create_note` với notebook + tag (tag chưa có thì tự tạo) |
 | "thêm vào note họp team: đã chốt ngày demo 20/12" | `search_notes` tìm note, rồi `append_to_note` ghi thêm vào cuối |
 | "mình có note nào về họp team không?" | `search_notes`, rồi `get_note` để đọc |
+| "tạo notebook Học tập/Rust cho mình" | `create_notebook` (notebook nào trên đường dẫn chưa có thì tạo) |
 | "đánh dấu note này đang làm" khi tạo | `status: "Active"` / "Đang làm" |
 
 Ghi chú mới **tự hiện khi bạn quay lại cửa sổ Notes** (Cast đọc lại thư viện mỗi khi cửa sổ được kích hoạt), không
@@ -141,6 +142,7 @@ Các công cụ:
 |---|---|
 | `create_note` | Tạo ghi chú: tiêu đề, nội dung Markdown, notebook (đường dẫn như `Work/Projects`, mặc định Inbox), tag, status, ghim |
 | `append_to_note` | Ghi thêm vào cuối một ghi chú (theo id) |
+| `create_notebook` | Tạo notebook theo đường dẫn (`Work/Projects`); notebook đã có thì giữ nguyên |
 | `search_notes` | Tìm theo chữ, lọc theo notebook / tag / status; không có chữ = ghi chú mới sửa gần đây |
 | `get_note` | Đọc đầy đủ một ghi chú |
 | `list_notebooks`, `list_tags`, `list_statuses` | Xem notebook, tag, status đang có |

@@ -25,6 +25,13 @@ pub struct CreateNoteParams {
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
+pub struct CreateNotebookParams {
+    /// Notebook path such as "Work" or "Work/Projects" (a notebook inside another). Every missing notebook along
+    /// the path is created; existing ones (matched case-insensitively) are kept.
+    pub path: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
 pub struct AppendToNoteParams {
     /// Id of the note, as returned by create_note or search_notes.
     pub id: i64,

@@ -5,6 +5,7 @@ mod library_access;
 mod note_format;
 mod note_read_ops;
 mod note_write_ops;
+mod notebook_write_ops;
 mod notebook_paths;
 mod params;
 mod server;
