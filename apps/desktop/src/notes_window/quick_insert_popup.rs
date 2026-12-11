@@ -89,6 +89,10 @@ fn row_parts(entry: &MenuEntry, strings: &NotesStrings, theme: &LauncherTheme) -
         MenuEntry::Fence(FenceChoice::Framework(framework)) => {
             (RowIcon::Svg(QI_CODE, theme.accent), framework.label().to_owned(), framework.info())
         }
+        MenuEntry::FenceAttribute(attribute) => {
+            let hint = strings.fence_attribute_hints[*attribute as usize];
+            (RowIcon::Svg(QI_CODE, theme.accent), attribute.template().0.to_owned(), hint.to_owned())
+        }
         MenuEntry::Completion(completion) => {
             let kind = match completion.kind {
                 CompletionKind::Keyword => strings.completion_kinds[0],
@@ -190,7 +194,7 @@ impl NotesWindow {
                 );
             }
             let (icon, name, keyword) = row_parts(entry, strings, theme);
-            let code = matches!(entry, MenuEntry::Completion(_));
+            let code = matches!(entry, MenuEntry::Completion(_) | MenuEntry::FenceAttribute(_));
             let row = div()
                 .id(("quick-insert", index))
                 .px(px(8.))

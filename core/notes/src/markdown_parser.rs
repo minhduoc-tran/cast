@@ -83,11 +83,11 @@ impl Builder {
             Tag::BlockQuote(kind) => self.open_frame(FrameKind::Quote(kind.map(alert_kind))),
             Tag::CodeBlock(kind) => {
                 self.flush_inline();
-                let lang = match kind {
-                    CodeBlockKind::Fenced(info) => info.split_whitespace().next().map(str::to_owned),
+                let info = match kind {
+                    CodeBlockKind::Fenced(info) => Some(info.trim().to_owned()).filter(|info| !info.is_empty()),
                     CodeBlockKind::Indented => None,
                 };
-                self.code = Some((lang, String::new()));
+                self.code = Some((info, String::new()));
             }
             Tag::List(start) => self.open_frame(FrameKind::List(start)),
             Tag::Item => self.open_frame(FrameKind::Item),
@@ -119,11 +119,11 @@ impl Builder {
                 self.close_frame();
             }
             TagEnd::CodeBlock => {
-                if let Some((lang, mut text)) = self.code.take() {
+                if let Some((info, mut text)) = self.code.take() {
                     if text.ends_with('\n') {
                         text.pop();
                     }
-                    self.push_block(Block::CodeBlock { lang, text });
+                    self.push_block(Block::CodeBlock { info, text });
                 }
             }
             TagEnd::Table => {

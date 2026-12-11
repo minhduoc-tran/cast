@@ -31,9 +31,9 @@ mod task_toggle;
 mod utf16_offsets;
 
 pub use code_syntax::{
-    CodeFramework, CodeLanguage, CodeToken, CodeTokenKind, CodeWord, Completion, CompletionKind, FenceChoice,
-    code_completions, code_indent_at, code_tokens, continue_code_indent, fence_choices, fence_insertion,
-    find_code_word, find_fence_token,
+    CodeBlockInfo, CodeFramework, CodeLanguage, CodeToken, CodeTokenKind, CodeWord, Completion, CompletionKind,
+    FenceAttribute, FenceChoice, code_block_info, code_completions, code_indent_at, code_tokens, continue_code_indent,
+    fence_attribute_choices, fence_choices, fence_insertion, find_code_word, find_fence_attribute_token, find_fence_token,
 };
 pub use line_indent::{IndentEdit, indent_lines};
 pub use list_continuation::{ListEdit, continue_list};

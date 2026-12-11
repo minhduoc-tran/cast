@@ -8,6 +8,10 @@ use crate::home_tile_icons::line_icon;
 /// Stacked sheets: All Notes.
 pub const ALL_NOTES: &[u8] =
     line_icon!(r#"<rect x="6" y="3" width="13" height="15" rx="2"/><path d="M3 7v11a3 3 0 0 0 3 3h10"/>"#);
+/// A page with a folded corner: the file a code block comes from (Lucide `file`).
+pub const FILE: &[u8] = line_icon!(
+    r#"<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/>"#
+);
 /// An in-tray: the Inbox.
 pub const INBOX: &[u8] =
     line_icon!(r#"<path d="M3 13l3-8h12l3 8v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 13h5l1 3h6l1-3h5"/>"#);

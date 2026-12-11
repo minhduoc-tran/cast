@@ -73,7 +73,7 @@ impl NotesWindow {
             let typed = self.quick_insert.seen_version != Some(input.version());
             let already_open =
                 before.is_some_and(|open| open.source == menu.source && open.token.range.start == menu.token.range.start);
-            let opens_on_typing = matches!(menu.source, MenuSource::CodeWord | MenuSource::Fence);
+            let opens_on_typing = matches!(menu.source, MenuSource::CodeWord | MenuSource::Fence | MenuSource::FenceAttribute);
             (typed || already_open || !opens_on_typing).then_some(menu)
         });
         let version = self.open_note.as_ref().map(|open| open.input.read(cx).version());

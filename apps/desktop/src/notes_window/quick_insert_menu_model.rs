@@ -1,12 +1,13 @@
 //! What the caret's menu lists and what choosing a row writes: an insert from the catalog for a
-//! "/word", a note to link to for a "[[title", a language for a "```" being typed, or a word that
-//! finishes the one being typed in a code block.
+//! "/word", a note to link to for a "[[title", a language for a "```" being typed, an attribute
+//! (`title=""`, `line=`) after the fence's language, or a word that finishes the one being typed in a code block.
 
 use std::ops::Range;
 
 use cast_notes::{
-    Completion, ExpansionContext, FenceChoice, QuickInsert, Token, code_completions, expand, fence_choices,
-    fence_insertion, find_code_word, find_fence_token, find_note_link_token, find_token, matching, note_link,
+    Completion, ExpansionContext, FenceAttribute, FenceChoice, QuickInsert, Token, code_completions, expand,
+    fence_attribute_choices, fence_choices, fence_insertion, find_code_word, find_fence_attribute_token, find_fence_token,
+    find_note_link_token, find_token, matching, note_link,
 };
 
 /// A row of the menu.
@@ -17,20 +18,22 @@ pub(super) enum MenuEntry {
     Note { id: i64, title: String },
     /// A language or framework for the fence being typed.
     Fence(FenceChoice),
+    /// An attribute after the fence's language.
+    FenceAttribute(FenceAttribute),
     /// A word that finishes the code being typed.
     Completion(Completion),
 }
 
 impl MenuEntry {
     /// The heading the row sits under: a catalog section (0-2), 3 for notes, 4 for languages, 5 for
-    /// frameworks; none for completions.
+    /// frameworks; none for completions and fence attributes.
     pub fn heading(&self) -> Option<usize> {
         match self {
             Self::Insert(entry) => Some(entry.section() as usize),
             Self::Note { .. } => Some(3),
             Self::Fence(FenceChoice::Framework(_)) => Some(5),
             Self::Fence(_) => Some(4),
-            Self::Completion(_) => None,
+            Self::Completion(_) | Self::FenceAttribute(_) => None,
         }
     }
 }
@@ -41,6 +44,7 @@ pub(super) enum MenuSource {
     Slash,
     NoteLink,
     Fence,
+    FenceAttribute,
     CodeWord,
 }
 
@@ -51,6 +55,7 @@ impl MenuSource {
             Self::Slash => find_token(text, caret),
             Self::NoteLink => find_note_link_token(text, caret),
             Self::Fence => find_fence_token(text, caret),
+            Self::FenceAttribute => find_fence_attribute_token(text, caret),
             Self::CodeWord => find_code_word(text, caret).map(|word| word.token),
         }
     }
@@ -81,6 +86,9 @@ pub(super) fn menu_at(
     } else if let Some(token) = find_fence_token(text, caret) {
         let entries = fence_choices(&token.query).into_iter().map(MenuEntry::Fence).collect();
         (MenuSource::Fence, token, entries)
+    } else if let Some(token) = find_fence_attribute_token(text, caret) {
+        let entries = fence_attribute_choices(text, &token).into_iter().map(MenuEntry::FenceAttribute).collect();
+        (MenuSource::FenceAttribute, token, entries)
     } else if let Some(token) = find_token(text, caret) {
         let entries = matching(&token.query).into_iter().map(MenuEntry::Insert).collect();
         (MenuSource::Slash, token, entries)
@@ -111,6 +119,10 @@ pub(super) fn insertion(text: &str, token: &Token, entry: &MenuEntry, today: &st
             (link, len)
         }
         MenuEntry::Fence(choice) => return fence_insertion(text, token, *choice),
+        MenuEntry::FenceAttribute(attribute) => {
+            let (template, caret) = attribute.template();
+            (template.to_owned(), caret)
+        }
         MenuEntry::Completion(completion) => (completion.word.clone(), completion.word.len()),
     };
     (token.range.clone(), text, token.range.start + caret)

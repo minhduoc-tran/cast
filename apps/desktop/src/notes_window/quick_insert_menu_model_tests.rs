@@ -98,3 +98,16 @@ fn a_word_in_code_lists_completions_without_a_heading() {
     // A "/" in code is not the insert menu when it ends a word being completed.
     assert!(menu_at("```ts\nlet a = 1;\n", 17, None, no_notes).is_none());
 }
+
+#[test]
+fn a_space_after_the_fence_language_offers_title_and_line() {
+    let text = "```php ";
+    let menu = menu_at(text, text.len(), None, no_notes).expect("menu");
+    assert_eq!(menu.source, MenuSource::FenceAttribute);
+    assert_eq!(menu.entries, [MenuEntry::FenceAttribute(FenceAttribute::Title), MenuEntry::FenceAttribute(FenceAttribute::Line)]);
+    let text = "```php ti";
+    let menu = menu_at(text, text.len(), None, no_notes).expect("menu");
+    let (range, inserted, caret) = insertion(text, &menu.token, &menu.entries[0], "");
+    assert_eq!((range, inserted.as_str()), (7..9, "title=\"\""));
+    assert_eq!(caret, "```php title=\"".len(), "the caret lands inside the quotes");
+}

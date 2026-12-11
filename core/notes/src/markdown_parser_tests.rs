@@ -124,9 +124,9 @@ fn nested_tasks_and_plain_items_mix() {
 #[test]
 fn code_blocks_keep_task_syntax_as_text() {
     let blocks = parse_markdown("```rust extra\n- [ ] x\nlet a = 1;\n```\n\n    indented\n");
-    assert_eq!(blocks[0], Block::CodeBlock { lang: Some("rust".into()), text: "- [ ] x\nlet a = 1;".into() });
-    assert_eq!(blocks[1], Block::CodeBlock { lang: None, text: "indented".into() });
-    assert_eq!(parse_markdown("```\n```\n"), [Block::CodeBlock { lang: None, text: String::new() }]);
+    assert_eq!(blocks[0], Block::CodeBlock { info: Some("rust extra".into()), text: "- [ ] x\nlet a = 1;".into() });
+    assert_eq!(blocks[1], Block::CodeBlock { info: None, text: "indented".into() });
+    assert_eq!(parse_markdown("```\n```\n"), [Block::CodeBlock { info: None, text: String::new() }]);
 }
 
 #[test]

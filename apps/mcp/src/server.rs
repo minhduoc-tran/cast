@@ -27,7 +27,7 @@ fn run(work: impl FnOnce(&Library) -> Result<String, String>) -> Result<CallTool
 impl NotesServer {
     #[tool(description = "Create a note in the user's cast Notes. Use it whenever the user says to note/save/remember \
         something (\"note this\", \"ghi chú lại\"). `body` is Markdown (a ```mermaid fenced block renders as a \
-        diagram in the app). Goes to the Inbox unless `notebook` \
+        diagram in the app; a code block can name its file and first line: ```php title=\"src/Order.php\" line=12). Goes to the Inbox unless `notebook` \
         (a path like \"Work/Projects\") is given; tags that do not exist are created. Returns the new note id.")]
     async fn create_note(&self, Parameters(p): Parameters<CreateNoteParams>) -> Result<CallToolResult, ErrorData> {
         run(|library| note_write_ops::create_note(library, p))

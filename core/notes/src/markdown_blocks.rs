@@ -75,7 +75,8 @@ pub enum Block {
     /// `ordered` holds the start number of a numbered list.
     List { ordered: Option<u64>, items: Vec<ListItem> },
     /// `lang` is the first word after the opening fence.
-    CodeBlock { lang: Option<String>, text: String },
+    /// `info`: the text after the opening fence (language, file name…), when there is any.
+    CodeBlock { info: Option<String>, text: String },
     Quote(Vec<Block>),
     /// A quote that opens with `[!NOTE]`, `[!TIP]`...: its body, without that line.
     Alert { kind: AlertKind, blocks: Vec<Block> },
@@ -88,7 +89,11 @@ impl Block {
     /// (the info string's first word, case-insensitive), else `None`.
     pub fn mermaid_source(&self) -> Option<&str> {
         match self {
-            Block::CodeBlock { lang: Some(lang), text } if lang.eq_ignore_ascii_case("mermaid") => Some(text),
+            Block::CodeBlock { info: Some(info), text }
+                if info.split_whitespace().next().is_some_and(|lang| lang.eq_ignore_ascii_case("mermaid")) =>
+            {
+                Some(text)
+            }
             _ => None,
         }
     }

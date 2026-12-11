@@ -4,7 +4,7 @@ use gpui::{AnyElement, IntoElement, ObjectFit, ParentElement, Styled, StyledImag
 
 use super::PreviewCx;
 use super::diagram_cache::DiagramState;
-use super::preview_blocks::code_block;
+use super::preview_code_block::code_block;
 
 /// The diagram for `source`. While it renders, and when it cannot be drawn, the code stays
 /// visible (with the reason under it, in the danger colour). It fits the column's width, keeps

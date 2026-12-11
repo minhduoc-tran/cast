@@ -1,7 +1,6 @@
 //! The languages a fenced code block can be tagged with: what the "/" and "```" menus offer, which
 //! info strings name each one, and how it is highlighted.
 
-use super::CodeFramework;
 
 /// A language for a code block: `/rust` inserts a ```` ```rust ```` fence, and ```` ```rs ```` is Rust too.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -178,12 +177,13 @@ impl CodeLanguage {
     /// TypeScript, and a framework's block is in its language (```` ```vue ```` is HTML). `None` for an
     /// empty or unknown one.
     pub fn from_info(info: &str) -> Option<Self> {
-        let word = info.split([' ', '\t', ',', '{']).next()?.trim().to_ascii_lowercase();
-        let word = word.strip_prefix("language-").unwrap_or(&word);
-        Self::ALL
-            .into_iter()
-            .find(|language| language.aliases().contains(&word))
-            .or_else(|| CodeFramework::from_info(info).map(CodeFramework::language))
+        super::code_block_info(info).language
+    }
+
+    /// The language `word` (any case) is an alias of.
+    pub fn from_alias(word: &str) -> Option<Self> {
+        let word = word.trim().to_ascii_lowercase();
+        Self::ALL.into_iter().find(|language| language.aliases().contains(&word.as_str()))
     }
 
     /// The languages whose name or an alias starts with `query` (any case), best first: an exact alias,

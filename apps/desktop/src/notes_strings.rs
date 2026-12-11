@@ -38,6 +38,8 @@ pub struct NotesStrings {
     /// What a code completion is: keyword, type, constant, builtin, name (a framework's word shows the
     /// framework's name).
     pub completion_kinds: [&'static str; 5],
+    /// What a fence's `title=""` and `line=` do, beside them in the menu.
+    pub fence_attribute_hints: [&'static str; 2],
     /// Alert titles, in `AlertKind::ALL` order: the "/" menu's entries and the preview's alert headings.
     pub alert_titles: [&'static str; 5],
     pub back_tooltip: &'static str,
@@ -203,6 +205,7 @@ static ENGLISH: NotesStrings = NotesStrings {
     quick_insert_sections: ["Basic formatting", "Code blocks", "Alerts", "Link to a note", "Language", "Framework"],
     plain_text_block: "Plain text",
     completion_kinds: ["keyword", "type", "constant", "function", "name"],
+    fence_attribute_hints: ["File name in the header", "First line number"],
     alert_titles: ["Note", "Tip", "Important", "Warning", "Caution"],
     back_tooltip: "Back",
     forward_tooltip: "Forward",
@@ -324,6 +327,7 @@ static VIETNAMESE: NotesStrings = NotesStrings {
     quick_insert_sections: ["Định dạng cơ bản", "Khối mã", "Cảnh báo", "Liên kết tới note", "Ngôn ngữ", "Framework"],
     plain_text_block: "Văn bản thường",
     completion_kinds: ["từ khóa", "kiểu", "hằng", "hàm", "tên"],
+    fence_attribute_hints: ["Tên file trên header", "Số dòng bắt đầu"],
     alert_titles: ["Ghi chú", "Mẹo", "Quan trọng", "Cảnh báo", "Thận trọng"],
     back_tooltip: "Quay lại",
     forward_tooltip: "Tiến tới",
