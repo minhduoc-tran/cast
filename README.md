@@ -47,7 +47,10 @@ Raycast.
   `⌘A`) and copied with `⌘C`. `⌘⌫` moves a note to the Trash (restore or
   delete it there); every delete asks first. `⌘[` / `⌘]` go back and forward
   through the notes you opened.
-- **Clean Up AI Leftovers** (`Dọn rác AI`): finds what AI coding tools left
+- **Clean Up** (`Dọn dẹp`): finds caches worth dropping (browsers' caches
+  once the browser is closed; Homebrew, Go, npm, Yarn, pip, uv, Cargo, Gradle,
+  Xcode DerivedData after an hour unused; other apps' `~/Library/Caches` folders
+  while the app isn't running) and what AI coding tools left
   behind: `/tmp` scratch untouched for an hour, AI and test scratch in `$TMPDIR` (Playwright profiles, Codex sessions; never anything holding a socket,
   named by a running process, or with a private-looking name), `npx` packages
   older than a week, Claude Code undo history older than a month, old MCP logs,

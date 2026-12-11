@@ -1,4 +1,4 @@
-//! The "Clean Up AI Leftovers" review window: it opens saying what it looks for and scans (in the background) only
+//! The "Clean Up" review window: it opens saying what it looks for and scans (in the background) only
 //! when the user presses Scan (or Enter), then lists what it found, grouped by kind, each with its size and age and a tick. Nothing is removed until the user presses Clean (or Enter); only the
 //! ticked items go, each checked again (see `cast_system::clean_ai_junk_items`). Esc or Cancel: nothing happens and
 //! the launcher comes back. When it is done the window goes and the HUD says what was freed.
@@ -116,7 +116,8 @@ impl AiCleanupWindow {
                 match found {
                     Ok(mut items) => {
                         items.sort_by(|a, b| a.kind.cmp(&b.kind).then(b.bytes.cmp(&a.bytes)));
-                        this.ticked = vec![true; items.len()];
+                        // An open browser's cache waits for it to quit: it can't be ticked.
+                        this.ticked = items.iter().map(|item| item.open_app.is_none()).collect();
                         this.items = items;
                         this.stage = Stage::Review;
                     }
@@ -158,18 +159,26 @@ impl AiCleanupWindow {
     }
 
     pub(crate) fn toggle(&mut self, index: usize, cx: &mut Context<Self>) {
+        let can_go = self.items.get(index).is_some_and(|item| item.open_app.is_none());
         if let Some(ticked) = self.ticked.get_mut(index) {
-            *ticked = !*ticked;
+            *ticked = can_go && !*ticked;
             self.highlighted = index;
             cx.notify();
         }
     }
 
-    /// Ticks every item, or none if all already are.
+    /// Ticks every item that can go, or none if all of those already are.
     pub(crate) fn toggle_all(&mut self, cx: &mut Context<Self>) {
-        let tick = !self.ticked.iter().all(|ticked| *ticked);
-        self.ticked.fill(tick);
+        let tick = !self.all_ticked();
+        for (ticked, item) in self.ticked.iter_mut().zip(&self.items) {
+            *ticked = tick && item.open_app.is_none();
+        }
         cx.notify();
+    }
+
+    /// Whether every item that can go is ticked.
+    pub(crate) fn all_ticked(&self) -> bool {
+        self.ticked.iter().zip(&self.items).all(|(ticked, item)| *ticked || item.open_app.is_some())
     }
 
     pub(crate) fn chosen_items(&self) -> impl Iterator<Item = &AiJunkItem> {

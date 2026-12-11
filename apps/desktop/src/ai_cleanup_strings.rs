@@ -1,4 +1,4 @@
-//! The words of the AI clean-up review window (see `ai_cleanup_window`), in English and Vietnamese.
+//! The words of the clean-up review window (see `ai_cleanup_window`), in English and Vietnamese.
 
 use cast_config::Language;
 use cast_system::AiJunkKind;
@@ -23,7 +23,12 @@ pub struct AiCleanupStrings {
     pub keys_hint: &'static str,
     tmp: &'static str,
     cache: &'static str,
+    browser_cache: &'static str,
+    dev_cache: &'static str,
+    app_cache: &'static str,
     process: &'static str,
+    /// "close {app} first".
+    close_first: (&'static str, &'static str),
     running: &'static str,
     unchanged: &'static str,
     item: &'static str,
@@ -31,16 +36,16 @@ pub struct AiCleanupStrings {
 }
 
 const EN: AiCleanupStrings = AiCleanupStrings {
-    title: "Clean Up AI Leftovers",
-    ready: "Look for what AI tools left behind",
-    ready_detail: "Temporary files AI sessions and tests left, caches they download again, MCP and dev servers left running. Nothing is removed until you review the list.",
+    title: "Clean Up",
+    ready: "Look for caches and leftovers",
+    ready_detail: "Browser, app and developer caches (Homebrew, npm, Go…), temporary files AI sessions and tests left, MCP and dev servers left running. Nothing is removed until you review the list.",
     scan: "Scan",
     scan_again: "Scan again",
-    scanning: "Looking for what AI tools left behind…",
+    scanning: "Looking for caches and leftovers…",
     cleaning: "Cleaning…",
     failed: "Couldn't look for leftovers",
     nothing_found: "Nothing to clean",
-    nothing_found_detail: "No old AI scratch, cache or stray server on this Mac.",
+    nothing_found_detail: "No cache, old scratch or stray server worth removing on this Mac.",
     review_hint: "Untick anything you want to keep. Nothing is removed until you press Clean.",
     select_all: "Select all",
     select_none: "Select none",
@@ -49,8 +54,12 @@ const EN: AiCleanupStrings = AiCleanupStrings {
     clean: "Clean",
     keys_hint: "↑↓ move · Space tick · Enter clean · Esc cancel",
     tmp: "Temporary files (/tmp, $TMPDIR)",
-    cache: "Caches (downloaded again when needed)",
+    cache: "AI tool caches (downloaded again when needed)",
+    browser_cache: "Browser caches",
+    dev_cache: "Developer caches (Homebrew, npm, Go, Xcode…)",
+    app_cache: "App caches (~/Library/Caches)",
     process: "Servers left running",
+    close_first: ("close ", " first"),
     running: "running",
     unchanged: "untouched",
     item: "item",
@@ -58,16 +67,16 @@ const EN: AiCleanupStrings = AiCleanupStrings {
 };
 
 const VI: AiCleanupStrings = AiCleanupStrings {
-    title: "Dọn rác AI",
-    ready: "Quét những gì AI để lại",
-    ready_detail: "File tạm phiên AI và test để lại, cache tải lại được, MCP và dev server chạy sót. Chưa xoá gì cho tới khi anh xem danh sách.",
+    title: "Dọn dẹp",
+    ready: "Quét cache và rác còn sót",
+    ready_detail: "Cache trình duyệt, ứng dụng và công cụ lập trình (Homebrew, npm, Go…), file tạm phiên AI và test để lại, MCP và dev server chạy sót. Chưa xoá gì cho tới khi anh xem danh sách.",
     scan: "Quét",
     scan_again: "Quét lại",
-    scanning: "Đang quét những gì AI để lại…",
+    scanning: "Đang quét cache và rác còn sót…",
     cleaning: "Đang dọn…",
     failed: "Không quét được",
     nothing_found: "Không có gì để dọn",
-    nothing_found_detail: "Không còn file tạm, cache cũ hay tiến trình chạy sót nào của AI.",
+    nothing_found_detail: "Không còn cache, file tạm cũ hay tiến trình chạy sót nào đáng dọn.",
     review_hint: "Bỏ chọn những gì muốn giữ. Chưa xoá gì cho tới khi bấm Dọn.",
     select_all: "Chọn hết",
     select_none: "Bỏ chọn hết",
@@ -76,8 +85,12 @@ const VI: AiCleanupStrings = AiCleanupStrings {
     clean: "Dọn",
     keys_hint: "↑↓ di chuyển · Space chọn · Enter dọn · Esc huỷ",
     tmp: "File tạm (/tmp, $TMPDIR)",
-    cache: "Cache (tải lại được khi cần)",
+    cache: "Cache công cụ AI (tải lại được khi cần)",
+    browser_cache: "Cache trình duyệt",
+    dev_cache: "Cache lập trình (Homebrew, npm, Go, Xcode…)",
+    app_cache: "Cache ứng dụng (~/Library/Caches)",
     process: "Tiến trình chạy sót",
+    close_first: ("đóng ", " trước"),
     running: "chạy",
     unchanged: "không đổi",
     item: "mục",
@@ -96,6 +109,9 @@ impl AiCleanupStrings {
         match kind {
             AiJunkKind::TmpScratch => self.tmp,
             AiJunkKind::Cache => self.cache,
+            AiJunkKind::BrowserCache => self.browser_cache,
+            AiJunkKind::DevCache => self.dev_cache,
+            AiJunkKind::AppCache => self.app_cache,
             AiJunkKind::Process => self.process,
         }
     }
@@ -104,6 +120,12 @@ impl AiCleanupStrings {
     pub fn age(&self, kind: AiJunkKind, idle: std::time::Duration) -> String {
         let verb = if kind == AiJunkKind::Process { self.running } else { self.unchanged };
         format!("{verb} {}", short_duration(idle))
+    }
+
+    /// In place of the age on an open browser's cache: "close Chrome first".
+    pub fn close_first(&self, app: &str) -> String {
+        let (before, after) = self.close_first;
+        format!("{before}{app}{after}")
     }
 
     /// "item" or "items".
@@ -148,5 +170,6 @@ mod tests {
     fn the_clean_button_counts_what_is_ticked() {
         assert_eq!(VI.clean_button(3, Some("140 MB".into())), "Dọn 3 mục · 140 MB");
         assert_eq!(EN.clean_button(1, None), "Clean 1 item");
+        assert_eq!(VI.close_first("Chrome"), "đóng Chrome trước");
     }
 }

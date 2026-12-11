@@ -56,7 +56,7 @@ fn done_text(command: CommandId, is_vietnamese: bool) -> Option<&'static str> {
     })
 }
 
-/// After "Clean Up AI Leftovers": how much space it freed, how many servers it stopped, and how many ticked items it
+/// After "Clean Up": how much space it freed, how many servers it stopped, and how many ticked items it
 /// left because they changed or came into use since the scan.
 pub fn ai_cleanup_hud_text(report: &cast_system::AiCleanupReport, language: Language) -> String {
     let vi = language == Language::Vi;
@@ -74,7 +74,7 @@ pub fn ai_cleanup_hud_text(report: &cast_system::AiCleanupReport, language: Lang
         parts.push(if vi { format!("giữ lại {count} mục vừa đổi hoặc đang dùng") } else { format!("kept {count} changed or in use") });
     }
     if parts.is_empty() {
-        return (if vi { "Không có rác AI để dọn" } else { "No AI leftovers to clean" }).to_owned();
+        return (if vi { "Không có gì để dọn" } else { "Nothing to clean" }).to_owned();
     }
     parts.join(" · ")
 }
@@ -141,7 +141,7 @@ mod tests {
             processes_stopped: processes,
             items_skipped: 0,
         };
-        assert_eq!(ai_cleanup_hud_text(&report(0, 0, 0), Language::En), "No AI leftovers to clean");
+        assert_eq!(ai_cleanup_hud_text(&report(0, 0, 0), Language::En), "Nothing to clean");
         assert_eq!(ai_cleanup_hud_text(&report(512 * 1024 * 1024, 3, 0), Language::Vi), "Đã dọn 512 MB");
         let text = ai_cleanup_hud_text(&report(1_500_000_000, 9, 2), Language::En);
         assert_eq!(text, "Freed 1.4 GB · stopped 2 processes");

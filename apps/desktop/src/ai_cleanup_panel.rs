@@ -177,6 +177,12 @@ impl AiCleanupWindow {
                 list = list.child(header);
             }
             let size = if item.bytes > 0 { human_size(item.bytes) } else { String::new() };
+            // An open browser: its cache can go once it quits.
+            let blocked = item.open_app.is_some();
+            let age = match item.open_app {
+                Some(app) => strings.close_first(app),
+                None => strings.age(item.kind, item.idle_for),
+            };
             let row = div()
                 .id(("ai-cleanup-row", index))
                 .flex()
@@ -185,9 +191,9 @@ impl AiCleanupWindow {
                 .px(px(8.))
                 .py(px(5.))
                 .rounded(px(6.))
-                .cursor_pointer()
+                .when(blocked, |row| row.opacity(0.6))
+                .when(!blocked, |row| row.cursor_pointer().hover(|row| row.bg(theme.row_selected_bg)))
                 .when(index == self.highlighted, |row| row.bg(theme.row_selected_bg))
-                .hover(|row| row.bg(theme.row_selected_bg))
                 .on_click(cx.listener(move |this, _, _, cx| this.toggle(index, cx)))
                 .child(self.tick(self.ticked[index]))
                 .child(div().flex_1().min_w_0().truncate().child(item_label(&item.target, &roots)))
@@ -199,7 +205,7 @@ impl AiCleanupWindow {
                         .text_size(theme.text_small())
                         .text_color(theme.text_muted)
                         .child(div().min_w(px(56.)).flex().justify_end().child(size))
-                        .child(div().min_w(px(96.)).flex().justify_end().child(strings.age(item.kind, item.idle_for))),
+                        .child(div().min_w(px(96.)).flex().justify_end().child(age)),
                 );
             list = list.child(row);
         }
@@ -244,7 +250,7 @@ impl AiCleanupWindow {
             let idle = matches!(self.stage, Stage::Ready | Stage::Review | Stage::Failed(_));
             return footer.child(div().flex_1()).when(idle, |footer| footer.child(close).child(scan));
         }
-        let all_ticked = self.ticked.iter().all(|ticked| *ticked);
+        let all_ticked = self.all_ticked();
         let toggle_all = button("ai-cleanup-toggle-all", (if all_ticked { strings.select_none } else { strings.select_all }).to_owned())
             .hover(|button| button.bg(theme.row_selected_bg))
             .on_click(cx.listener(|this, _, _, cx| this.toggle_all(cx)));

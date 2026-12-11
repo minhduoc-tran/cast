@@ -1,7 +1,10 @@
-//! "Clean Up AI Leftovers": what AI coding tools (Claude Code, Codex, MCP servers, the test builds they make)
-//! leave on the Mac once they are done. Three kinds, each only when it is clearly finished with:
+//! "Clean Up": what AI coding tools (Claude Code, Codex, MCP servers, the test builds they make) leave on the Mac
+//! once they are done, and the caches apps and tools fill. Each only when it is clearly finished with:
 //! - scratch files and folders in `/tmp` and the user's `$TMPDIR` (see `tmp_leftovers`),
-//! - caches the tools download again when needed (see `cache_leftovers`),
+//! - caches AI tools download again when needed (see `cache_leftovers`),
+//! - browsers' caches, while the browser is closed (see `browser_caches`),
+//! - developer tools' package and build caches: Homebrew, Go, npm, Xcode… (see `dev_tool_caches`),
+//! - other apps' caches in `~/Library/Caches`, while the app isn't running (see `app_caches`),
 //! - MCP and dev servers left running after the program that started them quit (see `orphan_processes`).
 //!
 //! Two steps: `scan_ai_junk` lists what it found (removing nothing) for the user to review, then
@@ -10,8 +13,12 @@
 //! Never touched: anything another user owns, anything holding a socket, anything a running process names on its
 //! command line, and anything changed more recently than its kind's age limit. Symlinks are removed, not followed.
 
+mod app_caches;
+mod browser_caches;
 mod cache_leftovers;
+mod dev_tool_caches;
 mod orphan_processes;
+mod running_apps;
 mod tmp_leftovers;
 
 use std::fs;
@@ -19,6 +26,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use orphan_processes::RunningProcess;
+use running_apps::{CacheOwner, RunningApps};
 
 /// What a clean-up removed.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -35,8 +43,14 @@ pub struct AiCleanupReport {
 pub enum AiJunkKind {
     /// A file or folder in `/tmp`.
     TmpScratch,
-    /// A cache folder the tool fetches again when needed.
+    /// A cache folder an AI tool fetches again when needed.
     Cache,
+    /// A browser's disk cache.
+    BrowserCache,
+    /// A developer tool's package or build cache (Homebrew, Go, npm…).
+    DevCache,
+    /// Another app's folder in `~/Library/Caches`.
+    AppCache,
     /// A server left running with no one using it.
     Process,
 }
@@ -57,9 +71,24 @@ pub struct AiJunkItem {
     pub bytes: u64,
     /// Since anything in it last changed; for a process, how long it has been running.
     pub idle_for: Duration,
+    /// The app that must quit before it can go (a browser using its cache), when it was open at the scan.
+    pub open_app: Option<&'static str>,
     /// Its kind's age limit, checked again before removing.
     min_age: Duration,
+    /// Whose cache it is: it stays if that app runs when it would go.
+    owner: Option<CacheOwner>,
 }
+
+/// When a cache folder may be listed: unchanged for `min_age`, and `owner` (if known) not running unless the item is
+/// listed as blocked by `open_app`.
+struct CacheRule {
+    min_age: Duration,
+    owner: Option<CacheOwner>,
+    open_app: Option<&'static str>,
+}
+
+/// App caches smaller than this aren't worth a row.
+const MIN_CACHE_BYTES: u64 = 1024 * 1024;
 
 /// Lists every leftover, removing nothing. Blocks (it walks folders and calls `ps`): call from a background thread.
 pub fn scan_ai_junk() -> Result<Vec<AiJunkItem>, String> {
@@ -68,33 +97,43 @@ pub fn scan_ai_junk() -> Result<Vec<AiJunkItem>, String> {
     }
     let home = std::env::var_os("HOME").map(PathBuf::from).ok_or("HOME is not set")?;
     let processes = orphan_processes::running_processes()?;
+    let running = RunningApps::now(&processes);
     let mut scan = Scan { guard: Guard::new(&processes), items: Vec::new() };
     tmp_leftovers::scan(Path::new("/private/tmp"), &mut scan);
     if let Some(user_temp) = tmp_leftovers::user_temp_dir() {
         tmp_leftovers::scan_user_temp(&user_temp, &mut scan);
     }
     cache_leftovers::scan(&home, &mut scan);
+    let caches = home.join("Library/Caches");
+    browser_caches::scan(&caches, &running, &mut scan);
+    dev_tool_caches::scan(&home, &running, &mut scan);
+    app_caches::scan(&caches, &running, &mut scan);
     scan.items.extend(orphan_processes::orphans(&processes).map(|process| AiJunkItem {
         kind: AiJunkKind::Process,
         target: AiJunkTarget::Process { pid: process.pid, command: process.command.clone() },
         bytes: 0,
         idle_for: process.running_for,
+        open_app: None,
         min_age: Duration::ZERO,
+        owner: None,
     }));
     Ok(scan.items)
 }
 
-/// Removes `items` (from `scan_ai_junk`), each only if it is still safe to: a folder changed since, now in use or
-/// now holding a socket stays; a process stops only if it is the same one and still orphaned. Blocks.
+/// Removes `items` (from `scan_ai_junk`), each only if it is still safe to: a folder changed since, now in use, now
+/// holding a socket or whose app now runs stays; a process stops only if it is the same one and still orphaned.
+/// Blocks.
 pub fn clean_ai_junk_items(items: &[AiJunkItem]) -> Result<AiCleanupReport, String> {
     let home = std::env::var_os("HOME").map(PathBuf::from).ok_or("HOME is not set")?;
     let processes = orphan_processes::running_processes()?;
     let guard = Guard::new(&processes);
+    let running = RunningApps::now(&processes);
     let mut report = AiCleanupReport::default();
     for item in items {
         match &item.target {
             AiJunkTarget::Path(path) => {
-                let stats = guard.stale_stats(path, item.min_age);
+                let app_runs = item.owner.as_ref().is_some_and(|owner| running.runs(owner));
+                let stats = guard.stale_stats(path, item.min_age).filter(|_| !app_runs);
                 let Some(stats) = stats.filter(|_| !cache_leftovers::is_installed_plugin(&home, path)) else {
                     report.items_skipped += 1;
                     continue;
@@ -134,7 +173,24 @@ impl Scan {
         let Some(stats) = self.guard.stale_stats(path, min_age) else { return false };
         let idle_for = self.guard.now.duration_since(stats.newest).unwrap_or_default();
         let target = AiJunkTarget::Path(path.to_path_buf());
-        self.items.push(AiJunkItem { kind, target, bytes: stats.bytes, idle_for, min_age });
+        self.items.push(AiJunkItem { kind, target, bytes: stats.bytes, idle_for, open_app: None, min_age, owner: None });
+        true
+    }
+
+    /// Lists the cache folder `path` under `rule`, if it can be read and holds at least `MIN_CACHE_BYTES`.
+    fn consider_cache(&mut self, path: &Path, kind: AiJunkKind, rule: CacheRule) -> bool {
+        // Unreadable (another app's protected data): its size would read as nothing.
+        if fs::read_dir(path).is_err() {
+            return false;
+        }
+        let Some(stats) = self.guard.stale_stats(path, rule.min_age) else { return false };
+        if stats.bytes < MIN_CACHE_BYTES {
+            return false;
+        }
+        let idle_for = self.guard.now.duration_since(stats.newest).unwrap_or_default();
+        let target = AiJunkTarget::Path(path.to_path_buf());
+        let CacheRule { min_age, owner, open_app } = rule;
+        self.items.push(AiJunkItem { kind, target, bytes: stats.bytes, idle_for, open_app, min_age, owner });
         true
     }
 }
@@ -254,14 +310,15 @@ mod tests {
     fn scan_on_this_mac() {
         let items = scan_ai_junk().unwrap();
         for item in &items {
-            eprintln!("{:?} {:?} {} KB {:?}", item.kind, item.target, item.bytes / 1024, item.idle_for);
+            eprintln!("{:?} {:?} {} KB {:?} {:?}", item.kind, item.target, item.bytes / 1024, item.idle_for, item.open_app);
         }
         eprintln!("{} items, {} KB", items.len(), items.iter().map(|item| item.bytes).sum::<u64>() / 1024);
     }
 
     fn path_item(path: &Path, min_age: Duration) -> AiJunkItem {
         let target = AiJunkTarget::Path(path.to_path_buf());
-        AiJunkItem { kind: AiJunkKind::TmpScratch, target, bytes: 0, idle_for: Duration::ZERO, min_age }
+        let idle_for = Duration::ZERO;
+        AiJunkItem { kind: AiJunkKind::TmpScratch, target, bytes: 0, idle_for, open_app: None, min_age, owner: None }
     }
 
     #[test]

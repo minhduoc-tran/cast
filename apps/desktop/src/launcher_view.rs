@@ -254,7 +254,7 @@ pub struct LauncherView {
     #[cfg(target_os = "macos")]
     menu_bar: Option<crate::macos_menu_bar_item::MenuBarItem>,
     welcome_window: Option<gpui::WindowHandle<crate::welcome_window::WelcomeWindow>>,
-    /// The "Clean Up AI Leftovers" review window, while it is open.
+    /// The "Clean Up" review window, while it is open.
     ai_cleanup_window: Option<gpui::WindowHandle<crate::ai_cleanup_window::AiCleanupWindow>>,
 
     /// `false` after Esc / launching / clicking away hid the app.
