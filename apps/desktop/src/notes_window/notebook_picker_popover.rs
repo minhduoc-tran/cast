@@ -97,9 +97,13 @@ impl NotesWindow {
         let mut solid: Rgba = theme.panel_bg;
         solid.alpha = 1.;
         let popover = div()
+            .id("notes-popover")
             .w(px(width))
             .max_h(px(280.))
-            .overflow_hidden()
+            // A long list scrolls instead of being cut off at the bottom.
+            .overflow_y_scroll()
+            // The wheel over it scrolls only it, not the text or list behind.
+            .occlude()
             .p(px(4.))
             .flex()
             .flex_col()

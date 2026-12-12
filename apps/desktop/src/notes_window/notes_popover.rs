@@ -73,6 +73,9 @@ impl NotesWindow {
         if let Some(NotesPopover::Status { highlight } | NotesPopover::Tags { highlight }) = &mut self.popover {
             *highlight = highlight.saturating_add_signed(step).min(last);
         }
+        if let Some(NotesPopover::Tags { highlight }) = self.popover {
+            self.tag_list_scroll.scroll_to_item(highlight);
+        }
         cx.notify();
         true
     }

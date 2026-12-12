@@ -10,6 +10,7 @@ use super::NotesWindow;
 use super::note_filter::NotesFilter;
 use super::notebook_editing::DraftTarget;
 use super::notes_drag_drop::DropTarget;
+use super::notes_popover::NotesPopover;
 use super::notes_icons::{ALL_NOTES, INBOX, PLUS};
 use super::notes_window_chrome::{nav_color, render_toolbar_strip, toolbar_button};
 use crate::command_icons::TRASH;
@@ -86,6 +87,13 @@ impl NotesWindow {
         notebooks.extend(self.render_notebook_tree(cx));
         let (status_header, statuses) = self.render_status_section(cx);
         let (tags_header, tags) = self.render_tags_section(cx);
+        // Which section holds the open popover (the editor's popovers are in none).
+        let (in_notebooks, in_statuses, in_tags) = match self.popover {
+            Some(NotesPopover::Icons(_) | NotesPopover::MoveNotebook(_)) => (true, false, false),
+            Some(NotesPopover::StatusColor(_)) => (false, true, false),
+            Some(NotesPopover::TagColor(_)) => (false, false, true),
+            _ => (false, false, false),
+        };
         // Each section scrolls on its own; All Notes and the Trash stay put.
         let list = div()
             .flex_1()
@@ -93,9 +101,9 @@ impl NotesWindow {
             .flex()
             .flex_col()
             .child(div().flex_none().child(all))
-            .children(self.nav_section("nav-notebooks", header.into_any_element(), notebooks))
-            .children(self.nav_section("nav-statuses", status_header, statuses))
-            .children(self.nav_section("nav-tags", tags_header, tags));
+            .children(self.nav_section("nav-notebooks", header.into_any_element(), notebooks, in_notebooks))
+            .children(self.nav_section("nav-statuses", status_header, statuses, in_statuses))
+            .children(self.nav_section("nav-tags", tags_header, tags, in_tags));
 
         // Pinned to the bottom, under the (scrolling) sections.
         let trash = self

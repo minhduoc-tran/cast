@@ -73,7 +73,9 @@ impl NotesWindow {
             .child(svg().data(TAG).flex_none().size(px(13.)).text_color(theme.text_muted))
             .child(strings.add_tags);
         div().flex().flex_col().child(button).when_some(highlight, |column, highlight| {
+            // Pinned above the list: never squeezed or scrolled away by many tags.
             let field = div()
+                .flex_none()
                 .mx(px(2.))
                 .mb(px(4.))
                 .h(px(26.))
@@ -97,7 +99,7 @@ impl NotesWindow {
                         .whitespace_nowrap()
                         .text_size(theme.text_body()),
                 );
-            let mut rows = vec![field.into_any_element()];
+            let mut rows = Vec::new();
             for (index, pick) in self.current_tag_picks(cx).into_iter().enumerate() {
                 let row = div()
                     .id(("tag-pick", index as u64))
@@ -132,7 +134,16 @@ impl NotesWindow {
                     }
                 });
             }
-            column.child(self.render_popover(TAG_POPOVER_WIDTH, rows, cx))
+            let list = div()
+                .id("tag-picks")
+                .flex_1()
+                .min_h_0()
+                .overflow_y_scroll()
+                .track_scroll(&self.tag_list_scroll)
+                .flex()
+                .flex_col()
+                .children(rows);
+            column.child(self.render_popover(TAG_POPOVER_WIDTH, [field.into_any_element(), list.into_any_element()], cx))
         })
     }
 }

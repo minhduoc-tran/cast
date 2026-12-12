@@ -71,6 +71,7 @@ impl NotesWindow {
             return;
         }
         self.tag_input.update(cx, |input, cx| input.emplace("", cx));
+        self.tag_list_scroll.scroll_to_item(0);
         self.toggle_popover(NotesPopover::Tags { highlight: 0 }, cx);
         if matches!(self.popover, Some(NotesPopover::Tags { .. })) {
             window.focus(&gpui::Focusable::focus_handle(&self.tag_input, cx), cx);

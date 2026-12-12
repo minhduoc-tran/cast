@@ -94,14 +94,21 @@ impl NotesWindow {
     /// A section of the column, as its two children: `header`, which stays put, and `rows`, which scroll under it.
     /// The rows take the room they need; when the column is too short for every section, each list gives some up
     /// (keeping a few rows) and scrolls. Header and list are siblings, not a box, so only the lists shrink.
-    pub(super) fn nav_section(&self, id: &'static str, header: AnyElement, rows: Vec<AnyElement>) -> [AnyElement; 2] {
+    /// `hosts_popover`: a popover anchored in these rows is open; the list stops scrolling meanwhile, as a scroll
+    /// area would clip it (the other sections keep scrolling).
+    pub(super) fn nav_section(
+        &self,
+        id: &'static str,
+        header: AnyElement,
+        rows: Vec<AnyElement>,
+        hosts_popover: bool,
+    ) -> [AnyElement; 2] {
         let keep = rows.len().min(SECTION_MIN_ROWS) as f32 * NAV_ROW_PITCH;
         let body = div()
             .id(id)
             .flex_initial()
             .min_h(px(keep))
-            // A popover would be clipped by the scroll area, so it scrolls only without one.
-            .when(self.popover.is_none(), |body| body.overflow_y_scroll())
+            .when(!hosts_popover, |body| body.overflow_y_scroll())
             .flex()
             .flex_col()
             .gap(px(2.))

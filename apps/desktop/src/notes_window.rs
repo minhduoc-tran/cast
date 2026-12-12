@@ -185,6 +185,8 @@ pub struct NotesWindow {
     statuses: Vec<StoredStatus>,
     /// The tag list's filter field.
     tag_input: Entity<EditableTextState>,
+    /// The tag list's rows, under the pinned filter field (scrolls to the ↑↓ highlight).
+    tag_list_scroll: gpui::ScrollHandle,
     /// The sidebar's Status and Tags sections are unfolded.
     status_section_open: bool,
     tags_section_open: bool,
@@ -245,6 +247,7 @@ impl NotesWindow {
             if let Some(NotesPopover::Tags { highlight }) = &mut this.popover {
                 *highlight = 0;
             }
+            this.tag_list_scroll.scroll_to_item(0);
             cx.notify();
         });
         let search_input = cx.new(|cx| EditableTextState::new(StringStorage::default(), cx));
@@ -274,6 +277,7 @@ impl NotesWindow {
             tags,
             statuses,
             tag_input,
+            tag_list_scroll: gpui::ScrollHandle::new(),
             status_section_open: true,
             tags_section_open: true,
             search_input,
