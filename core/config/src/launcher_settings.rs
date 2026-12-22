@@ -182,11 +182,13 @@ pub enum ThemeId {
     /// `tokyo-night` in config.toml: Neovim's tokyonight, "moon" style (LazyVim's default).
     TokyoNight,
     Light,
+    /// macOS Liquid Glass: untinted glass, near-clear cards.
+    Glass,
 }
 
 impl ThemeId {
-    pub const ALL: [ThemeId; 5] =
-        [ThemeId::Midnight, ThemeId::Graphite, ThemeId::Aurora, ThemeId::TokyoNight, ThemeId::Light];
+    pub const ALL: [ThemeId; 6] =
+        [ThemeId::Midnight, ThemeId::Graphite, ThemeId::Aurora, ThemeId::TokyoNight, ThemeId::Light, ThemeId::Glass];
 }
 
 #[cfg(test)]
@@ -197,6 +199,12 @@ mod tests {
     fn tokyo_night_is_written_in_kebab_case() {
         let settings: LauncherSettings = toml::from_str("theme = \"tokyo-night\"").unwrap();
         assert_eq!(settings.theme, ThemeId::TokyoNight);
+    }
+
+    #[test]
+    fn glass_theme_is_read_from_toml() {
+        let settings: LauncherSettings = toml::from_str("theme = \"glass\"").unwrap();
+        assert_eq!(settings.theme, ThemeId::Glass);
     }
 
     #[test]

@@ -20,6 +20,8 @@ pub const DEFAULT_INNER_GAP: f32 = 8.;
 pub const DEFAULT_FONT_SIZE: f32 = 14.;
 /// Muted text when the text colour is overridden: the same colour, fainter.
 const MUTED_TEXT_ALPHA: f32 = 0.6;
+/// The least card fill a preset gets where there is no Liquid Glass behind the cards.
+const MIN_OPACITY_WITHOUT_GLASS: f32 = 0.7;
 
 #[derive(Clone, PartialEq)]
 pub struct LauncherTheme {
@@ -57,7 +59,14 @@ impl LauncherTheme {
         let unit3 = |[r, g, b]: [f32; 3]| [unit(r), unit(g), unit(b)];
 
         let tint = overrides.tint.map(unit3).unwrap_or(preset.tint);
-        let tint_opacity = overrides.tint_opacity.map(unit).unwrap_or(preset.tint_opacity);
+        // Without native glass under it (before macOS 26) a near-clear card (Glass) would leave its text on the bare
+        // desktop: the presets' see-through is capped there.
+        let preset_opacity = if has_native_glass() {
+            preset.tint_opacity
+        } else {
+            preset.tint_opacity.max(MIN_OPACITY_WITHOUT_GLASS)
+        };
+        let tint_opacity = overrides.tint_opacity.map(unit).unwrap_or(preset_opacity);
         let text_color = overrides.text_color.map(unit3).unwrap_or(preset.text);
         let text_muted = match overrides.text_color {
             Some(_) => color(text_color, MUTED_TEXT_ALPHA),
@@ -123,6 +132,13 @@ impl LauncherTheme {
         let mix = |channel: f32| channel * color.alpha + base * (1. - color.alpha);
         Rgba::new(mix(color.color.red), mix(color.color.green), mix(color.color.blue), 1.)
     }
+}
+
+fn has_native_glass() -> bool {
+    #[cfg(target_os = "macos")]
+    return crate::macos_glass_backdrop::is_liquid_glass_supported();
+    #[cfg(not(target_os = "macos"))]
+    false
 }
 
 fn color([red, green, blue]: [f32; 3], alpha: f32) -> Rgba {

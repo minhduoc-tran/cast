@@ -97,5 +97,21 @@ pub fn theme_preset(theme: ThemeId) -> ThemePreset {
             danger: rgb(0xdc2626),
             glass_alpha: 0.45,
         },
+        // macOS's own Liquid Glass: the glass is left untinted and the cards are only a faint smoke over it, so
+        // the desktop shows through as in Spotlight. White rims and washes stand in for coloured ones; the
+        // accent and red are the system's dark-mode blue and red.
+        ThemeId::Glass => ThemePreset {
+            is_dark: true,
+            tint: [0.08, 0.08, 0.10],
+            tint_opacity: 0.18,
+            text: [0.98, 0.98, 0.99],
+            text_muted: rgba(0xffffffa6),
+            panel_border: rgba(0xffffff2e),
+            row_selected_bg: rgba(0xffffff29),
+            accent: rgb(0x0a84ff),
+            badge_bg: rgba(0xffffff1f),
+            danger: rgb(0xff453a),
+            glass_alpha: 0.0,
+        },
     }
 }

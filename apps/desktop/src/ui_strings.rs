@@ -117,6 +117,7 @@ impl UiStrings {
             ThemeId::Aurora => "Aurora",
             ThemeId::TokyoNight => "Tokyo Night",
             ThemeId::Light => self.theme_light,
+            ThemeId::Glass => "Glass",
         }
     }
 }
