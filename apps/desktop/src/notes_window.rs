@@ -217,6 +217,7 @@ pub struct NotesWindow {
     _activation: Option<Subscription>,
     _quit: Option<Subscription>,
     _launcher_changes: Option<Subscription>,
+    _watch_for_writes_elsewhere: Option<gpui::Task<()>>,
 }
 
 impl NotesWindow {
@@ -299,8 +300,10 @@ impl NotesWindow {
             _activation: None,
             _quit: None,
             _launcher_changes: None,
+            _watch_for_writes_elsewhere: None,
         };
         this.data_version = this.store.data_version().ok();
+        this._watch_for_writes_elsewhere = Some(Self::watch_for_writes_elsewhere(cx));
         this._launcher_changes = Some(cx.observe_in(&setup.launcher, window, |this, launcher, window, cx| {
             this.follow_launcher_appearance(&launcher, window, cx)
         }));
