@@ -132,9 +132,13 @@ Nói tự nhiên trong chat, tiếng Việt hay tiếng Anh đều được:
 | "mình có note nào về họp team không?" | `search_notes`, rồi `get_note` để đọc |
 | "tạo notebook Học tập/Rust cho mình" | `create_notebook` (notebook nào trên đường dẫn chưa có thì tạo) |
 | "đánh dấu note này đang làm" khi tạo | `status: "Active"` / "Đang làm" |
+| "sửa note kế hoạch: đổi 'thứ 3' thành 'thứ 4'" | `replace_in_note` thay đúng đoạn chữ đó |
+| "chuyển note này sang notebook Work, gắn tag gấp, ghim lên" | `update_note` |
+| "xoá note nháp hôm qua" | `delete_note` (vào Thùng rác, `restore_note` lấy lại được) |
+| "đổi tên notebook Học tập thành Study" | `rename_notebook` |
 
-Ghi chú mới **tự hiện khi bạn quay lại cửa sổ Notes** (Cast đọc lại thư viện mỗi khi cửa sổ được kích hoạt), không
-cần khởi động lại Cast.
+Thay đổi **tự hiện trong cửa sổ Notes sau 1–2 giây** (Cast hỏi thư viện mỗi giây xem có ai khác ghi không), không cần
+bấm vào cửa sổ hay khởi động lại Cast. Đang gõ dở thì Notes chờ bạn lưu xong rồi mới đọc lại.
 
 Các công cụ:
 
@@ -142,7 +146,12 @@ Các công cụ:
 |---|---|
 | `create_note` | Tạo ghi chú: tiêu đề, nội dung Markdown, notebook (đường dẫn như `Work/Projects`, mặc định Inbox), tag, status, ghim |
 | `append_to_note` | Ghi thêm vào cuối một ghi chú (theo id) |
+| `replace_in_note` | Sửa một đoạn trong nội dung: thay đúng đoạn chữ cũ bằng chữ mới (hoặc xoá nó) |
+| `update_note` | Đổi tiêu đề, nội dung, notebook, tag, status, ghim. Thay cả nội dung cần `revision` từ `get_note`: note bị sửa từ lúc đọc thì từ chối, không đè chữ bạn vừa gõ |
+| `delete_note`, `restore_note` | Đưa ghi chú vào Thùng rác / lấy ra lại |
 | `create_notebook` | Tạo notebook theo đường dẫn (`Work/Projects`); notebook đã có thì giữ nguyên |
+| `rename_notebook`, `move_notebook` | Đổi tên notebook / chuyển nó vào notebook khác hoặc ra ngoài cùng |
+| `delete_notebook` | Xoá notebook và các notebook bên trong; ghi chú trong đó vào Thùng rác |
 | `search_notes` | Tìm theo chữ, lọc theo notebook / tag / status; không có chữ = ghi chú mới sửa gần đây |
 | `get_note` | Đọc đầy đủ một ghi chú |
 | `list_notebooks`, `list_tags`, `list_statuses` | Xem notebook, tag, status đang có |

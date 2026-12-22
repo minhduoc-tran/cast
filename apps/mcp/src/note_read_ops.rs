@@ -4,18 +4,14 @@ use std::collections::HashMap;
 
 use cast_storage::StoredNote;
 
-use crate::library_access::Library;
+use crate::library_access::{Library, db};
 use crate::note_format::{iso_local, matches_query, snippet};
 use crate::notebook_paths::{INBOX, all_paths, location, resolve, subtree_ids};
-use crate::params::{GetNoteParams, SearchNotesParams};
+use crate::params::{NoteIdParams, SearchNotesParams};
 use crate::status_match;
 
 const DEFAULT_LIMIT: usize = 20;
 const MAX_LIMIT: usize = 100;
-
-fn db(error: impl std::fmt::Display) -> String {
-    format!("database error: {error}")
-}
 
 /// "notebook: …, tags: …, status: …, updated: …" for one note.
 fn describe(library: &Library, note: &StoredNote) -> Result<String, String> {
@@ -36,9 +32,10 @@ fn describe(library: &Library, note: &StoredNote) -> Result<String, String> {
     ))
 }
 
-pub fn get_note(library: &Library, params: GetNoteParams) -> Result<String, String> {
+pub fn get_note(library: &Library, params: NoteIdParams) -> Result<String, String> {
     let note = library.store.get(params.id).map_err(db)?.ok_or_else(|| format!("no note {}", params.id))?;
-    Ok(format!("# {}\nid: {} | {}\n\n{}", note.title, note.id, describe(library, &note)?, note.body))
+    let (title, id, revision) = (&note.title, note.id, note.revision);
+    Ok(format!("# {title}\nid: {id} | revision: {revision} | {}\n\n{}", describe(library, &note)?, note.body))
 }
 
 pub fn search_notes(library: &Library, params: SearchNotesParams) -> Result<String, String> {

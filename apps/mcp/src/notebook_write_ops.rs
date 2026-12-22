@@ -1,16 +1,12 @@
 //! The tool that adds notebooks: create_notebook. A path ("Work/Projects/2026") makes every notebook along it that
 //! is missing, like `mkdir -p`; the ones that exist (matched case-insensitively, as everywhere) are kept.
 
-use crate::library_access::Library;
+use crate::library_access::{Library, db};
 use crate::notebook_paths::{INBOX, path_of};
 use crate::params::CreateNotebookParams;
 
 /// Longest notebook name accepted: a name, not a sentence.
-const MAX_NAME_CHARS: usize = 100;
-
-fn db(error: impl std::fmt::Display) -> String {
-    format!("database error: {error}")
-}
+pub(crate) const MAX_NAME_CHARS: usize = 100;
 
 pub fn create_notebook(library: &Library, params: CreateNotebookParams) -> Result<String, String> {
     let store = &library.store;

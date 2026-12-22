@@ -8,8 +8,11 @@ use rmcp::{
 };
 
 use crate::library_access::{self, Library};
-use crate::params::{AppendToNoteParams, CreateNoteParams, CreateNotebookParams, GetNoteParams, SearchNotesParams};
-use crate::{note_read_ops, note_write_ops, notebook_write_ops};
+use crate::params::{
+    AppendToNoteParams, CreateNoteParams, CreateNotebookParams, MoveNotebookParams, NoteIdParams, NotebookPathParams,
+    RenameNotebookParams, ReplaceInNoteParams, SearchNotesParams, UpdateNoteParams,
+};
+use crate::{note_edit_ops, note_read_ops, note_write_ops, notebook_edit_ops, notebook_write_ops};
 
 #[derive(Clone, Default)]
 pub struct NotesServer;
@@ -42,6 +45,35 @@ impl NotesServer {
         run(|library| note_write_ops::append_to_note(library, p))
     }
 
+    #[tool(description = "Change an existing note: any of its title, whole Markdown body, notebook, tags (the \
+        list given replaces the old one), status and pin. Only the fields given change. Replacing the body needs the \
+        `revision` from get_note, and is refused if the note changed since; for a small edit of the text prefer \
+        replace_in_note. Fails if the note is in the Trash.")]
+    async fn update_note(&self, Parameters(p): Parameters<UpdateNoteParams>) -> Result<CallToolResult, ErrorData> {
+        run(|library| note_edit_ops::update_note(library, p))
+    }
+
+    #[tool(description = "Edit part of a note's Markdown body: replaces `old_text` (copied exactly from get_note) \
+        with `new_text`; empty `new_text` deletes it. `old_text` must appear once, unless replace_all is set.")]
+    async fn replace_in_note(
+        &self,
+        Parameters(p): Parameters<ReplaceInNoteParams>,
+    ) -> Result<CallToolResult, ErrorData> {
+        run(|library| note_edit_ops::replace_in_note(library, p))
+    }
+
+    #[tool(description = "Delete a note: it moves to the Trash, where the user (or restore_note) can bring it \
+        back. Only when the user asks for it.")]
+    async fn delete_note(&self, Parameters(p): Parameters<NoteIdParams>) -> Result<CallToolResult, ErrorData> {
+        run(|library| note_edit_ops::delete_note(library, p))
+    }
+
+    #[tool(description = "Take a note out of the Trash, back into its notebook (the Inbox if that is gone). \
+        search_notes with include_trash finds trashed notes.")]
+    async fn restore_note(&self, Parameters(p): Parameters<NoteIdParams>) -> Result<CallToolResult, ErrorData> {
+        run(|library| note_edit_ops::restore_note(library, p))
+    }
+
     #[tool(description = "Search the user's notes (most recently edited first). `query` words are matched \
         case-insensitively in title and Markdown body; omit it to list recent notes. Optional filters: notebook \
         path, tag, status. Returns id, title, notebook, tags, status, update time and a snippet; \
@@ -50,8 +82,8 @@ impl NotesServer {
         run(|library| note_read_ops::search_notes(library, p))
     }
 
-    #[tool(description = "Read one note by id: title, metadata and the full Markdown body.")]
-    async fn get_note(&self, Parameters(p): Parameters<GetNoteParams>) -> Result<CallToolResult, ErrorData> {
+    #[tool(description = "Read one note by id: title, revision, metadata and the full Markdown body.")]
+    async fn get_note(&self, Parameters(p): Parameters<NoteIdParams>) -> Result<CallToolResult, ErrorData> {
         run(|library| note_read_ops::get_note(library, p))
     }
 
@@ -72,6 +104,31 @@ impl NotesServer {
         run(|library| notebook_write_ops::create_notebook(library, p))
     }
 
+    #[tool(description = "Rename a notebook: `path` (\"Work/Projects\") gets `new_name` (one name, no \"/\"); \
+        it keeps its place, notes and notebooks.")]
+    async fn rename_notebook(
+        &self,
+        Parameters(p): Parameters<RenameNotebookParams>,
+    ) -> Result<CallToolResult, ErrorData> {
+        run(|library| notebook_edit_ops::rename_notebook(library, p))
+    }
+
+    #[tool(description = "Move a notebook, with its notes and notebooks, into another one (`parent`, a path) or \
+        to the top level (`parent` omitted).")]
+    async fn move_notebook(&self, Parameters(p): Parameters<MoveNotebookParams>) -> Result<CallToolResult, ErrorData> {
+        run(|library| notebook_edit_ops::move_notebook(library, p))
+    }
+
+    #[tool(description = "Delete a notebook and every notebook inside it. Their notes are not lost: they go to the \
+        Trash (restored, to the Inbox), but the notebooks themselves can't be brought back. Only when the user asks \
+        for it.")]
+    async fn delete_notebook(
+        &self,
+        Parameters(p): Parameters<NotebookPathParams>,
+    ) -> Result<CallToolResult, ErrorData> {
+        run(|library| notebook_edit_ops::delete_notebook(library, p))
+    }
+
     #[tool(description = "List the tags with how many notes use each.")]
     async fn list_tags(&self) -> Result<CallToolResult, ErrorData> {
         run(note_read_ops::list_tags)
@@ -90,7 +147,9 @@ impl NotesServer {
         call create_note. Unless the user names a notebook, leave `notebook` out so it goes to the Inbox. \
         Write the note in the user's language. Bodies are Markdown; a ```mermaid code block \
         (flowchart, sequenceDiagram…) renders as a diagram in the app. Use search_notes and get_note to find and \
-        re-read notes, append_to_note to add to one that exists, create_notebook to make a notebook (\"Work/Projects\"). \
-        You cannot delete or overwrite notes or notebooks."
+        re-read notes. To change a note: append_to_note adds to its end, replace_in_note edits part of its text, \
+        update_note changes its title, body, notebook, tags, status or pin. delete_note moves a note to the Trash \
+        (restore_note brings it back); delete only when the user asks. Notebooks: create_notebook, rename_notebook, \
+        move_notebook, delete_notebook (its notes go to the Trash). An open Notes window shows the changes within a second or two."
 )]
 impl ServerHandler for NotesServer {}

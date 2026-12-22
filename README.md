@@ -199,11 +199,15 @@ codex mcp add cast -- /Applications/Cast.app/Contents/MacOS/cast-mcp
 
 Then say "note this" or "ghi chú lại" in the chat. Tools: `create_note`
 (Markdown body, notebook path, tags, status, pin; the Inbox by default),
-`append_to_note`, `create_notebook` (a path like `Work/Projects`; missing
-notebooks along it are made), `search_notes`, `get_note`, `list_notebooks`,
-`list_tags`, `list_statuses`. There is no delete or overwrite tool. It uses the
-same `notes-library.db` as the app (`$CAST_CONFIG_PATH` is honoured), and the
-Notes window shows the changes when you switch back to it.
+`append_to_note`, `replace_in_note` (edit part of the text), `update_note`
+(title, body, notebook, tags, status, pin; a new body needs the revision
+`get_note` showed, so typing in the app is never overwritten), `delete_note`
+(to the Trash) and `restore_note`, `create_notebook` (a path like
+`Work/Projects`; missing notebooks along it are made), `rename_notebook`,
+`move_notebook`, `delete_notebook` (its notes go to the Trash), `search_notes`,
+`get_note`, `list_notebooks`, `list_tags`, `list_statuses`. Nothing is deleted
+for good. It uses the same `notes-library.db` as the app (`$CAST_CONFIG_PATH`
+is honoured), and an open Notes window shows the changes within a second or two.
 
 Step-by-step setup for Claude Code, Claude Desktop and Codex (CLI and desktop),
 with troubleshooting: [docs/mcp-notes-setup.md](docs/mcp-notes-setup.md)

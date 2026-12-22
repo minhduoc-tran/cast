@@ -26,3 +26,8 @@ pub fn open() -> Result<Library, String> {
     let language = load_settings(&settings_path).map(|settings| settings.language).unwrap_or_default();
     Ok(Library { store, language })
 }
+
+/// A storage error as the model reads it.
+pub fn db(error: impl std::fmt::Display) -> String {
+    format!("database error: {error}")
+}

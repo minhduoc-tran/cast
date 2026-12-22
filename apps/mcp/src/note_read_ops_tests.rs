@@ -70,10 +70,10 @@ fn trash_is_hidden_unless_asked() {
 #[test]
 fn get_note_has_metadata_and_body_and_lists_count() {
     let library = library_with_notes();
-    let text = get_note(&library, GetNoteParams { id: 2 }).unwrap();
+    let text = get_note(&library, NoteIdParams { id: 2 }).unwrap();
     assert!(text.contains("# Beta") && text.contains("notebook: Work") && text.contains("status: Active"));
     assert!(text.ends_with("rust in work"));
-    assert!(get_note(&library, GetNoteParams { id: 99 }).is_err());
+    assert!(get_note(&library, NoteIdParams { id: 99 }).is_err());
     let notebooks = list_notebooks(&library).unwrap();
     assert!(notebooks.contains("Inbox (default): 1 notes") && notebooks.contains("Work/Projects: 1 notes"));
     assert!(list_tags(&library).unwrap().contains("dev: 2 notes"));

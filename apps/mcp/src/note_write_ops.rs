@@ -3,17 +3,14 @@
 
 use cast_storage::{NoteStore, SaveOutcome, next_palette_color};
 
-use crate::library_access::Library;
+use crate::library_access::{Library, db};
+use crate::note_edit_ops::rewrite_text;
 use crate::notebook_paths::{location, resolve};
 use crate::params::{AppendToNoteParams, CreateNoteParams};
 use crate::status_match;
 
-fn db(error: impl std::fmt::Display) -> String {
-    format!("database error: {error}")
-}
-
 /// The ids of the tags named `names`, creating the missing ones with the next palette colour.
-fn tag_ids(store: &NoteStore, names: &[String]) -> Result<Vec<i64>, String> {
+pub(crate) fn tag_ids(store: &NoteStore, names: &[String]) -> Result<Vec<i64>, String> {
     let mut tags = store.list_tags().map_err(db)?;
     let mut ids = Vec::new();
     for name in names.iter().map(|name| name.trim()).filter(|name| !name.is_empty()) {
@@ -77,28 +74,12 @@ fn appended(body: &str, text: &str) -> String {
 }
 
 pub fn append_to_note(library: &Library, params: AppendToNoteParams) -> Result<String, String> {
-    let store = &library.store;
     let text = params.text.trim_end();
     if text.trim().is_empty() {
         return Err("`text` must not be empty".into());
     }
-    let id = params.id;
-    let mut note = store.get(id).map_err(db)?.ok_or_else(|| format!("no note {id}"))?;
-    // One retry: the app may have saved the note between our read and our write.
-    for _ in 0..2 {
-        if note.deleted_at.is_some() {
-            return Err(format!("note {id} is in the Trash; appending is refused"));
-        }
-        let body = appended(&note.body, text);
-        match store.save_text(id, &note.title, &body, note.revision).map_err(db)? {
-            SaveOutcome::Saved { .. } => {
-                return Ok(format!("Appended {} characters to note {id} \"{}\".", text.chars().count(), note.title));
-            }
-            SaveOutcome::Conflict { theirs } => note = theirs,
-            SaveOutcome::Gone => return Err(format!("note {id} was deleted")),
-        }
-    }
-    Err(format!("note {id} keeps changing; nothing was appended, try again"))
+    let (title, _) = rewrite_text(&library.store, params.id, |note| Ok((note.title.clone(), appended(&note.body, text))))?;
+    Ok(format!("Appended {} characters to note {} \"{title}\".", text.chars().count(), params.id))
 }
 
 #[cfg(test)]
