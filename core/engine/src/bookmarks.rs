@@ -96,7 +96,7 @@ pub fn bookmark_key(hit: &SearchHit) -> Option<BookmarkKey> {
         SearchHit::File(file) => (BookmarkKind::File, file.path.to_string_lossy().into_owned()),
         SearchHit::Command(id) => (BookmarkKind::Command, id.key()),
         SearchHit::Text(text) => (BookmarkKind::Text, text.clone()),
-        SearchHit::Calculation(_) | SearchHit::Scope(_) | SearchHit::WebSearch(_) => return None,
+        SearchHit::Calculation(_) | SearchHit::Scope(_) | SearchHit::OpenUrl(_) | SearchHit::WebSearch(_) => return None,
     };
     Some(BookmarkKey { kind, target })
 }
@@ -108,7 +108,7 @@ fn own_names(hit: &SearchHit) -> Vec<&str> {
         SearchHit::Command(id) => vec![id.spec().en.name, id.spec().vi.name],
         // Its start: enough to find it, without matching against megabytes.
         SearchHit::Text(text) => vec![&text[..text.floor_char_boundary(TEXT_MATCH_MAX_BYTES)]],
-        SearchHit::Calculation(_) | SearchHit::Scope(_) | SearchHit::WebSearch(_) => Vec::new(),
+        SearchHit::Calculation(_) | SearchHit::Scope(_) | SearchHit::OpenUrl(_) | SearchHit::WebSearch(_) => Vec::new(),
     }
 }
 

@@ -7,7 +7,7 @@ use cast_commands::CommandId;
 use cast_config::Language;
 use cast_engine::{Bookmark, SearchHit, SearchScope};
 use cast_indexing::{AppEntry, FileEntry};
-use gpui::{AnyElement, FontWeight, MouseButton, SharedString, div, prelude::*, px};
+use gpui::{AnyElement, FontWeight, SharedString, div, prelude::*, px};
 
 use crate::alias_strings::AliasStrings;
 use crate::app_icon_cache::AppIconCache;
@@ -18,7 +18,6 @@ use crate::clipboard_strings::ClipboardStrings;
 use crate::file_preview::FilePreview;
 use crate::file_preview_view::render_file_preview;
 use crate::file_search_strings::{FileSearchStrings, parent_folder};
-use crate::launcher_layout::CARD_CORNER_RADIUS;
 use crate::launcher_theme::LauncherTheme;
 use crate::result_icon::render_hit_icon;
 use crate::search_scope_strings::ScopeStrings;
@@ -49,7 +48,7 @@ pub struct ResultDetailProps<'a> {
     pub strings: &'static UiStrings,
 }
 
-pub fn render_result_detail_panel(props: ResultDetailProps<'_>) -> impl IntoElement {
+pub fn render_result_detail_panel(props: ResultDetailProps<'_>) -> gpui::Div {
     let ResultDetailProps {
         selected, file_preview, armed_command, web_engine, alias, is_alias_mode, bookmark, icons, theme, strings,
     } = props;
@@ -121,6 +120,16 @@ pub fn render_result_detail_panel(props: ResultDetailProps<'_>) -> impl IntoElem
             let badge = BookmarkStrings::for_language(strings.language).badge_text;
             (cast_engine::text_title(text).into(), badge, properties)
         }
+        SearchHit::OpenUrl(url) => {
+            let web = WebSearchStrings::for_language(strings.language);
+            let properties = div()
+                .flex()
+                .flex_col()
+                .gap_3()
+                .child(render_property_row(web.detail_opens_in, web.default_browser.into(), theme))
+                .child(div().text_size(theme.text_small()).overflow_hidden().child(url.clone()));
+            (web.open_link.into(), "URL", properties.into_any_element())
+        }
         SearchHit::WebSearch(query) => {
             let web_strings = WebSearchStrings::for_language(strings.language);
             let properties = web_search_properties(web_engine, theme, web_strings).into_any_element();
@@ -153,7 +162,7 @@ pub fn render_bookmark_row(bookmark: &Bookmark, language: Language, theme: &Laun
 
 /// The right card: fixed width, rounded and bordered, with roomy padding.
 pub fn detail_card(theme: &LauncherTheme) -> gpui::Div {
-    div()
+    theme.launcher_panel()
         .flex_none()
         .w(px(theme.geometry.result_panel_width(theme.inner_gap)))
         .flex()
@@ -161,12 +170,6 @@ pub fn detail_card(theme: &LauncherTheme) -> gpui::Div {
         .text_size(theme.text_body())
         .gap_5()
         .p_4()
-        .rounded(px(CARD_CORNER_RADIUS))
-        .border_1()
-        .border_color(theme.panel_border)
-        .bg(theme.panel_bg)
-        // A click on the card is not a click "outside" (which hides the launcher).
-        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
 }
 
 fn app_properties(app: &AppEntry, theme: &LauncherTheme, strings: &'static UiStrings) -> gpui::Div {

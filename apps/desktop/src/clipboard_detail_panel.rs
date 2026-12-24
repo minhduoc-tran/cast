@@ -26,7 +26,7 @@ pub struct ClipboardDetailProps<'a> {
     pub clip_strings: &'static ClipboardStrings,
 }
 
-pub fn render_clipboard_detail_panel(props: ClipboardDetailProps<'_>) -> impl IntoElement {
+pub fn render_clipboard_detail_panel(props: ClipboardDetailProps<'_>) -> gpui::Div {
     let ClipboardDetailProps { selected, bookmark, thumbnails, now, theme, clip_strings } = props;
     let panel = detail_card(theme);
     let Some(entry) = selected else {

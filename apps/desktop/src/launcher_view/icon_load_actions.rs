@@ -11,9 +11,10 @@ impl LauncherView {
     /// `keys` were just marked as loading by `AppIconCache::start_missing`.
     pub(super) fn load_missing_icons(&mut self, keys: Vec<IconKey>, cx: &mut Context<Self>) {
         let generation = self.icon_cache.generation();
+        let sizes = self.icon_cache.sizes();
         for key in keys {
             let loading = key.clone();
-            let icon = cx.background_executor().spawn(async move { load_icon(&loading) });
+            let icon = cx.background_executor().spawn(async move { load_icon(&loading, sizes) });
             cx.spawn(async move |this, cx| {
                 let icon = icon.await;
                 let _ = this.update(cx, |this, cx| {

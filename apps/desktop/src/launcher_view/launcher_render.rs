@@ -29,6 +29,19 @@ use crate::settings_panel::{SettingsPanelProps, render_settings_panel};
 use crate::ui_strings::UiStrings;
 
 impl LauncherView {
+    pub(super) fn selection_frame(&mut self, window: &Window, cx: &gpui::App) -> crate::selection_motion::SelectionFrame {
+        if cx.reduce_motion() {
+            self.selection_motion.reset();
+        }
+        let (frame, active) = self.selection_motion.sample(self.selected_index, self.scroll_offset, std::time::Instant::now());
+        if active {
+            window.request_animation_frame();
+        } else {
+            self.selection_motion.reset();
+        }
+        frame
+    }
+
     /// The prefix chip, in the main search only; while an alias is typed,
     /// the app or command it is for.
     fn scope_chip(&self, strings: &'static UiStrings) -> Option<ScopeChip> {
@@ -51,6 +64,7 @@ impl LauncherView {
     fn render_result_panels(
         &mut self,
         is_scoped_to_files: bool,
+        window: &Window,
         theme: &LauncherTheme,
         strings: &'static UiStrings,
         cx: &mut Context<Self>,
@@ -58,6 +72,7 @@ impl LauncherView {
         let visible_rows = visible_row_count(theme.font_size, theme.inner_gap, &theme.geometry);
         // A bigger font can leave the selection below the (now shorter) list.
         self.scroll_offset = scroll_offset_to_show(self.selected_index, self.scroll_offset, visible_rows);
+        let selection = self.selection_frame(window, cx);
         // Only the rows on screen need icons; the selection is always one of them.
         let missing = self.icon_cache.start_missing(self.results.iter().skip(self.scroll_offset).take(visible_rows));
         self.load_missing_icons(missing, cx);
@@ -86,7 +101,7 @@ impl LauncherView {
             .gap(px(theme.inner_gap))
             .child(render_result_list_panel(ResultListProps {
                 results: &self.results,
-                selected_index: self.selected_index,
+                selection,
                 scroll_offset: self.scroll_offset,
                 visible_rows,
                 armed_command: self.armed_command,
@@ -131,6 +146,7 @@ impl LauncherView {
                     theme,
                     strings,
                 })
+                .opacity(selection.detail_opacity)
                 .into_any_element(),
             })
     }
@@ -138,13 +154,20 @@ impl LauncherView {
 
 impl Render for LauncherView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.icon_cache.set_scale_factor(window.scale_factor());
         // Hidden: draw nothing, so the frame left on screen is empty (see
         // `hide_launcher`, which shrinks the window right after).
         if !self.is_visible {
             return div().into_any_element();
         }
         let theme = self.theme();
+        let icon_sizes = [
+            crate::result_row::row_icon_size(theme.font_size),
+            theme.geometry.running_app_icon_size,
+            detail_icon_size(&theme),
+        ];
+        for image in self.icon_cache.configure(window.scale_factor(), icon_sizes) {
+            let _ = window.drop_image(image);
+        }
         let strings = UiStrings::for_language(self.settings.language);
         let shows_results = !self.is_settings_open && (self.is_expanded || self.is_file_mode());
         if shows_results && self.file_action_menu.is_none() {
@@ -200,10 +223,10 @@ impl Render for LauncherView {
             self.render_emoji_picker(&theme, cx)
 
         } else if self.is_clipboard_mode() {
-            Some(self.render_clipboard_panels(&theme, strings, cx).into_any_element())
+            Some(self.render_clipboard_panels(&theme, strings, window, cx).into_any_element())
         } else if self.is_expanded {
             let is_scoped_to_files = self.is_scoped_to_files(cx);
-            Some(self.render_result_panels(is_scoped_to_files, &theme, strings, cx).into_any_element())
+            Some(self.render_result_panels(is_scoped_to_files, window, &theme, strings, cx).into_any_element())
         } else if self.is_home_enabled() {
             let layout = self.home_layout().visible;
             let props = HomeScreenProps {
@@ -231,7 +254,7 @@ impl Render for LauncherView {
             crate::motion::reveal(panel, panel_id)
         });
 
-        // No background here: only the cards are visible (see launcher_layout).
+        // Keep the unused part of the window clear below the search field.
         let root = div()
             .key_context(LAUNCHER_KEY_CONTEXT)
             .size_full()
@@ -320,6 +343,7 @@ impl Render for LauncherView {
             .on_action(cx.listener(|this, _: &SetAlias, _, cx| this.start_alias_edit(cx)))
             .on_action(cx.listener(|this, _: &ToggleBookmark, window, cx| this.toggle_selected_bookmark(window, cx)))
             .on_action(cx.listener(|this, _: &NameBookmark, _, cx| this.start_bookmark_rename(cx)))
+            .when(theme.is_glass, |root| root.child(theme.glass_background(self.card_surface())))
             .child(search_bar)
             .children(body);
         // macOS animates the entire native content layer, including the glass.

@@ -29,7 +29,7 @@ pub type OnDeleteClip = Rc<dyn Fn(ClipId, &mut Window, &mut App)>;
 pub struct ClipboardListProps<'a> {
     pub history: &'a ClipboardHistory,
     pub results: &'a [ClipId],
-    pub selected_index: usize,
+    pub selection: crate::selection_motion::SelectionFrame,
     pub scroll_offset: usize,
     pub visible_rows: usize,
     pub thumbnails: &'a ClipThumbnailCache,
@@ -51,7 +51,7 @@ pub struct ClipboardListProps<'a> {
 
 pub fn render_clipboard_list_panel(props: ClipboardListProps<'_>) -> impl IntoElement {
     let ClipboardListProps { history, results, theme, clip_strings, .. } = props;
-    let rows = scrollable_rows(props.on_scroll.clone());
+    let rows = scrollable_rows(props.on_scroll.clone(), props.selection, results.len(), theme);
     let rows = if results.is_empty() {
         let message = if history.is_empty() { clip_strings.empty } else { clip_strings.no_match };
         rows.child(div().px_3().py_2().text_color(theme.text_muted).child(message))
@@ -59,8 +59,8 @@ pub fn render_clipboard_list_panel(props: ClipboardListProps<'_>) -> impl IntoEl
         let visible = results.iter().enumerate().skip(props.scroll_offset).take(props.visible_rows);
         rows.children(visible.filter_map(|(index, id)| {
             let entry = history.get(*id)?;
-            let is_selected = index == props.selected_index;
-            let row = render_clip_row(entry, is_selected, &props);
+            let is_selected = index == props.selection.index;
+            let row = render_clip_row(entry, &props);
             Some(clickable_row("clip-row", index, is_selected, &props.on_click, theme, row))
         }))
     };
@@ -83,7 +83,7 @@ pub fn render_clipboard_list_panel(props: ClipboardListProps<'_>) -> impl IntoEl
     list_card(theme).child(rows).child(render_shortcut_footer(results.len(), hints, theme, props.strings))
 }
 
-fn render_clip_row(entry: &ClipEntry, is_selected: bool, props: &ClipboardListProps<'_>) -> impl IntoElement {
+fn render_clip_row(entry: &ClipEntry, props: &ClipboardListProps<'_>) -> impl IntoElement {
     let (theme, clip_strings) = (props.theme, props.clip_strings);
     let icon_size = row_icon_size(theme.font_size);
     let ago = props.now.duration_since(entry.copied_at).unwrap_or_default();
@@ -106,9 +106,8 @@ fn render_clip_row(entry: &ClipEntry, is_selected: bool, props: &ClipboardListPr
         .items_center()
         .gap_3()
         .px_3()
-        .py_2()
+        .h_full()
         .rounded_lg()
-        .when(is_selected, |row| row.bg(theme.row_selected_bg))
         .child(render_clip_icon(entry, props.thumbnails, icon_size))
         .child(div().flex_1().truncate().font_weight(FontWeight::MEDIUM).child(clip_title(entry, clip_strings)))
         .child(div().flex_none().text_size(theme.text_small()).text_color(theme.text_muted).child(clip_strings.ago(ago)))

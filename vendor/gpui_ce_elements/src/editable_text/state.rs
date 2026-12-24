@@ -83,6 +83,7 @@ pub struct EditableTextState {
 
     pub(super) layout_data: EditableTextLayoutResult,
 
+    pub(super) typing_motion: Option<super::typing_motion::TypingMotion>,
     /// Opt-in syntax highlighter and its cached spans (cast).
     pub(super) highlights: crate::editable_text::highlights::HighlightCache,
 }
@@ -183,6 +184,7 @@ impl EditableTextState {
             accessibility_text_metrics,
 
             layout_data: EditableTextLayoutResult::default(),
+            typing_motion: None,
             highlights: Default::default(),
         }
     }
@@ -336,6 +338,7 @@ impl AccessibilityTextMetrics {
 
 impl EditableTextState {
     fn replace_storage_range(&mut self, range: Range<usize>, text: &str) {
+        self.typing_motion = None;
         self.storage.replace_range(range, text);
         self.accessibility_text_metrics
             .refresh(self.storage.content_utf8());
@@ -722,6 +725,7 @@ impl EditableTextState {
         let start = range.start.min(storage_len_utf8);
         let end = range.end.max(start).min(storage_len_utf8);
 
+        let motion = super::typing_motion::TypingMotion::before_edit(self, &(start..end), "");
         if !had_selection
             && start < end
             && ((direction == NavigationDirection::Back && start > 0)
@@ -731,6 +735,7 @@ impl EditableTextState {
         } else {
             self.replace_text(start..end, "");
         }
+        self.typing_motion = motion;
 
         self.emit_text_changed(cx);
         cx.notify();
@@ -1173,7 +1178,9 @@ impl EntityInputHandler for EditableTextState {
     ) {
         let range_utf8 = self.ime_resolve_range(range_utf16);
         let text_to_insert = self.validate_incoming_text(&range_utf8, text_to_insert);
+        let motion = super::typing_motion::TypingMotion::before_edit(self, &range_utf8, &text_to_insert);
         self.replace_text(range_utf8, text_to_insert.as_ref());
+        self.typing_motion = motion;
         cx.emit(CaretNotify::PauseBlinking);
         self.emit_text_changed(cx);
         cx.notify();

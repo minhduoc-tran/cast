@@ -10,7 +10,7 @@ use std::path::Path;
 use cast_config::LauncherSettings;
 use cast_indexing::FolderProblem;
 use gpui::{
-    ClickEvent, Context, Div, ElementId, Entity, FocusHandle, FontWeight, MouseButton, SharedString, Stateful, div,
+    ClickEvent, Context, Div, ElementId, Entity, FocusHandle, FontWeight, SharedString, Stateful, div,
     prelude::*, px,
 };
 use gpui_ce_elements::editable_text::EditableTextState;
@@ -18,7 +18,6 @@ use gpui_ce_elements::editable_text::EditableTextState;
 use crate::appearance_sliders::AppearanceSlider;
 use crate::file_search_strings::FileSearchStrings;
 use crate::keycap_hint::{KEY_ESCAPE, render_key_hint};
-use crate::launcher_layout::CARD_CORNER_RADIUS;
 use crate::launcher_theme::LauncherTheme;
 use crate::launcher_view::LauncherView;
 use crate::settings_appearance_tab::render_appearance_tab;
@@ -152,7 +151,7 @@ pub fn render_settings_panel(props: SettingsPanelProps<'_>, cx: &mut Context<Lau
                 ),
         );
 
-    div()
+    theme.launcher_panel()
         .track_focus(props.focus)
         .text_size(theme.text_body())
         .flex_1()
@@ -161,12 +160,6 @@ pub fn render_settings_panel(props: SettingsPanelProps<'_>, cx: &mut Context<Lau
         .flex_col()
         .gap_4()
         .p_5()
-        .rounded(px(CARD_CORNER_RADIUS))
-        .border_1()
-        .border_color(theme.panel_border)
-        .bg(theme.panel_bg)
-        // A click on the card is not a click "outside" (which hides the launcher).
-        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .child(tabs)
         .child(crate::motion::reveal(body, ("settings-tab-body", props.tab as usize)))
         .child(footer)

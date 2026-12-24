@@ -3,7 +3,7 @@
 //! The window never resizes while in use (only for a new launcher size): it
 //! is always full size and transparent, and only the visible cards are drawn. (Resizing per keystroke flashed squashed and
 //! stretched frames while typing fast.) Glass and cards are separate layers,
-//! so the order is chosen to never show *empty* glass: hide the panel glass
+//! so for separate cards we avoid showing empty glass: hide the panel glass
 //! right away, and show the new glass from a next-frame callback, which runs
 //! just before the frame that draws its cards (verified frame by frame in a
 //! screen recording: at worst a card shows one frame before its glass).
@@ -31,6 +31,9 @@ impl LauncherView {
     pub(super) fn card_rects_for(&self, surface: CardSurface) -> Vec<CardRect> {
         let theme = self.theme();
         let (gap, geometry) = (theme.inner_gap, theme.geometry);
+        if theme.is_glass && surface != CardSurface::Home {
+            return vec![geometry.glass_frame(surface)];
+        }
         let rects = card_rects(&geometry, gap);
         let mut cards = vec![rects.search_bar];
         match surface {
@@ -62,21 +65,24 @@ impl LauncherView {
             let Some(glass_cards) = self.glass_cards.clone() else {
                 return;
             };
-            glass_cards.layout(&self.card_rects_for(CardSurface::BarOnly));
             let target = self.card_surface();
+            // Glass reuses the search view. Do not collapse it for a frame
+            // when moving between results, settings and the emoji picker.
+            if self.theme().is_glass && target != CardSurface::Home {
+                glass_cards.layout(&self.card_rects_for(target));
+                return;
+            }
+            glass_cards.layout(&self.card_rects_for(CardSurface::BarOnly));
             if target == CardSurface::BarOnly {
                 return;
             }
-            let target_rects = self.card_rects_for(target);
             let view = cx.weak_entity();
             window.on_next_frame(move |_, cx| {
                 // Typing fast can change the surface again before this frame; re-check.
-                let still_wanted = view.upgrade().is_some_and(|view| {
-                    let view = view.read(cx);
-                    view.is_visible && view.card_surface() == target
-                });
-                if still_wanted {
-                    glass_cards.layout(&target_rects);
+                let Some(view) = view.upgrade() else { return };
+                let view = view.read(cx);
+                if view.is_visible && view.card_surface() == target {
+                    glass_cards.reveal_panels(&view.card_rects_for(target), cx.reduce_motion());
                 }
             });
         }
@@ -99,7 +105,7 @@ impl LauncherView {
                 eprintln!("cast: could not set window appearance: {error}");
             }
             if let Some(glass_cards) = &self.glass_cards {
-                glass_cards.set_tint(theme.glass_tint);
+                glass_cards.set_style(theme.glass_tint, theme.search_radius().into());
                 // The card gap (or the home layout) may have changed.
                 glass_cards.layout(&self.card_rects_for(self.card_surface()));
             }

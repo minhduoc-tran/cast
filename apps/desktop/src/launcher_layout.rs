@@ -1,9 +1,8 @@
 //! Launcher geometry, shared by the GPUI layout and the native glass behind it.
 //!
-//! The window has no background of its own: it is floating cards (search bar,
-//! then either the results + detail panels or the full-width settings panel)
-//! with transparent gaps. GPUI draws the card contents; on macOS one glass view
-//! sits under each visible card at `card_rects`.
+//! The window itself is transparent. The Glass theme shares a single native
+//! backdrop across the search field and panels. Other themes place separate
+//! cards with transparent gaps at `card_rects`.
 
 use cast_config::LauncherSize;
 
@@ -18,19 +17,51 @@ pub struct LauncherGeometry {
     pub width: f32,
     pub height: f32,
     pub bar_height: f32,
+    /// Independent of the extra vertical padding in the Glass search field.
+    pub running_app_icon_size: f32,
     /// Added to the query's text size, to fill the taller or shorter bar.
     pub query_text_boost: f32,
 }
 
 impl LauncherGeometry {
-    pub const MEDIUM: Self = Self { width: 760., height: 500., bar_height: 46., query_text_boost: 0. };
+    pub const MEDIUM: Self = Self {
+        width: 760., height: 500., bar_height: 46., running_app_icon_size: 32., query_text_boost: 0.,
+    };
 
     pub fn for_size(size: LauncherSize) -> Self {
         match size {
             // Tall enough for the home grid's 4 rows at the widest card gap.
-            LauncherSize::Small => Self { width: 660., height: 470., bar_height: 40., query_text_boost: -1. },
+            LauncherSize::Small => Self {
+                width: 660., height: 470., bar_height: 40., running_app_icon_size: 24., query_text_boost: -1.,
+            },
             LauncherSize::Medium => Self::MEDIUM,
-            LauncherSize::Large => Self { width: 880., height: 580., bar_height: 56., query_text_boost: 4. },
+            LauncherSize::Large => Self {
+                width: 880., height: 580., bar_height: 56., running_app_icon_size: 40., query_text_boost: 4.,
+            },
+        }
+    }
+
+    /// Give Glass a taller search field while preserving the space below
+    /// it for the home grid, settings and keyboard-navigable results.
+    pub fn with_glass_bar(mut self) -> Self {
+        self.bar_height += 12.;
+        self.height += 12.;
+        self.query_text_boost += 4.;
+        self
+    }
+
+    /// The search pill becomes one sheet when results or settings open.
+    /// Home widgets retain their individual frames under the pill.
+    pub fn glass_frame(&self, surface: CardSurface) -> CardRect {
+        let height = match surface {
+            CardSurface::BarOnly | CardSurface::Home => self.bar_height,
+            CardSurface::ResultPanels | CardSurface::FullPanel => self.height - 2. * LAUNCHER_PADDING,
+        };
+        CardRect {
+            x: LAUNCHER_PADDING,
+            y: LAUNCHER_PADDING,
+            width: self.width - 2. * LAUNCHER_PADDING,
+            height,
         }
     }
 
@@ -143,6 +174,29 @@ mod tests {
     use super::*;
 
     const MEDIUM: LauncherGeometry = LauncherGeometry::MEDIUM;
+
+    #[test]
+    fn glass_pill_and_sheet_match_the_visible_content_at_every_size() {
+        for size in LauncherSize::ALL {
+            let base = LauncherGeometry::for_size(size);
+            let glass = base.with_glass_bar();
+            assert_eq!(glass.running_app_icon_size, base.running_app_icon_size);
+            let pill = glass.glass_frame(CardSurface::BarOnly);
+            let sheet = glass.glass_frame(CardSurface::ResultPanels);
+            assert_eq!(pill, glass.glass_frame(CardSurface::Home));
+            assert_eq!(sheet, glass.glass_frame(CardSurface::FullPanel));
+            for gap in [0., 8., 24.] {
+                let rects = card_rects(&glass, gap);
+                assert_eq!(pill, rects.search_bar);
+                assert_eq!(base.content_height(gap), glass.content_height(gap));
+                let [left, right] = rects.panels.unwrap();
+                assert_eq!(sheet.x, left.x);
+                assert_eq!(sheet.y, pill.y);
+                assert_eq!(sheet.x + sheet.width, right.x + right.width);
+                assert_eq!(sheet.y + sheet.height, right.y + right.height);
+            }
+        }
+    }
 
     #[test]
     fn window_too_short_for_panels_has_only_the_search_bar() {

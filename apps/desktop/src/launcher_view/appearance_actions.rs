@@ -14,6 +14,7 @@ impl LauncherView {
     pub(crate) fn set_theme(&mut self, theme: ThemeId, window: &mut Window, cx: &mut Context<Self>) {
         self.settings.theme = theme;
         self.settings.appearance.clear_colors();
+        self.fit_window_to_launcher_size(window, cx);
         self.apply_native_theme(window);
         self.persist_settings();
         cx.notify();

@@ -6,11 +6,9 @@ use cast_commands::CommandId;
 use cast_engine::{Aliases, Bookmarks, SearchHit};
 use std::rc::Rc;
 
-use gpui::{App, Div, MouseButton, Rgba, Window, div, prelude::*, px, svg};
+use gpui::{App, Div, Rgba, Window, div, prelude::*, px, svg};
 
-use crate::launcher_layout::{
-    CARD_CORNER_RADIUS, LauncherGeometry,
-};
+use crate::launcher_layout::LauncherGeometry;
 use crate::launcher_theme::LauncherTheme;
 use crate::list_wheel_scroll::OnListScroll;
 use crate::alias_strings::AliasStrings;
@@ -18,7 +16,7 @@ use crate::app_icon_cache::AppIconCache;
 use crate::clipboard_strings::ClipboardStrings;
 use crate::file_actions::FileActionStrings;
 use crate::keycap_hint::{KEY_DOWN, KEY_ENTER, KEY_ESCAPE, KEY_UP, render_key_hint};
-use crate::result_row::{ResultRowProps, render_result_row, row_icon_size};
+use crate::result_row::{ResultRowProps, render_result_row};
 use crate::search_scope_strings::ScopeStrings;
 use crate::web_search_strings::WebSearchStrings;
 use crate::ui_strings::UiStrings;
@@ -27,7 +25,7 @@ use crate::ui_strings::UiStrings;
 const LIST_ICON_SVG: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 5h3v3H4zm5 .5h11v2H9zM4 10.5h3v3H4zm5 .5h11v2H9zM4 16h3v3H4zm5 .5h11v2H9z"/></svg>"#;
 /// GPUI's default line height, relative to the font size.
 const LINE_HEIGHT: f32 = 1.618;
-// The spacing below, in points (gpui's `py_2`, `gap_1`, `p_2` at 16pt rem).
+// The spacing below, in points (gpui's `gap_1`, `p_2` at 16pt rem).
 const ROW_PADDING_Y: f32 = 8.;
 const ROW_GAP: f32 = 4.;
 const LIST_PADDING: f32 = 8.;
@@ -36,7 +34,10 @@ const CARD_BORDERS: f32 = 2.;
 
 /// A row's height for this text size.
 fn row_height(font_size: f32) -> f32 {
-    (font_size * LINE_HEIGHT).max(row_icon_size(font_size)) + 2. * ROW_PADDING_Y
+    // Use whole points for both children and highlight. Rounding only the
+    // final highlight position otherwise accumulates an error on lower rows.
+    // The centred icon can use part of the padding without changing the row pitch.
+    (font_size * LINE_HEIGHT).round() + 2. * ROW_PADDING_Y
 }
 
 /// From one row's top to the next one's: what a wheel scroll of one row covers.
@@ -58,7 +59,7 @@ pub fn visible_row_count(font_size: f32, inner_gap: f32, geometry: &LauncherGeom
 
 pub struct ResultListProps<'a> {
     pub results: &'a [SearchHit],
-    pub selected_index: usize,
+    pub selection: crate::selection_motion::SelectionFrame,
     pub scroll_offset: usize,
     pub visible_rows: usize,
     pub armed_command: Option<CommandId>,
@@ -92,14 +93,33 @@ pub struct ResultListProps<'a> {
 pub type OnRowClick = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 
 /// The column the rows sit in; it takes the wheel and trackpad scrolls over them.
-pub fn scrollable_rows(on_scroll: OnListScroll) -> Div {
+pub fn scrollable_rows(
+    on_scroll: OnListScroll,
+    selection: crate::selection_motion::SelectionFrame,
+    count: usize,
+    theme: &LauncherTheme,
+) -> Div {
     div()
         .flex_1()
         .min_h_0()
         .flex()
         .flex_col()
-        .gap_1()
-        .p_2()
+        .relative()
+        .gap(px(ROW_GAP))
+        .p(px(LIST_PADDING))
+        // Paint behind every row, including the one the highlight is leaving.
+        // This child has no listeners and never changes row layout or hitboxes.
+        .when(selection.index < count, |rows| rows.child(
+            div()
+                .absolute()
+                .top(px(LIST_PADDING + selection.row * row_pitch(theme.font_size)))
+                .left(px(LIST_PADDING))
+                .right(px(LIST_PADDING))
+                .h(px(row_height(theme.font_size)))
+                .rounded_lg()
+                .bg(theme.row_selected_bg)
+                .opacity(selection.opacity),
+        ))
         .on_scroll_wheel(move |event, window, cx| on_scroll(event, window, cx))
 }
 
@@ -117,6 +137,8 @@ pub fn clickable_row(
     let hover = Rgba { alpha: theme.row_selected_bg.alpha * 0.5, ..theme.row_selected_bg };
     div()
         .id((name, index))
+        .flex_none()
+        .h(px(row_height(theme.font_size)))
         .rounded_lg()
         .cursor_pointer()
         .when(!is_selected, |row| row.hover(move |row| row.bg(hover)))
@@ -127,7 +149,7 @@ pub fn clickable_row(
 pub fn render_result_list_panel(props: ResultListProps<'_>) -> impl IntoElement {
     let ResultListProps {
         results,
-        selected_index,
+        selection,
         scroll_offset,
         visible_rows,
         armed_command,
@@ -146,7 +168,8 @@ pub fn render_result_list_panel(props: ResultListProps<'_>) -> impl IntoElement 
         theme,
         strings,
     } = props;
-    let rows = scrollable_rows(on_scroll);
+    let selected_index = selection.index;
+    let rows = scrollable_rows(on_scroll, selection, results.len(), theme);
     let rows = if results.is_empty() {
         rows.child(div().px_3().py_2().text_color(theme.text_muted).child(empty_message))
     } else {
@@ -155,7 +178,6 @@ pub fn render_result_list_panel(props: ResultListProps<'_>) -> impl IntoElement 
             let is_selected = index == selected_index;
             let row = render_result_row(ResultRowProps {
                 hit,
-                is_selected,
                 armed_command,
                 armed_trash,
                 web_engine,
@@ -210,18 +232,12 @@ pub fn render_result_list_panel(props: ResultListProps<'_>) -> impl IntoElement 
 
 /// The left card: fixed width, rounded and bordered.
 pub fn list_card(theme: &LauncherTheme) -> Div {
-    div()
+    theme.launcher_panel()
         .flex_none()
         .w(px(theme.geometry.result_panel_width(theme.inner_gap)))
         .flex()
         .flex_col()
         .text_size(theme.text_body())
-        .rounded(px(CARD_CORNER_RADIUS))
-        .border_1()
-        .border_color(theme.panel_border)
-        .bg(theme.panel_bg)
-        // A click on the card is not a click "outside" (which hides the launcher).
-        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
 }
 
 /// Smallest change to `current_offset` that keeps `selected_index` on screen.
@@ -243,14 +259,21 @@ pub fn render_shortcut_footer(
     strings: &'static UiStrings,
 ) -> impl IntoElement {
     let icon_size = theme.text_small();
+    // Leave room for the actions near the rounded edge of the Glass sheet.
+    let compact = theme.is_glass && theme.geometry.result_panel_width(theme.inner_gap) < 30. * (theme.font_size - 2.);
+    let counter = if compact {
+        result_count.to_string()
+    } else {
+        format!("{result_count} {}", strings.results_suffix)
+    };
     let count = div()
         .flex_none()
         .flex()
         .items_center()
         .gap(px(6.))
         .child(svg().data(LIST_ICON_SVG).flex_none().size(icon_size).text_color(theme.text_muted))
-        .child(format!("{result_count} {}", strings.results_suffix));
-    let hints = div().flex().items_center().gap_3().children(hints);
+        .child(counter);
+    let hints = div().flex().items_center().gap_3().when(compact, |row| row.gap_2()).children(hints);
 
     div()
         .flex()
@@ -259,6 +282,7 @@ pub fn render_shortcut_footer(
         .gap_3()
         .px_3()
         .py_2()
+        .when(theme.is_glass, |footer| footer.ml(px(12.)).pl(px(6.)).pr(px(8.)))
         .border_t_1()
         .border_color(theme.panel_border)
         // Big or wide fonts: clip the hints inside the card rather than overflow it.
@@ -281,6 +305,14 @@ mod tests {
     #[test]
     fn default_text_and_gap_fit_nine_rows() {
         assert_eq!(visible_row_count(14., 8., &MEDIUM), 9);
+    }
+
+    #[test]
+    fn selection_and_rows_use_the_same_whole_point_pitch() {
+        assert_eq!(row_pitch(14.), 43.);
+        for size in [11., 12.5, 14., 16., 18.] {
+            assert_eq!(row_pitch(size).fract(), 0.);
+        }
     }
 
     #[test]

@@ -1,7 +1,7 @@
 //! The search bar card: magnifier icon + query input, and a settings button on
 //! the right. While settings are open the input is replaced by their title.
 
-use gpui::{AnyElement, App, ClickEvent, Entity, FontWeight, MouseButton, SharedString, Window, div, prelude::*, px, rgb_to_hsla, svg};
+use gpui::{AnyElement, App, ClickEvent, Entity, FontWeight, SharedString, Window, div, prelude::*, px, rgb_to_hsla, svg};
 use gpui_ce_elements::editable_text::{EditableTextState, text_input};
 
 use crate::clipboard_strings::ClipboardStrings;
@@ -9,7 +9,6 @@ use crate::alias_strings::AliasStrings;
 use crate::command_icons::{CLIPBOARD, FILE_SEARCH, SMILEY, TAG};
 use crate::emoji_strings::EmojiStrings;
 use crate::file_search_strings::FileSearchStrings;
-use crate::launcher_layout::CARD_CORNER_RADIUS;
 use crate::launcher_theme::LauncherTheme;
 use crate::ui_strings::UiStrings;
 
@@ -60,6 +59,7 @@ pub fn render_search_bar(
         trailing,
     } = props;
     let is_settings_open = settings_title.is_some();
+    let icon_size = if theme.is_glass { 26. } else { ICON_SIZE };
     let (leading_icon, placeholder) = if is_settings_open {
         (SETTINGS_ICON_SVG, strings.search_placeholder)
     } else if is_emoji_mode {
@@ -110,6 +110,7 @@ pub fn render_search_bar(
         .p_1()
         .rounded_md()
         .cursor_pointer()
+        .when(theme.is_glass, |button| button.p(px(6.)).rounded_full().bg(theme.badge_bg))
         .when(is_settings_open, |button| button.bg(theme.row_selected_bg))
         .hover(|button| button.bg(theme.row_selected_bg))
         .on_click(on_toggle_settings)
@@ -121,25 +122,19 @@ pub fn render_search_bar(
                 .text_color(if is_settings_open { theme.accent } else { theme.text_muted }),
         );
 
-    div()
+    theme.launcher_panel()
         .flex()
         .items_center()
         .gap_3()
         .flex_none()
         .h(px(theme.geometry.bar_height))
         .px_4()
-        .rounded(px(CARD_CORNER_RADIUS))
-        .border_1()
-        .border_color(theme.panel_border)
-        .bg(theme.panel_bg)
-        // A click on the card is not a click "outside" (which hides the launcher).
-        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .when(theme.is_glass, |bar| bar.pl(px(19.)).pr(px(14.)))
         .child(
             svg()
                 .data(leading_icon)
                 .flex_none()
-                .w(px(ICON_SIZE))
-                .h(px(ICON_SIZE))
+                .size(px(icon_size))
                 .text_color(theme.text_muted),
         )
         .children(chip)

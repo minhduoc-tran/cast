@@ -12,7 +12,7 @@ use crate::launcher_theme::LauncherTheme;
 use crate::result_icon::render_hit_icon;
 use crate::text_tooltip::TextTooltip;
 
-const BADGE_SIZE: f32 = 13.;
+const BADGE_SIZE: f32 = 15.;
 
 pub fn render_running_app_strip(
     apps: &[SearchHit],
@@ -21,8 +21,7 @@ pub fn render_running_app_strip(
     on_click: impl Fn(usize, &mut Window, &mut App) + 'static,
 ) -> impl IntoElement {
     let on_click = Rc::new(on_click);
-    // Grows with the bar: 24 points small, 28 medium, 34 large.
-    let icon_size = (theme.geometry.bar_height * 0.6).round();
+    let icon_size = theme.geometry.running_app_icon_size;
     div().flex_none().flex().items_center().gap(px(4.)).children(apps.iter().enumerate().map(|(index, app)| {
         let on_click = on_click.clone();
         let name = app.as_app().map(|app| app.name.clone()).unwrap_or_default();
@@ -53,10 +52,11 @@ fn render_digit_badge(digit: usize, theme: &LauncherTheme) -> impl IntoElement {
         .justify_center()
         .rounded_full()
         .border_1()
-        .border_color(theme.panel_bg)
+        .border_color(theme.solid(theme.panel_bg))
         .bg(theme.accent)
-        .text_color(rgb(0xffffff))
-        .text_size(px(8.5))
+        .text_color(if theme.is_dark { rgb(0x070b15) } else { rgb(0xffffff) })
+        .when(theme.is_glass, |badge| badge.bg(rgb(0xe7ebf2)).text_color(rgb(0x17191e)))
+        .text_size(px(10.))
         .line_height(px(BADGE_SIZE))
         .font_weight(FontWeight::BOLD)
         .child(SharedString::from(digit.to_string()))

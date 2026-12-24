@@ -177,6 +177,7 @@ mod programmatic_edit;
 mod line_number_gutter;
 mod state;
 mod storage;
+mod typing_motion;
 
 pub use caret::*;
 pub use element::*;

@@ -39,12 +39,11 @@ impl LauncherView {
         .detach();
     }
 
-    /// Enter on the web row: the results page in the default browser.
-    pub(super) fn search_web(&mut self, query: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let url = self.web_search_target().search_url(query);
+    /// Enter or a click on a direct link or a search engine results page.
+    pub(super) fn open_web_page(&mut self, url: String, window: &mut Window, cx: &mut Context<Self>) {
         match open_url(&url) {
             Ok(()) => self.hide_launcher(window, cx),
-            Err(error) => eprintln!("cast: could not open {url}: {error}"),
+            Err(error) => eprintln!("cast: could not open web page: {error}"),
         }
     }
 }

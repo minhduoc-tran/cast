@@ -166,6 +166,7 @@ pub struct LauncherView {
     /// best match first.
     results: Vec<SearchHit>,
     selected_index: usize,
+    selection_motion: crate::selection_motion::SelectionMotion,
     /// Index of the first visible row in the result list.
     scroll_offset: usize,
     /// Wheel and trackpad scrolling over the list not yet worth a whole row.
@@ -367,6 +368,7 @@ impl LauncherView {
             trash_key_released_since_arm: false,
             results: Vec::new(),
             selected_index: 0,
+            selection_motion: Default::default(),
             scroll_offset: 0,
             wheel_rows: Default::default(),
             armed_command: None,

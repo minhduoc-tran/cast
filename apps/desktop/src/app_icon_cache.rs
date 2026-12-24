@@ -10,10 +10,8 @@
 //! there into GPUI's `RenderImage`. Until it lands a row keeps the icon's
 //! place empty, so it fills in rather than swapping from a letter tile.
 //!
-//! Each icon is kept at a few pixel sizes (`ICON_PIXEL_SIZES`), and drawn
-//! from the smallest one at least as big as needed: GPUI samples an image
-//! without mipmaps, so one shrunk more than 2× (a 64-pixel icon in a 24-point
-//! slot on a 1× screen) comes out jagged.
+//! GPUI samples without mipmaps. Prepare each bitmap at its final device
+//! pixel size on the worker so the GPU can draw it one-to-one.
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -42,23 +40,21 @@ fn icon_key(hit: &SearchHit) -> Option<IconKey> {
         SearchHit::Command(_)
         | SearchHit::Calculation(_)
         | SearchHit::Scope(_)
+        | SearchHit::OpenUrl(_)
         | SearchHit::WebSearch(_)
         | SearchHit::Text(_) => None,
     }
 }
 
-/// The pixel sizes each icon is drawn at, smallest first: an icon is never
-/// shrunk more than 2× from the next size up, from 16-point rows on a 1×
-/// screen to the 48-point detail header on a 2× one.
-const ICON_PIXEL_SIZES: [u32; 3] = [32, 64, 128];
+/// Row, running-app strip and detail header, sorted by device pixels.
+pub type IconSizes = [u32; 3];
 
-/// One icon at `ICON_PIXEL_SIZES`, smallest first.
 pub struct IconImages(Vec<(u32, Arc<RenderImage>)>);
 
 impl IconImages {
     /// The smallest image at least `pixels` wide (else the biggest).
-    fn for_pixels(&self, pixels: f32) -> Option<Arc<RenderImage>> {
-        let fits = self.0.iter().find(|(size, _)| *size as f32 >= pixels);
+    fn for_pixels(&self, pixels: u32) -> Option<Arc<RenderImage>> {
+        let fits = self.0.iter().find(|(size, _)| *size >= pixels);
         fits.or(self.0.last()).map(|(_, image)| image.clone())
     }
 }
@@ -72,11 +68,12 @@ pub struct AppIconCache {
     generation: u64,
     /// The window's pixels per point, to pick an icon's size by.
     scale_factor: f32,
+    sizes: IconSizes,
 }
 
 impl Default for AppIconCache {
     fn default() -> Self {
-        Self { icons: HashMap::new(), loading: HashSet::new(), generation: 0, scale_factor: 2. }
+        Self { icons: HashMap::new(), loading: HashSet::new(), generation: 0, scale_factor: 1., sizes: [0; 3] }
     }
 }
 
@@ -108,14 +105,30 @@ impl AppIconCache {
         true
     }
 
-    /// The screen's scale (1× or 2×), set as each frame is drawn.
-    pub fn set_scale_factor(&mut self, scale_factor: f32) {
+    /// Retire old GPU textures and in-flight loads only if the required
+    /// bitmaps change (moving between displays or editing Appearance).
+    pub fn configure(&mut self, scale_factor: f32, points: [f32; 3]) -> Vec<Arc<RenderImage>> {
         self.scale_factor = scale_factor;
+        let mut sizes = points.map(|size| self.device_pixels(size));
+        sizes.sort_unstable();
+        if sizes == self.sizes {
+            return Vec::new();
+        }
+        self.sizes = sizes;
+        self.take_all()
+    }
+
+    fn device_pixels(&self, points: f32) -> u32 {
+        (points * self.scale_factor).round().max(1.) as u32
+    }
+
+    pub fn sizes(&self) -> IconSizes {
+        self.sizes
     }
 
     /// `hit`'s icon for a `size`-point slot.
     pub fn get(&self, hit: &SearchHit, size: f32) -> Option<Arc<RenderImage>> {
-        self.icons.get(&icon_key(hit)?)?.as_ref()?.for_pixels(size * self.scale_factor)
+        self.icons.get(&icon_key(hit)?)?.as_ref()?.for_pixels(self.device_pixels(size))
     }
 
     /// Still on its way: the row leaves the icon's place empty for now.
@@ -127,8 +140,9 @@ impl AppIconCache {
     /// on first use.
     pub fn app_icon(&mut self, path: &std::path::Path, size: f32) -> Option<Arc<RenderImage>> {
         let key = IconKey::App(path.to_path_buf());
-        let pixels = size * self.scale_factor;
-        self.icons.entry(key).or_insert_with_key(load_icon).as_ref()?.for_pixels(pixels)
+        let pixels = self.device_pixels(size);
+        let sizes = self.sizes;
+        self.icons.entry(key).or_insert_with_key(|key| load_icon(key, sizes)).as_ref()?.for_pixels(pixels)
     }
 
     /// Empties the cache, handing back the images so their GPU textures can
@@ -143,7 +157,7 @@ impl AppIconCache {
 
 /// Blocking (AppKit draws it, once per size): run it off the main thread.
 #[cfg(target_os = "macos")]
-pub fn load_icon(key: &IconKey) -> Option<IconImages> {
+pub fn load_icon(key: &IconKey, sizes: IconSizes) -> Option<IconImages> {
     use crate::macos_app_icon::{load_app_icon_png, load_type_icon_png};
     let load = |pixels| match key {
         IconKey::App(path) => load_app_icon_png(path, pixels),
@@ -151,28 +165,60 @@ pub fn load_icon(key: &IconKey) -> Option<IconImages> {
         IconKey::FileType(extension) if extension.is_empty() => load_type_icon_png("public.data", pixels),
         IconKey::FileType(extension) => load_type_icon_png(extension, pixels),
     };
-    let images: Vec<_> = ICON_PIXEL_SIZES
+    let images: Vec<_> = sizes
         .into_iter()
-        .filter_map(|pixels| Some((pixels, decode_png_to_render_image(&load(pixels)?)?)))
+        .enumerate()
+        .filter(|&(i, pixels)| i == 0 || pixels != sizes[i - 1])
+        .map(|(_, pixels)| pixels)
+        .filter_map(|pixels| Some((pixels, decode_icon(&load(pixels)?, pixels)?)))
         .collect();
     (!images.is_empty()).then_some(IconImages(images))
 }
 
 #[cfg(not(target_os = "macos"))]
-pub fn load_icon(_key: &IconKey) -> Option<IconImages> {
+pub fn load_icon(_key: &IconKey, _sizes: IconSizes) -> Option<IconImages> {
     None
 }
 
-/// GPUI draws `RenderImage` frames as BGRA, so red and blue are swapped
-/// after decoding the (RGBA) PNG.
+/// AppKit supplies the closest representation, sometimes larger than the
+/// requested rect. Preserve native pixels when possible and filter in
+/// premultiplied alpha otherwise to avoid dark edges on transparent icons.
+#[cfg(any(target_os = "macos", test))]
+fn decode_icon(png: &[u8], side: u32) -> Option<Arc<RenderImage>> {
+    let original = image::load_from_memory_with_format(png, image::ImageFormat::Png).ok()?;
+    if (original.width(), original.height()) == (side, side) {
+        return Some(render_image(original.into_rgba8()));
+    }
+    let mut pixels = original.into_rgba32f();
+    for pixel in pixels.pixels_mut() {
+        let alpha = pixel[3];
+        for channel in &mut pixel.0[..3] {
+            *channel *= alpha;
+        }
+    }
+    let mut resized = image::imageops::resize(&pixels, side, side, image::imageops::FilterType::Lanczos3);
+    for pixel in resized.pixels_mut() {
+        let alpha = pixel[3];
+        if alpha > 0. {
+            for channel in &mut pixel.0[..3] {
+                *channel /= alpha;
+            }
+        }
+    }
+    Some(render_image(image::DynamicImage::ImageRgba32F(resized).into_rgba8()))
+}
+
 pub(crate) fn decode_png_to_render_image(png: &[u8]) -> Option<Arc<RenderImage>> {
-    let mut pixels = image::load_from_memory_with_format(png, image::ImageFormat::Png)
-        .ok()?
-        .into_rgba8();
+    let pixels = image::load_from_memory_with_format(png, image::ImageFormat::Png).ok()?;
+    Some(render_image(pixels.into_rgba8()))
+}
+
+/// GPUI draws `RenderImage` frames as BGRA.
+fn render_image(mut pixels: image::RgbaImage) -> Arc<RenderImage> {
     for pixel in pixels.pixels_mut() {
         pixel.0.swap(0, 2);
     }
-    Some(Arc::new(RenderImage::new(vec![image::Frame::new(pixels)])))
+    Arc::new(RenderImage::new(vec![image::Frame::new(pixels)]))
 }
 
 #[cfg(test)]
@@ -207,12 +253,39 @@ mod tests {
     #[test]
     fn the_smallest_icon_at_least_as_big_is_drawn() {
         let image = |side| Arc::new(RenderImage::new(vec![image::Frame::new(image::RgbaImage::new(side, side))]));
-        let icon = IconImages(ICON_PIXEL_SIZES.map(|side| (side, image(side))).to_vec());
+        let icon = IconImages([24, 32, 48].map(|side| (side, image(side))).to_vec());
         let side = |pixels| icon.for_pixels(pixels).unwrap().size(0).width.0;
-        assert_eq!(side(24.), 32);
-        assert_eq!(side(56.), 64);
-        assert_eq!(side(96.), 128);
-        assert_eq!(side(300.), 128);
+        assert_eq!(side(24), 24);
+        assert_eq!(side(28), 32);
+        assert_eq!(side(48), 48);
+        assert_eq!(side(300), 48);
+    }
+
+    #[test]
+    fn resampling_keeps_translucent_edges_coloured() {
+        let mut png = Vec::new();
+        let mut red = image::RgbaImage::new(2, 2);
+        red.put_pixel(0, 0, image::Rgba([255, 0, 0, 255]));
+        red.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).unwrap();
+        let icon = decode_icon(&png, 1).unwrap();
+        assert_eq!(icon.as_bytes(0), Some(&[0, 0, 255, 64][..]));
+    }
+
+    #[test]
+    fn display_changes_retire_old_loads_but_repeated_frames_do_not() {
+        let mut cache = AppIconCache::default();
+        let slots = [24., 32., 48.];
+        cache.configure(1., slots);
+        assert_eq!(cache.sizes(), [24, 32, 48]);
+        let generation = cache.generation();
+        let item = file("note.txt", false);
+        let key = cache.start_missing([&item]).pop().unwrap();
+        cache.configure(1., slots);
+        assert!(cache.is_loading(&item));
+        cache.configure(2., slots);
+        assert_eq!(cache.sizes(), [48, 64, 96]);
+        assert!(!cache.finish_load(generation, key, None));
+        assert_eq!(cache.start_missing([&item]).len(), 1);
     }
 
     #[test]

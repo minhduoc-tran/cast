@@ -39,6 +39,7 @@ pub struct GlassCards {
     container: *mut AnyObject,
     gpui_view: *mut AnyObject,
     tint: Cell<(f64, f64, f64, f64)>,
+    search_radius: Cell<f64>,
     views: RefCell<Vec<*mut AnyObject>>,
 }
 
@@ -58,6 +59,7 @@ impl GlassCards {
             container,
             gpui_view,
             tint: Cell::new(tint),
+            search_radius: Cell::new(CARD_CORNER_RADIUS.into()),
             views: RefCell::new(Vec::new()),
         }))
     }
@@ -67,7 +69,7 @@ impl GlassCards {
     pub fn layout(&self, rects: &[CardRect]) {
         let mut views = self.views.borrow_mut();
         while views.len() < rects.len() {
-            let radius = f64::from(CARD_CORNER_RADIUS);
+            let radius = if views.is_empty() { self.search_radius.get() } else { CARD_CORNER_RADIUS.into() };
             match new_glass_view_below(self.glass_class, self.container, self.gpui_view, self.tint.get(), radius) {
                 Ok(view) => views.push(view),
                 Err(error) => {
@@ -86,8 +88,28 @@ impl GlassCards {
         }
     }
 
-    /// Re-tints every card (theme switch); views created later get it too.
-    pub fn set_tint(&self, tint: (f64, f64, f64, f64)) {
+    /// The first keystroke swaps in the result cards. Bring their glass in
+    /// with the GPUI panel, leaving the search bar at full strength.
+    pub fn reveal_panels(&self, rects: &[CardRect], reduced: bool) {
+        self.layout(rects);
+        for view in self.views.borrow().iter().take(rects.len()).skip(1) {
+            // SAFETY: the live launcher container owns the pooled views.
+            let layer: Option<objc2::rc::Retained<objc2_quartz_core::CALayer>> = unsafe { msg_send![*view, layer] };
+            if let Some(layer) = layer {
+                crate::macos_window_motion::reveal_glass(&layer, reduced);
+            }
+        }
+    }
+
+    /// The first view is reused for the entire sheet in Glass. Update its
+    /// native contour and clipping layer together on size and theme changes.
+    pub fn set_style(&self, tint: (f64, f64, f64, f64), radius: f64) {
+        if self.search_radius.replace(radius) != radius
+            && let Some(view) = self.views.borrow().first()
+        {
+            // SAFETY: the live container retains the pooled glass.
+            unsafe { set_radius(*view, radius) };
+        }
         self.tint.set(tint);
         let Some(tint_color) = srgb_color(tint) else {
             return;
@@ -145,16 +167,11 @@ pub(crate) fn new_glass_view_below(
         if glass.is_null() {
             return Err("failed to create NSGlassEffectView".into());
         }
-        let _: () = msg_send![glass, setCornerRadius: corner_radius];
         let _: () = msg_send![glass, setTintColor: tint_color];
         // The glass casts a soft shadow past its frame, which shows as a smudge
         // around the cards over light windows: clip it to the rounded card.
         let _: () = msg_send![glass, setWantsLayer: Bool::YES];
-        let layer: *mut AnyObject = msg_send![glass, layer];
-        if !layer.is_null() {
-            let _: () = msg_send![layer, setCornerRadius: corner_radius];
-            let _: () = msg_send![layer, setMasksToBounds: Bool::YES];
-        }
+        set_radius(glass, corner_radius);
 
         // The glass draws nothing until it has a content view to embed.
         let content: *mut AnyObject = msg_send![view_class, new];
@@ -164,5 +181,17 @@ pub(crate) fn new_glass_view_below(
         let _: () = msg_send![container, addSubview: glass, positioned: NS_WINDOW_BELOW, relativeTo: gpui_view];
         let _: () = msg_send![glass, release];
         Ok(glass)
+    }
+}
+
+/// SAFETY: main thread, a live, layer-backed NSGlassEffectView.
+unsafe fn set_radius(glass: *mut AnyObject, radius: f64) {
+    unsafe {
+        let _: () = msg_send![glass, setCornerRadius: radius];
+        let layer: *mut AnyObject = msg_send![glass, layer];
+        if !layer.is_null() {
+            let _: () = msg_send![layer, setCornerRadius: radius];
+            let _: () = msg_send![layer, setMasksToBounds: Bool::YES];
+        }
     }
 }

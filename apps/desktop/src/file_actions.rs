@@ -57,7 +57,7 @@ impl FileAction {
         match hit {
             SearchHit::File(_) => &Self::ALL,
             SearchHit::App(_) | SearchHit::Command(_) | SearchHit::Text(_) => &Self::APP_OR_COMMAND,
-            SearchHit::Calculation(_) | SearchHit::Scope(_) | SearchHit::WebSearch(_) => &[],
+            SearchHit::Calculation(_) | SearchHit::Scope(_) | SearchHit::OpenUrl(_) | SearchHit::WebSearch(_) => &[],
         }
     }
 

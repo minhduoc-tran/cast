@@ -24,7 +24,7 @@ pub fn render_hit_icon(hit: &SearchHit, icons: &AppIconCache, size: f32) -> AnyE
         SearchHit::App(app) => render_app_icon(hit, app, icons, size),
         SearchHit::Command(command) => render_command_icon(*command, size).into_any_element(),
         SearchHit::Calculation(_) => render_glyph_icon(CALCULATOR, CALCULATOR_COLOR, size).into_any_element(),
-        SearchHit::WebSearch(_) => render_glyph_icon(GLOBE, WEB_COLOR, size).into_any_element(),
+        SearchHit::OpenUrl(_) | SearchHit::WebSearch(_) => render_glyph_icon(GLOBE, WEB_COLOR, size).into_any_element(),
         SearchHit::Text(_) => render_glyph_icon(CLIPBOARD, TEXT_COLOR, size).into_any_element(),
         SearchHit::Scope(scope) => {
             let (glyph, color) = scope_icon(*scope);

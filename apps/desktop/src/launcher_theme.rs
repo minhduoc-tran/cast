@@ -6,7 +6,7 @@
 
 use std::ops::RangeInclusive;
 
-use cast_config::LauncherSettings;
+use cast_config::{LauncherSettings, ThemeId};
 use gpui::{Pixels, Rgba, SharedString, px};
 
 use crate::launcher_layout::LauncherGeometry;
@@ -26,6 +26,7 @@ const MIN_OPACITY_WITHOUT_GLASS: f32 = 0.7;
 #[derive(Clone, PartialEq)]
 pub struct LauncherTheme {
     pub is_dark: bool,
+    pub is_glass: bool,
     pub panel_bg: Rgba,
     pub panel_border: Rgba,
     pub text_primary: Rgba,
@@ -79,8 +80,11 @@ impl LauncherTheme {
             .filter(|name| !name.is_empty() && *name != "system-ui")
             .map(|name| SharedString::from(name.to_owned()));
 
+        let is_glass = settings.theme == ThemeId::Glass;
+        let geometry = LauncherGeometry::for_size(overrides.size.unwrap_or_default());
         Self {
             is_dark: preset.is_dark,
+            is_glass,
             panel_bg: color(tint, tint_opacity),
             panel_border: preset.panel_border,
             text_primary: color(text_color, 1.),
@@ -96,7 +100,7 @@ impl LauncherTheme {
             inner_gap: clamp_to(overrides.inner_gap.unwrap_or(DEFAULT_INNER_GAP), INNER_GAP_RANGE),
             font_family,
             font_size: clamp_to(overrides.font_size.unwrap_or(DEFAULT_FONT_SIZE), FONT_SIZE_RANGE),
-            geometry: LauncherGeometry::for_size(overrides.size.unwrap_or_default()),
+            geometry: if is_glass { geometry.with_glass_bar() } else { geometry },
         }
     }
 
@@ -152,7 +156,7 @@ fn clamp_to(value: f32, range: RangeInclusive<f32>) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use cast_config::{AppearanceOverrides, ThemeId};
+    use cast_config::AppearanceOverrides;
 
     #[test]
     fn no_overrides_means_the_preset() {
@@ -180,6 +184,30 @@ mod tests {
         assert_eq!(theme.font_size, *FONT_SIZE_RANGE.end());
         assert_eq!(theme.inner_gap, 3.);
         assert_eq!(theme.font_family.as_deref(), Some("Menlo"));
+    }
+
+    #[test]
+    fn glass_preserves_custom_tint_and_uses_a_pill_only_for_glass() {
+        for id in ThemeId::ALL {
+            let settings = LauncherSettings {
+                theme: id,
+                appearance: AppearanceOverrides {
+                    tint: Some([0.1, 0.3, 0.5]),
+                    tint_opacity: Some(0.65),
+                    ..Default::default()
+                },
+                ..Default::default()
+            };
+            let theme = LauncherTheme::resolve(&settings);
+            assert_eq!(theme.panel_bg, Rgba::new(0.1, 0.3, 0.5, 0.65));
+            if id == ThemeId::Glass {
+                assert_eq!(theme.search_radius() * 2., theme.geometry.bar_height);
+                assert_eq!(theme.geometry.running_app_icon_size, 32.);
+            } else {
+                assert_eq!(theme.geometry, LauncherGeometry::MEDIUM);
+                assert_eq!(theme.search_radius(), crate::launcher_layout::CARD_CORNER_RADIUS);
+            }
+        }
     }
 
     #[test]

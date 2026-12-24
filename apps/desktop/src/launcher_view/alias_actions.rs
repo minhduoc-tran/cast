@@ -77,7 +77,7 @@ impl LauncherView {
                 id.spec().text(language).name.to_owned()
             }
             SearchHit::Text(text) => cast_engine::text_title(text),
-            SearchHit::Calculation(_) | SearchHit::Scope(_) | SearchHit::WebSearch(_) => String::new(),
+            SearchHit::Calculation(_) | SearchHit::Scope(_) | SearchHit::OpenUrl(_) | SearchHit::WebSearch(_) => String::new(),
         }
     }
 

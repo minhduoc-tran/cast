@@ -182,7 +182,7 @@ pub enum ThemeId {
     /// `tokyo-night` in config.toml: Neovim's tokyonight, "moon" style (LazyVim's default).
     TokyoNight,
     Light,
-    /// macOS Liquid Glass: untinted glass, near-clear cards.
+    /// A single translucent search surface over native macOS Liquid Glass.
     Glass,
 }
 

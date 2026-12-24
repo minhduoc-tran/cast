@@ -13,7 +13,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use gpui::{App, Context, Window};
+use gpui::{App, Context, EntityInputHandler, Window};
 
 use super::LauncherView;
 use super::scroll_bench::cpu_time;
@@ -110,8 +110,14 @@ fn next_frame(
             let text = steps[b.step].clone();
             b.step += 1;
             b.key_at = Some(Instant::now());
-            let input = view.read(cx).query_input.clone();
-            input.update(cx, |input, cx| input.emplace(&text, cx));
+            // Commit the actual keystroke so the benchmark includes typing motion.
+            // The input no longer contains the prefix once it becomes a chip.
+            if let Some((start, _)) = text.char_indices().next_back() {
+                let input = view.read(cx).query_input.clone();
+                input.update(cx, |input, cx| input.replace_text_in_range(None, &text[start..], window, cx));
+            } else {
+                view.update(cx, |this, cx| this.clear_query(cx));
+            }
         }
         b.frame += 1;
         drop(b);

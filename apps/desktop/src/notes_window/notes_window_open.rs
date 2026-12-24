@@ -71,7 +71,7 @@ impl NotesWindow {
                 }
                 true
             });
-            crate::motion::present(window, cx);
+            crate::motion::present_with(window, cx, crate::motion::Entrance::ExpandWidth);
         });
         Some(handle)
     }

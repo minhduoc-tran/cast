@@ -22,11 +22,13 @@ impl LauncherView {
         &mut self,
         theme: &LauncherTheme,
         strings: &'static UiStrings,
+        window: &gpui::Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let visible_rows = visible_row_count(theme.font_size, theme.inner_gap, &theme.geometry);
         // A bigger font can leave the selection below the (now shorter) list.
         self.scroll_offset = scroll_offset_to_show(self.selected_index, self.scroll_offset, visible_rows);
+        let selection = self.selection_frame(window, cx);
         // Only the rows on screen need previews; the selection is always one of them.
         let on_screen = self.clip_results.iter().skip(self.scroll_offset).take(visible_rows).copied();
         self.clip_thumbnails.preload(on_screen, &self.clip_history);
@@ -62,6 +64,7 @@ impl LauncherView {
                 theme,
                 clip_strings,
             })
+            .opacity(selection.detail_opacity)
             .into_any_element(),
         };
 
@@ -73,7 +76,7 @@ impl LauncherView {
             .child(render_clipboard_list_panel(ClipboardListProps {
                 history: &self.clip_history,
                 results: &self.clip_results,
-                selected_index: self.selected_index,
+                selection,
                 scroll_offset: self.scroll_offset,
                 visible_rows,
                 thumbnails: &self.clip_thumbnails,

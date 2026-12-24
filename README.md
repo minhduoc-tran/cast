@@ -47,8 +47,9 @@ or hides the launcher. Vietnamese marks are optional.
   that name. List them with `@bm`; `Enter` on a text bookmark pastes it.
 - **Aliases**: give apps and commands short names (`vs` → Visual Studio Code)
   with `Manage Aliases` (`⌘⇧A`).
-- **Web search**: the last row searches the web, with your default browser's
-  engine or one you choose.
+- **Links and web search**. Paste an HTTP or HTTPS link and press `Enter` to
+  open it directly in your default browser. For keywords, the last row searches
+  the web with your browser's engine or one you choose.
 - **Home screen**: with nothing typed, the launcher shows the time with the
   lunar date, quick toggles, battery, disk, memory and the weather.
 

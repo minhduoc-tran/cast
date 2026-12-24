@@ -18,10 +18,12 @@ This directory is a modified copy of `gpui_ce_elements` 0.3.0 from crates.io
   and skips the layout cache while stale.
 - `src/editable_text/history.rs`: `record_standalone` (an undo entry that never merges with its neighbours).
 - `src/editable_text/state.rs`: `edit_range`, `edit_range_and_place_caret` (programmatic edit, one undo step).
+- `src/editable_text/typing_motion.rs` and hooks in `state.rs`, `element.rs`, and `layout.rs`: ease
+  the drawn caret after keyboard edits and fade the new grapheme in short single-line fields.
+  Selection and input-method geometry stay at their actual positions. Disabled with Reduce Motion.
 - New files: `src/editable_text/highlights.rs` (`EditableTextState::set_highlighter`, span cache),
   `src/editable_text/line_number_gutter.rs` (line-number gutter), `src/editable_text/caret_access.rs`
   (`caret_byte_offset`, `is_composing`, `caret_bounds`),
   `src/editable_text/programmatic_edit.rs` (caret shift math for `edit_range`).
 
-The `examples/` and `tests/` directories are not copied. Without a highlighter or `line_numbers`, behaviour is
-unchanged from upstream.
+The `examples/` and `tests/` directories are not copied.

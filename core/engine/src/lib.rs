@@ -13,6 +13,7 @@ mod recent_items;
 mod scoped_search;
 mod search_aliases;
 mod search_scope;
+mod web_link;
 
 pub use bookmarks::{Bookmark, Bookmarks, bookmark_key, text_title};
 pub use cast_calc::Calculation;
@@ -48,6 +49,8 @@ pub enum SearchHit {
     File(FileEntry),
     /// A prefix being typed (`@f` → `@file`): picking it fills it in.
     Scope(SearchScope),
+    /// A complete HTTP(S) link. Enter opens the page directly.
+    OpenUrl(String),
     /// Search the web for the query (trimmed): always the last row, the
     /// only one when nothing on the Mac matches.
     WebSearch(String),
@@ -60,14 +63,14 @@ impl SearchHit {
     pub fn as_app(&self) -> Option<&AppEntry> {
         match self {
             Self::App(app) => Some(app),
-            Self::Command(_) | Self::Calculation(_) | Self::File(_) | Self::Scope(_) | Self::WebSearch(_) | Self::Text(_) => None,
+            Self::Command(_) | Self::Calculation(_) | Self::File(_) | Self::Scope(_) | Self::OpenUrl(_) | Self::WebSearch(_) | Self::Text(_) => None,
         }
     }
 
     pub fn as_file(&self) -> Option<&FileEntry> {
         match self {
             Self::File(file) => Some(file),
-            Self::App(_) | Self::Command(_) | Self::Calculation(_) | Self::Scope(_) | Self::WebSearch(_) | Self::Text(_) => None,
+            Self::App(_) | Self::Command(_) | Self::Calculation(_) | Self::Scope(_) | Self::OpenUrl(_) | Self::WebSearch(_) | Self::Text(_) => None,
         }
     }
 }
@@ -144,10 +147,16 @@ impl SearchEngine {
     /// files (see `ROOT_FILE_LIMIT`), and last "search the web" (kept within
     /// `limit` unless that is 1). After a prefix, only its kind (see
     /// `search_in_scope`); while one is being typed, the prefixes come first
-    /// and the web row is left out.
+    /// and the web row is left out. A complete web link opens directly.
     pub fn search(&self, query: &str, limit: usize, language: CommandLanguage) -> Vec<SearchHit> {
+        if limit == 0 {
+            return Vec::new();
+        }
         if let Some((scope, rest)) = split_scope(query) {
             return self.search_in_scope(scope, rest, limit);
+        }
+        if let Some(url) = web_link::web_link(query) {
+            return vec![SearchHit::OpenUrl(url)];
         }
         let scopes = scopes_being_typed(query);
         let web = (!query.trim().is_empty() && scopes.is_empty()).then(|| SearchHit::WebSearch(query.trim().to_owned()));
@@ -263,6 +272,7 @@ mod tests {
                 SearchHit::Calculation(calc) => format!("= {}", calc.display),
                 SearchHit::File(file) => format!("file {}", file.name),
                 SearchHit::Scope(scope) => scope.keyword().to_owned(),
+                SearchHit::OpenUrl(url) => format!("open {url}"),
                 SearchHit::WebSearch(query) => format!("web {query}"),
                 SearchHit::Text(text) => format!("text {text}"),
             })

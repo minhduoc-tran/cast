@@ -30,9 +30,9 @@ pub fn theme_preset(theme: ThemeId) -> ThemePreset {
         ThemeId::Midnight => ThemePreset {
             is_dark: true,
             tint: [0.118, 0.133, 0.212],
-            tint_opacity: DEFAULT_TINT_OPACITY,
-            text: [0.894, 0.910, 0.957],
-            text_muted: rgb(0x8b93ab),
+            tint_opacity: 0.86,
+            text: [0.957, 0.965, 1.0],
+            text_muted: rgb(0xb8c2db),
             panel_border: rgba(0xffffff17),
             row_selected_bg: rgba(0x4a5894b3),
             accent: rgb(0x7aa2f7),
@@ -97,20 +97,19 @@ pub fn theme_preset(theme: ThemeId) -> ThemePreset {
             danger: rgb(0xdc2626),
             glass_alpha: 0.45,
         },
-        // macOS's own Liquid Glass: the glass is left untinted and the cards are only a faint smoke over it, so
-        // the desktop shows through as in Spotlight. White rims and washes stand in for coloured ones; the
-        // accent and red are the system's dark-mode blue and red.
+        // Keep the native glass neutral. A cool, dark veil gives white
+        // labels and the blue selection a consistent base over bright windows.
         ThemeId::Glass => ThemePreset {
             is_dark: true,
-            tint: [0.08, 0.08, 0.10],
-            tint_opacity: 0.18,
-            text: [0.98, 0.98, 0.99],
-            text_muted: rgba(0xffffffa6),
-            panel_border: rgba(0xffffff2e),
-            row_selected_bg: rgba(0xffffff29),
-            accent: rgb(0x0a84ff),
-            badge_bg: rgba(0xffffff1f),
-            danger: rgb(0xff453a),
+            tint: [0.066, 0.075, 0.102],
+            tint_opacity: 0.38,
+            text: [1., 1., 1.],
+            text_muted: rgba(0xffffffcf),
+            panel_border: rgba(0xffffff30),
+            row_selected_bg: rgba(0x1265d9ed),
+            accent: rgb(0x82c1ff),
+            badge_bg: rgba(0x080c1966),
+            danger: rgb(0xff8581),
             glass_alpha: 0.0,
         },
     }

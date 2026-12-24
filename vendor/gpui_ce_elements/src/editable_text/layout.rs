@@ -33,6 +33,7 @@ pub(super) struct EditableTextLayoutKey {
     pub accepts_input: bool,
     /// Generation of the highlighter that styled the text (cast).
     pub highlight_generation: u32,
+    pub glyph_fade: Option<super::typing_motion::GlyphFade>,
 }
 
 /// Internal state/result after the element has recomputed layout.

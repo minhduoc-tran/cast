@@ -270,6 +270,7 @@ struct PrelayoutState {
     accepts_input: bool,
     highlights: Option<FlatSpans>,
     highlight_generation: u32,
+    glyph_fade: Option<super::typing_motion::GlyphFade>,
 }
 
 /// Internal state passed from layout to paint. Not part of the public API.
@@ -280,6 +281,7 @@ pub struct LayoutState {
     text_layout_id: Option<LayoutId>,
     state: Entity<EditableTextState>,
     caret: Entity<Caret>,
+    typing_remaining: f32,
 }
 
 struct InteractivityPrepaint {
@@ -390,7 +392,13 @@ impl Element for EditableTextElement {
             caret.update(cx, |caret, _cx| caret.set_blink_interval(duration));
         }
 
-        let (highlights, highlight_generation) = entity.update(cx, |state, _| state.highlight_snapshot());
+        let ((highlights, highlight_generation), typing_remaining) = entity.update(cx, |state, cx| {
+            let enabled = self.accepts_input && !cx.reduce_motion() && state.focus_handle(cx).is_focused(window);
+            (state.highlight_snapshot(), state.typing_frame(enabled))
+        });
+        if typing_remaining > 0. {
+            window.request_animation_frame();
+        }
 
         // Read new state information from the underlying entity.
         // Block-wrapped so that the state being read is dropped before continuing.
@@ -403,7 +411,14 @@ impl Element for EditableTextElement {
                 true => self.placeholder.clone(),
             };
 
+            // Preserve the cached, syntax-highlighted document in Notes.
+            let glyph_fade = if self.supports_multiline || highlights.is_some() {
+                None
+            } else {
+                state.typing_motion.as_ref().and_then(|motion| motion.fade(state.as_str(), typing_remaining))
+            };
             let prelayout = PrelayoutState {
+                glyph_fade,
                 state: entity.clone(),
                 prev_layout_state: state.layout_data.state,
                 show_placeholder,
@@ -458,6 +473,7 @@ impl Element for EditableTextElement {
                 text_layout_id: text_node,
                 state: entity,
                 caret,
+                typing_remaining,
             },
         )
     }
@@ -555,6 +571,7 @@ impl Element for EditableTextElement {
             &self.colors,
             self.caret_width,
             self.caret_height,
+            request_layout.typing_remaining,
             window,
         );
         if let Some(config) = self.line_numbers {
@@ -776,6 +793,7 @@ impl PrelayoutState {
             supports_multiline: self.supports_multiline,
             accepts_input: self.accepts_input,
             highlight_generation: self.highlight_generation,
+            glyph_fade: self.glyph_fade,
         };
 
         window.request_measured_layout(
@@ -797,7 +815,10 @@ impl PrelayoutState {
                         let style = TextStyle { color, ..text_style.clone() };
                         highlighted_runs(&base_run, &style, text.len(), spans)
                     }
-                    _ => vec![base_run],
+                    _ => match &layout_key.glyph_fade {
+                        Some(fade) => fade.runs(&base_run),
+                        None => vec![base_run],
+                    },
                 };
 
                 let wrap_width = TextLayout::evaluate_wrap_width(
@@ -942,6 +963,7 @@ impl PrepaintElements {
         colors: &EditableTextColors,
         caret_width: Pixels,
         caret_height: DefiniteLength,
+        typing_remaining: f32,
         window: &mut Window,
     ) -> PrepaintElements {
         let mut elements = PrepaintElements::default();
@@ -995,13 +1017,14 @@ impl PrepaintElements {
                     .unwrap_or_default();
             let caret_height = caret_height.to_pixels(line_height.into(), window.rem_size());
             let vertical_offset = (line_height - caret_height) / 2.;
-            elements.caret = Some(
-                PaintQuad::new(Bounds::new(
-                    caret_point + point(Pixels::ZERO, vertical_offset),
-                    size(caret_width, caret_height),
-                ))
-                .background(colors.caret),
-            );
+            let mut caret = PaintQuad::new(Bounds::new(
+                caret_point + point(Pixels::ZERO, vertical_offset),
+                size(caret_width, caret_height),
+            )).background(colors.caret);
+            if let Some(motion) = &state.typing_motion {
+                motion.glide(&mut caret, caret_point - document_origin, typing_remaining);
+            }
+            elements.caret = Some(caret);
         }
 
         elements

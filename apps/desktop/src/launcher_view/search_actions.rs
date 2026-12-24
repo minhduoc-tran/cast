@@ -18,6 +18,7 @@ pub(super) const SEARCH_RESULT_LIMIT: usize = 50;
 
 impl LauncherView {
     pub(super) fn on_query_changed(&mut self, query: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.selection_motion.reset();
         // A name being typed (⌘⇧A, ⌘⇧D): the list stays as it was.
         if self.name_edit.is_some() {
             return cx.notify();
@@ -40,12 +41,12 @@ impl LauncherView {
         }
         let query = self.full_query(query);
         // Apps open and quit while the launcher is up too (dots, the strip).
-        self.refresh_running_apps();
-        if !query.trim().is_empty() {
-            self.scan_files_if_needed(cx);
-        }
+        self.running_apps.refresh_if_stale();
         let language = command_language(self.settings.language);
         self.results = self.engine.search(&query, SEARCH_RESULT_LIMIT, language);
+        if !query.trim().is_empty() && !matches!(self.results.first(), Some(SearchHit::OpenUrl(_))) {
+            self.scan_files_if_needed(cx);
+        }
         self.file_action_menu = None;
         self.selected_index = self.take_reselect_index();
         self.disarm_command();
@@ -74,9 +75,13 @@ impl LauncherView {
             return;
         }
         self.disarm_command();
+        let (old, old_offset) = (self.selected_index, self.scroll_offset);
         let len = len as isize;
         self.selected_index = (self.selected_index as isize + delta).rem_euclid(len) as usize;
         self.scroll_offset = scroll_offset_to_show(self.selected_index, self.scroll_offset, self.visible_rows());
+        if old != self.selected_index && !cx.reduce_motion() {
+            self.selection_motion.move_to(old, old_offset, self.selected_index, self.scroll_offset, std::time::Instant::now());
+        }
         cx.notify();
     }
 
@@ -103,6 +108,7 @@ impl LauncherView {
         else {
             return self.wheel_rows.reset();
         };
+        self.selection_motion.reset();
         self.scroll_offset = offset;
         if selected != self.selected_index {
             self.disarm_command();
@@ -191,9 +197,10 @@ impl LauncherView {
             Some(SearchHit::Calculation(_) | SearchHit::Text(_)) => self.use_selected_answer(true, window, cx),
             Some(SearchHit::File(_)) => self.run_file_action(FileAction::Open, window, cx),
             Some(&SearchHit::Scope(scope)) => self.use_scope(scope, cx),
+            Some(SearchHit::OpenUrl(url)) => self.open_web_page(url.clone(), window, cx),
             Some(SearchHit::WebSearch(query)) => {
-                let query = query.clone();
-                self.search_web(&query, window, cx);
+                let url = self.web_search_target().search_url(query);
+                self.open_web_page(url, window, cx);
             }
             None => {}
         }

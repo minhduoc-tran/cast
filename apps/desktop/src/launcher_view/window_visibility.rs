@@ -150,12 +150,15 @@ impl LauncherView {
         self.restore_window_size(window);
         self.is_visible = true;
         self.has_been_active_since_show = false;
+        self.refresh_running_apps();
         self.restore_dismissed_search(window, cx);
-        crate::motion::present(window, cx);
+        let cards = self.card_rects_for(self.card_surface());
+        let bottom = cards.iter().map(|card| card.y + card.height).fold(0., f32::max);
+        let center = (crate::launcher_layout::LAUNCHER_PADDING + bottom) / 2.;
+        crate::motion::present_with(window, cx, crate::motion::Entrance::Zoom { center_from_top: Some(center.into()) });
         window.focus(&self.query_input.focus_handle(cx), cx);
         self.rescan_files_if_stale(cx);
         self.refresh_browser_search(cx);
-        self.refresh_running_apps();
         cx.notify();
         // Glass only once the cards it sits under have been drawn.
         let view = cx.weak_entity();
@@ -200,6 +203,7 @@ impl LauncherView {
             cx.quit();
             return;
         }
+        self.selection_motion.reset();
         self.is_visible = false;
         self.notes_paste_target = None;
         self.hide_all_glass();

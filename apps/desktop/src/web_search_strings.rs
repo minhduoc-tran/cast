@@ -5,7 +5,8 @@ use cast_config::Language;
 pub struct WebSearchStrings {
     pub row_kind: &'static str,
     pub badge: &'static str,
-    /// Enter's hint on the row.
+    pub open_link: &'static str,
+    /// Enter's hint on the search row.
     pub hint_search: &'static str,
     pub description: &'static str,
     pub detail_engine: &'static str,
@@ -34,6 +35,7 @@ impl WebSearchStrings {
 static VIETNAMESE: WebSearchStrings = WebSearchStrings {
     row_kind: "Web",
     badge: "WEB",
+    open_link: "Mở liên kết",
     hint_search: "Tìm",
     description: "Mở kết quả tìm kiếm trong trình duyệt. Đổi công cụ tìm kiếm ở [web] search_engine \
                   trong file cấu hình.",
@@ -46,6 +48,7 @@ static VIETNAMESE: WebSearchStrings = WebSearchStrings {
 static ENGLISH: WebSearchStrings = WebSearchStrings {
     row_kind: "Web",
     badge: "WEB",
+    open_link: "Open link",
     hint_search: "Search",
     description: "Opens the results in your browser. Change the engine with [web] search_engine in the config file.",
     detail_engine: "Engine",

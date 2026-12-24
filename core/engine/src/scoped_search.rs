@@ -123,7 +123,7 @@ fn hit_name(hit: &SearchHit) -> &str {
     match hit {
         SearchHit::App(app) => &app.name,
         SearchHit::File(file) => &file.name,
-        SearchHit::Command(_) | SearchHit::Calculation(_) | SearchHit::Scope(_) | SearchHit::WebSearch(_) | SearchHit::Text(_) => "",
+        SearchHit::Command(_) | SearchHit::Calculation(_) | SearchHit::Scope(_) | SearchHit::OpenUrl(_) | SearchHit::WebSearch(_) | SearchHit::Text(_) => "",
     }
 }
 

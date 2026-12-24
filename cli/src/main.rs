@@ -51,6 +51,7 @@ fn main() {
                 println!("  {:<32} {:<12} {}", file.name, kind, file.path.display());
             }
             SearchHit::Scope(scope) => println!("  {:<32} {:<12}", scope.keyword(), "prefix"),
+            SearchHit::OpenUrl(url) => println!("  {:<32} {:<12}", url, "open link"),
             SearchHit::WebSearch(query) => println!("  {:<32} {:<12}", query, "web search"),
         }
     }

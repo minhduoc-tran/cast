@@ -7,7 +7,7 @@
 
 use cast_emoji::EmojiCatalog;
 use gpui::{
-    AnyElement, Bounds, ClickEvent, ContentMask, Context, FontWeight, Hsla, ListState, MouseButton, SharedString,
+    AnyElement, Bounds, ClickEvent, ContentMask, Context, FontWeight, Hsla, ListState, SharedString,
     TextRun, canvas, div, font, list, prelude::*, px, rgb_to_hsla, transparent_black,
 };
 
@@ -15,7 +15,6 @@ use crate::clipboard_strings::ClipboardStrings;
 use crate::emoji_grid_layout::{EMOJI_COLUMNS, EmojiGrid, GridLine, HEADER_HEIGHT, LINE_GAP, ROW_HEIGHT};
 use crate::emoji_strings::EmojiStrings;
 use crate::keycap_hint::{KEY_ENTER, render_key_hint};
-use crate::launcher_layout::CARD_CORNER_RADIUS;
 use crate::launcher_theme::LauncherTheme;
 use crate::launcher_view::LauncherView;
 
@@ -64,18 +63,12 @@ pub fn render_emoji_grid_panel(
             .into_any_element()
     };
 
-    div()
+    theme.launcher_panel()
         .flex_1()
         .min_h_0()
         .flex()
         .flex_col()
         .text_size(theme.text_body())
-        .rounded(px(CARD_CORNER_RADIUS))
-        .border_1()
-        .border_color(theme.panel_border)
-        .bg(theme.panel_bg)
-        // A click on the card is not a click "outside" (which hides the launcher).
-        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .child(body)
         .child(render_footer(&props))
 }

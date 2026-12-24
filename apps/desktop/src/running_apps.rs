@@ -11,6 +11,7 @@ pub const MAX_STRIP_APPS: usize = 9;
 
 #[derive(Default)]
 pub struct RunningApps {
+    read_at: Option<std::time::Instant>,
     apps: Vec<AppEntry>,
     /// The first `MAX_STRIP_APPS` as rows' hits, so their icons load and
     /// draw like a row's.
@@ -24,7 +25,7 @@ impl RunningApps {
         apps.sort_by_cached_key(|app| (app.name.to_lowercase(), app.path.clone()));
         apps.dedup_by(|a, b| a.path == b.path);
         let strip = apps.iter().take(MAX_STRIP_APPS).cloned().map(SearchHit::App).collect();
-        Self { apps, strip }
+        Self { apps, strip, read_at: Some(std::time::Instant::now()) }
     }
 
     /// Read from macOS (nothing elsewhere).
@@ -33,6 +34,14 @@ impl RunningApps {
         return Self::new(crate::macos_running_apps::running_apps());
         #[cfg(not(target_os = "macos"))]
         Self::default()
+    }
+
+    /// AppKit enumerates and sorts the Dock apps on the UI thread. Share a
+    /// snapshot across a burst of keys, but always refresh on launcher open.
+    pub fn refresh_if_stale(&mut self) {
+        if self.read_at.is_none_or(|last| last.elapsed() >= std::time::Duration::from_secs(1)) {
+            *self = Self::read();
+        }
     }
 
     /// By bundle id, or by path (an app without one, or the same app found

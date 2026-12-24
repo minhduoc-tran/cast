@@ -16,14 +16,13 @@ use crate::search_scope_strings::ScopeStrings;
 use crate::web_search_strings::WebSearchStrings;
 use crate::ui_strings::UiStrings;
 
-/// Icons track the text size: 22pt next to the default 14pt names.
+/// Icons track the text size: 24pt next to the default 14pt names.
 pub fn row_icon_size(font_size: f32) -> f32 {
-    (font_size * 1.6).round()
+    (font_size * 1.7).round()
 }
 
 pub struct ResultRowProps<'a> {
     pub hit: &'a SearchHit,
-    pub is_selected: bool,
     /// The command waiting for its confirming second Enter, if any.
     pub armed_command: Option<CommandId>,
     /// The file waiting for its confirming second ⌃X (to the Trash), if any.
@@ -45,7 +44,6 @@ pub struct ResultRowProps<'a> {
 pub fn render_result_row(props: ResultRowProps<'_>) -> impl IntoElement {
     let ResultRowProps {
         hit,
-        is_selected,
         armed_command,
         armed_trash,
         web_engine,
@@ -67,6 +65,7 @@ pub fn render_result_row(props: ResultRowProps<'_>) -> impl IntoElement {
         SearchHit::Text(text) => {
             (cast_engine::text_title(text).into(), ClipboardStrings::for_language(strings.language).kind_text)
         }
+        SearchHit::OpenUrl(url) => (url.clone().into(), WebSearchStrings::for_language(strings.language).open_link),
         SearchHit::WebSearch(query) => {
             let web_strings = WebSearchStrings::for_language(strings.language);
             (web_strings.row_title(web_engine, query).into(), web_strings.row_kind)
@@ -110,9 +109,8 @@ pub fn render_result_row(props: ResultRowProps<'_>) -> impl IntoElement {
         .items_center()
         .gap_3()
         .px_3()
-        .py_2()
+        .h_full()
         .rounded_lg()
-        .when(is_selected, |row| row.bg(theme.row_selected_bg))
         .child(render_icon_with_running_dot(hit, is_running, icons, theme))
         .child(
             div()
@@ -146,8 +144,7 @@ fn render_icon_with_running_dot(
                 .left(px((size - DOT_SIZE) / 2.))
                 .size(px(DOT_SIZE))
                 .rounded_full()
-                .bg(theme.text_primary)
-                .opacity(0.75),
+                .bg(theme.text_primary),
         )
     })
 }
