@@ -4,7 +4,7 @@
 #
 # It runs on main, not on tags, so the Rust caches are main's: GitHub lets a tag read only its own caches and the
 # default branch's, so a cache saved by one tag was never seen by the next and every release compiled from scratch.
-# Tests and the app build run side by side; the release is published only when both pass.
+# Tests and the app build share one runner: free macOS arm64 runners are scarce, and two jobs had to wait for two.
 name: Release
 
 on:
@@ -26,7 +26,7 @@ jobs:
       tag: ${{ steps.check.outputs.tag }}
       new: ${{ steps.check.outputs.new }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - id: check
         env:
           GH_TOKEN: ${{ github.token }}
@@ -40,24 +40,17 @@ jobs:
             echo "new=true" >> "$GITHUB_OUTPUT"
           fi
 
-  test:
+  release:
     needs: version
     if: needs.version.outputs.new == 'true'
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - run: cargo test --workspace
 
-  build:
-    needs: version
-    if: needs.version.outputs.new == 'true'
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - name: Test
+        run: cargo test --workspace
 
       # The same certificate every release (a self-signed one, kept in the
       # repo's secrets), so macOS keeps Cast's permissions across updates.
@@ -88,23 +81,9 @@ jobs:
       - name: Build Cast.app
         run: scripts/bundle-macos-app.sh
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: cast-app
-          path: bundle/Cast-*.zip
-          retention-days: 3
-
-  publish:
-    needs: [version, test, build]
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: cast-app
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.version.outputs.tag }}
         run: |
-          gh release create "$TAG" Cast-*.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "Cast $TAG" --generate-notes
+          gh release create "$TAG" bundle/Cast-*.zip --target "$GITHUB_SHA" --title "Cast $TAG" --generate-notes
