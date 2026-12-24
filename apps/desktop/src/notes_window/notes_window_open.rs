@@ -30,13 +30,10 @@ impl NotesWindow {
             window_min_size: Some(size(px(MIN_SIZE.0), px(MIN_SIZE.1))),
             // The toolbar moves the window itself (see `render_toolbar_strip`).
             app_owns_titlebar_drag: true,
-            // See-through like the launcher where there is glass to put under it (see `macos_window_glass`).
+            // Keep the area around the expanding editor clear on every
+            // macOS version. window_fill draws a solid base without glass.
             #[cfg(target_os = "macos")]
-            macos_window_background: if crate::macos_window_glass::WindowGlass::is_supported() {
-                gpui::MacosWindowBackground::Transparent
-            } else {
-                gpui::MacosWindowBackground::Opaque
-            },
+            macos_window_background: gpui::MacosWindowBackground::Transparent,
             ..Default::default()
         };
         let (launcher_window, is_dark) = (setup.launcher_window, setup.theme.is_dark);
@@ -71,7 +68,7 @@ impl NotesWindow {
                 }
                 true
             });
-            crate::motion::present_with(window, cx, crate::motion::Entrance::Expand);
+            crate::motion::present_with(window, cx, crate::motion::Entrance::Notes);
         });
         Some(handle)
     }

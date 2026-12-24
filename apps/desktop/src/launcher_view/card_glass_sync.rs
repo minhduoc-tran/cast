@@ -62,10 +62,15 @@ impl LauncherView {
     pub(super) fn sync_card_glass(&self, window: &mut Window, cx: &mut Context<Self>) {
         #[cfg(target_os = "macos")]
         {
+            let target = self.card_surface();
+            // A query or mode change can arrive before the pill has finished
+            // opening. Never hide new results under the bar-height mask.
+            if target != CardSurface::BarOnly {
+                crate::macos_window_motion::finish_bar_reveal(window);
+            }
             let Some(glass_cards) = self.glass_cards.clone() else {
                 return;
             };
-            let target = self.card_surface();
             // Glass reuses the search view. Do not collapse it for a frame
             // when moving between results, settings and the emoji picker.
             if self.theme().is_glass && target != CardSurface::Home {

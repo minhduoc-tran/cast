@@ -7,10 +7,10 @@ use objc2::msg_send;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Bool};
 use objc2_core_graphics::CGColor;
-use objc2_foundation::{NSNumber, NSPoint, NSSize, NSString, NSValue};
+use objc2_foundation::{NSNumber, NSPoint, NSRect, NSString, NSValue};
 use objc2_quartz_core::{CABasicAnimation, CALayer, CAMediaTiming, CAMediaTimingFunction, CATransaction};
 
-use crate::macos_native_window::gpui_ns_view;
+use crate::macos_native_window::{gpui_ns_view, native_window};
 use crate::motion::Entrance;
 
 fn content_layer(window: &gpui::Window) -> Result<(Retained<CALayer>, bool), String> {
@@ -28,43 +28,72 @@ fn content_layer(window: &gpui::Window) -> Result<(Retained<CALayer>, bool), Str
     }
 }
 
-/// The zoom starts from this scale, not from nothing: the window is already almost its size and settles into
-/// it while it fades in, as Spotlight does.
-const ZOOM_FROM_SCALE: f64 = 0.94;
-const ZOOM_DURATION: f64 = 0.22;
+const BAR_MASK: &str = "cast.enter.bar";
+const SHEET_MASK: &str = "cast.enter.sheet";
 
-// The launcher may consist of only a search bar at the top of a much taller
-// transparent window. Keep the centre of the visible cards fixed during zoom:
-// at scale `from`, the layer sits that much of the way back from where a
-// zero-scale layer would have to be.
-fn start_position(
-    position: NSPoint,
-    anchor: NSPoint,
-    width: f64,
-    height: f64,
-    top: Option<f64>,
-    flipped: bool,
-    from: f64,
-) -> NSPoint {
-    let y = top.unwrap_or(height * 0.5);
-    let y = if flipped { y } else { height - y };
-    NSPoint::new(
-        position.x + (1. - from) * (0.5 - anchor.x) * width,
-        position.y + (1. - from) * (y - anchor.y * height),
-    )
+impl Entrance {
+    fn duration(self) -> f64 {
+        match self {
+            Self::Launcher { .. } => 0.30,
+            Self::Notes => 0.34,
+            Self::Utility => 0.22,
+        }
+    }
+
+    fn fade_duration(self) -> f64 {
+        match self {
+            Self::Notes => 0.19,
+            Self::Launcher { .. } | Self::Utility => 0.13,
+        }
+    }
+}
+
+fn clear_reveal(layer: &CALayer, only_bar: bool) {
+    if let Some(mask) = layer.mask()
+        && let Some(name) = mask.name().map(|name| name.to_string())
+        && (name == BAR_MASK || (!only_bar && name == SHEET_MASK))
+    {
+        // SAFETY: only detach the mask installed by reveal_width.
+        unsafe { layer.setMask(None) };
+    }
+}
+
+pub fn finish_bar_reveal(window: &gpui::Window) {
+    if let Ok((layer, _)) = content_layer(window) {
+        clear_reveal(&layer, true);
+    }
 }
 
 pub fn enter(window: &gpui::Window, reduced: bool, entrance: Entrance) -> Result<(), String> {
+    if !matches!(entrance, Entrance::Utility) {
+        // Avoid a second, system-provided entrance showing the full window
+        // around our animated content. Notes also has a native window frame.
+        let native = native_window(window)?;
+        const NS_WINDOW_ANIMATION_BEHAVIOR_NONE: isize = 2;
+        // SAFETY: this is GPUI's live NSWindow on the main thread.
+        unsafe {
+            let _: () = msg_send![native, setAnimationBehavior: NS_WINDOW_ANIMATION_BEHAVIOR_NONE];
+            if matches!(entrance, Entrance::Notes) {
+                let color = objc2::runtime::AnyClass::get(c"NSColor").ok_or("NSColor unavailable")?;
+                let clear: *mut AnyObject = msg_send![color, clearColor];
+                let _: () = msg_send![native, setOpaque: Bool::NO];
+                let _: () = msg_send![native, setBackgroundColor: clear];
+            }
+        }
+    }
     let (layer, flipped) = content_layer(window)?;
     // A titled Notes window has a frame view above its content view. Reveal
     // the traffic lights and title bar with the editor when their frames match.
     let layer = match entrance {
-        Entrance::Expand => layer
+        Entrance::Notes => layer
             .superlayer()
-            .filter(|parent| parent.bounds() == layer.frame() && parent.mask().is_none())
+            .filter(|parent| parent.bounds() == layer.frame())
             .unwrap_or(layer),
-        Entrance::Zoom { .. } => layer,
+        Entrance::Launcher { .. } | Entrance::Utility => layer,
     };
+    if matches!(entrance, Entrance::Launcher { .. }) {
+        clear_reveal(&layer, false);
+    }
     let scale_key = NSString::from_str("cast.enter.scale");
     let position_key = NSString::from_str("cast.enter.position");
     let fade_key = NSString::from_str("cast.enter.opacity");
@@ -77,7 +106,7 @@ pub fn enter(window: &gpui::Window, reduced: bool, entrance: Entrance) -> Result
     }
 
     let fade = CABasicAnimation::animationWithKeyPath(Some(&NSString::from_str("opacity")));
-    fade.setDuration(0.13);
+    fade.setDuration(entrance.fade_duration());
     fade.setTimingFunction(Some(&CAMediaTimingFunction::functionWithControlPoints(
         0.2, 0.55, 0.35, 1.,
     )));
@@ -94,87 +123,124 @@ pub fn enter(window: &gpui::Window, reduced: bool, entrance: Entrance) -> Result
         hold.setToValue(Some(&NSNumber::numberWithDouble(0.)));
     }
     layer.addAnimation_forKey(&hold, Some(&fade_key));
+    // Install the clip while the window is still transparent. Input during
+    // the warm-up can then release it before the animation starts.
+    let clip = match entrance {
+        Entrance::Launcher { bar } => launcher_mask(&layer, bar),
+        _ => None,
+    };
     window.on_next_frame(move |window, _| {
         window.on_next_frame(move |_, cx| {
             if cx.reduce_motion() {
                 layer.removeAnimationForKey(&fade_key);
+                clear_reveal(&layer, false);
                 return;
             }
+            CATransaction::begin();
+            CATransaction::setDisableActions(true);
             match entrance {
-                Entrance::Zoom { center_from_top } => zoom(&layer, flipped, center_from_top, &scale_key, &position_key),
-                Entrance::Expand => expand(&layer),
+                Entrance::Launcher { bar } => {
+                    if let Some(mask) = clip
+                        && layer.mask().is_some_and(|current| std::ptr::eq(&*current, &*mask))
+                    {
+                        // AppKit has now restored the one-point hidden window.
+                        mask.setFrame(reveal_frame(layer.bounds(), flipped, bar.map(|(height, _)| height)));
+                        reveal_width(&layer, &mask, entrance);
+                    }
+                }
+                Entrance::Notes | Entrance::Utility => apply_zoom(&layer, entrance, &scale_key, &position_key),
             }
             layer.addAnimation_forKey(&fade, Some(&fade_key));
+            CATransaction::commit();
         });
     });
     Ok(())
 }
 
-fn grow(path: &str, duration: f64) -> Retained<CABasicAnimation> {
+fn grow(path: &str, entrance: Entrance) -> Retained<CABasicAnimation> {
     let animation = CABasicAnimation::animationWithKeyPath(Some(&NSString::from_str(path)));
-    animation.setDuration(duration);
-    animation.setTimingFunction(Some(&CAMediaTimingFunction::functionWithControlPoints(
-        0.18, 0.72, 0.22, 1.,
-    )));
+    animation.setDuration(entrance.duration());
+    let timing = if !matches!(entrance, Entrance::Utility) {
+        // Ease into the first visible frames, then settle without overshoot.
+        CAMediaTimingFunction::functionWithControlPoints(0.22, 0.48, 0.24, 1.)
+    } else {
+        CAMediaTimingFunction::functionWithControlPoints(0.18, 0.72, 0.22, 1.)
+    };
+    animation.setTimingFunction(Some(&timing));
     animation
 }
 
-fn zoom(layer: &CALayer, flipped: bool, center_from_top: Option<f64>, scale_key: &NSString, position_key: &NSString) {
-    // The same timing curve for position compensates for AppKit's anchor point.
-    let size = layer.bounds().size;
-    let start = start_position(
-        layer.position(),
-        layer.anchorPoint(),
-        size.width,
-        size.height,
-        center_from_top,
-        flipped,
-        ZOOM_FROM_SCALE,
-    );
-    let zoom = grow("transform.scale", ZOOM_DURATION);
-    let position = grow("position", ZOOM_DURATION);
-    // SAFETY: scale takes a number and position a boxed CGPoint.
-    unsafe {
-        zoom.setFromValue(Some(&NSNumber::numberWithDouble(ZOOM_FROM_SCALE)));
-        position.setFromValue(Some(&NSValue::valueWithPoint(start)));
+// The search bar is at the top of an otherwise transparent, full-height
+// window. Include its padding so the native shadow is intact at the end.
+fn reveal_frame(mut bounds: NSRect, flipped: bool, bar_height: Option<f64>) -> NSRect {
+    if let Some(height) = bar_height {
+        let height = (height + 2. * f64::from(crate::launcher_layout::LAUNCHER_PADDING)).min(bounds.size.height);
+        if !flipped {
+            bounds.origin.y += bounds.size.height - height;
+        }
+        bounds.size.height = height;
     }
-    layer.addAnimation_forKey(&zoom, Some(scale_key));
-    layer.addAnimation_forKey(&position, Some(position_key));
+    bounds
 }
 
-// Grow an opaque mask from nothing around its default centre anchor, in width
-// and height at once. The window stays full size, so text and glass never
-// stretch and input geometry stays valid.
-fn expand(layer: &Retained<CALayer>) {
+fn launcher_mask(layer: &CALayer, bar: Option<(f64, f64)>) -> Option<Retained<CALayer>> {
     if layer.mask().is_some() {
-        return;
+        return None;
     }
     let mask = CALayer::layer();
+    mask.setName(Some(&NSString::from_str(if bar.is_some() { BAR_MASK } else { SHEET_MASK })));
     mask.setFrame(layer.bounds());
-    mask.setBackgroundColor(Some(&CGColor::new_generic_gray(1., 1.)));
-    let size = grow("bounds.size", 0.30);
-    // SAFETY: bounds.size takes a boxed CGSize. It ends at the mask's actual size.
-    unsafe { size.setFromValue(Some(&NSValue::valueWithSize(NSSize::new(0., 0.)))) };
+    if let Some((_, radius)) = bar {
+        mask.setCornerRadius(radius + f64::from(crate::launcher_layout::LAUNCHER_PADDING));
+    }
+    mask.setBackgroundColor(Some(&CGColor::new_generic_gray(0., 1.)));
+    // SAFETY: the independent mask is retained by its parent until cleanup.
+    unsafe { layer.setMask(Some(&mask)) };
+    Some(mask)
+}
+
+// Animate only the mask width about its default centre anchor. The content
+// remains at native resolution throughout, including app icons and text.
+fn reveal_width(layer: &Retained<CALayer>, mask: &Retained<CALayer>, entrance: Entrance) {
+    let width = grow("bounds.size.width", entrance);
+    // SAFETY: bounds.size.width is a scalar. The model holds the final width.
+    unsafe { width.setFromValue(Some(&NSNumber::numberWithDouble(0.))) };
     let cleanup = {
         let layer = layer.clone();
         let mask = mask.clone();
         RcBlock::new(move || {
             if layer.mask().is_some_and(|current| std::ptr::eq(&*current, &*mask)) {
-                // SAFETY: clear only our temporary mask so future resizes are unclipped.
+                // SAFETY: a subsequent open may already own a different mask.
                 unsafe { layer.setMask(None) };
             }
         })
     };
-    CATransaction::begin();
-    CATransaction::setDisableActions(true);
-    // SAFETY: the mask is an independent layer. Core Animation copies the
-    // completion block, which retains both layers until the reveal finishes.
+    // SAFETY: Core Animation copies the block until this transaction finishes.
+    unsafe { CATransaction::setCompletionBlock(Some(&cleanup)) };
+    mask.addAnimation_forKey(&width, Some(&NSString::from_str("cast.enter.width")));
+}
+
+fn zoom_origin(position: NSPoint, anchor: NSPoint, bounds: NSRect, from: f64) -> NSPoint {
+    NSPoint::new(
+        position.x + (1. - from) * (0.5 - anchor.x) * bounds.size.width,
+        position.y + (1. - from) * (0.5 - anchor.y) * bounds.size.height,
+    )
+}
+
+// Notes grows as one complete window on both axes. Position and scale use
+// the same curve to keep the centre fixed for any AppKit layer anchor.
+fn apply_zoom(layer: &CALayer, entrance: Entrance, scale_key: &NSString, position_key: &NSString) {
+    let from = if matches!(entrance, Entrance::Notes) { 0. } else { 0.94 };
+    let start = zoom_origin(layer.position(), layer.anchorPoint(), layer.bounds(), from);
+    let scale = grow("transform.scale", entrance);
+    let position = grow("position", entrance);
+    // SAFETY: scale takes a number and position a boxed CGPoint.
     unsafe {
-        CATransaction::setCompletionBlock(Some(&cleanup));
-        layer.setMask(Some(&mask));
+        scale.setFromValue(Some(&NSNumber::numberWithDouble(from)));
+        position.setFromValue(Some(&NSValue::valueWithPoint(start)));
     }
-    mask.addAnimation_forKey(&size, Some(&NSString::from_str("cast.enter.size")));
-    CATransaction::commit();
+    layer.addAnimation_forKey(&scale, Some(scale_key));
+    layer.addAnimation_forKey(&position, Some(position_key));
 }
 
 pub fn reveal_glass(layer: &CALayer, reduced: bool) {
@@ -201,24 +267,27 @@ pub fn reveal_glass(layer: &CALayer, reduced: bool) {
 mod tests {
     use super::*;
 
+    use objc2_foundation::NSSize;
+
     #[test]
-    fn bar_opens_in_place_in_either_coordinate_system() {
-        let origin = NSPoint::new(0., 0.);
-        let start = |flipped, from| start_position(origin, origin, 760., 500., Some(31.), flipped, from);
-        // From nothing, the corner anchor must sit on the bar's centre.
-        assert_eq!(start(true, 0.), NSPoint::new(380., 31.));
-        assert_eq!(start(false, 0.), NSPoint::new(380., 469.));
-        // From half size, half of that way; from full size, nowhere.
-        assert_eq!(start(true, 0.5), NSPoint::new(190., 15.5));
-        assert_eq!(start(false, 1.), origin);
+    fn launcher_reveals_at_full_bar_height_in_either_coordinate_system() {
+        let bounds = NSRect::new(NSPoint::new(0., 0.), NSSize::new(760., 512.));
+        let top = reveal_frame(bounds, true, Some(58.));
+        let bottom = reveal_frame(bounds, false, Some(58.));
+        assert_eq!(top.size, NSSize::new(760., 74.));
+        assert_eq!(bottom.size, top.size);
+        assert_eq!(top.origin.y, 0.);
+        assert_eq!(bottom.origin.y, 438.);
+        assert_eq!(reveal_frame(bounds, false, None), bounds);
     }
 
     #[test]
-    fn centered_anchor_needs_no_correction_for_full_windows() {
-        let position = NSPoint::new(380., 250.);
-        assert_eq!(
-            start_position(position, NSPoint::new(0.5, 0.5), 760., 500., None, false, ZOOM_FROM_SCALE),
-            position
-        );
+    fn notes_grow_about_the_window_centre_for_any_anchor() {
+        let origin = NSPoint::new(0., 0.);
+        let bounds = NSRect::new(origin, NSSize::new(1120., 680.));
+        let centre = NSPoint::new(560., 340.);
+        assert_eq!(zoom_origin(origin, origin, bounds, 0.), centre);
+        assert_eq!(zoom_origin(centre, NSPoint::new(0.5, 0.5), bounds, 0.), centre);
+        assert_eq!(zoom_origin(origin, origin, bounds, 1.), origin);
     }
 }

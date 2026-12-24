@@ -152,10 +152,11 @@ impl LauncherView {
         self.has_been_active_since_show = false;
         self.refresh_running_apps();
         self.restore_dismissed_search(window, cx);
-        let cards = self.card_rects_for(self.card_surface());
-        let bottom = cards.iter().map(|card| card.y + card.height).fold(0., f32::max);
-        let center = (crate::launcher_layout::LAUNCHER_PADDING + bottom) / 2.;
-        crate::motion::present_with(window, cx, crate::motion::Entrance::Zoom { center_from_top: Some(center.into()) });
+        let bar = (self.card_surface() == crate::launcher_layout::CardSurface::BarOnly).then(|| {
+            let theme = self.theme();
+            (theme.geometry.bar_height.into(), theme.search_radius().into())
+        });
+        crate::motion::present_with(window, cx, crate::motion::Entrance::Launcher { bar });
         window.focus(&self.query_input.focus_handle(cx), cx);
         self.rescan_files_if_stale(cx);
         self.refresh_browser_search(cx);

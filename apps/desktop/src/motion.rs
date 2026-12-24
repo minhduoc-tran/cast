@@ -7,15 +7,17 @@ use gpui::{Animation, AnimationExt, App, ElementId, IntoElement, Styled, Window}
 
 #[derive(Clone, Copy)]
 pub enum Entrance {
-    Zoom { center_from_top: Option<f64> },
+    /// Reveal horizontally. A standalone search bar keeps its rounded ends.
+    Launcher { bar: Option<(f64, f64)> },
+    Utility,
     /// Grows from its centre in all four directions (the Notes window).
-    Expand,
+    Notes,
 }
 
 /// New windows start hidden so the first visible frame already has
 /// the entrance applied. The launcher also uses this on every hotkey open.
 pub fn present(window: &mut Window, cx: &mut App) {
-    present_with(window, cx, Entrance::Zoom { center_from_top: None });
+    present_with(window, cx, Entrance::Utility);
 }
 
 pub fn present_with(window: &mut Window, cx: &mut App, entrance: Entrance) {
