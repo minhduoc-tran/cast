@@ -17,6 +17,7 @@ impl NotesWindow {
         let default_size = size(px(DEFAULT_SIZE.0), px(DEFAULT_SIZE.1));
         let bounds = setup.bounds.unwrap_or_else(|| Bounds::centered(None, default_size, cx));
         let options = WindowOptions {
+            show: !cfg!(target_os = "macos"),
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             titlebar: Some(TitlebarOptions {
                 title: Some(strings.title.into()),
@@ -70,8 +71,7 @@ impl NotesWindow {
                 }
                 true
             });
-            cx.activate(true);
-            window.activate();
+            crate::motion::present(window, cx);
         });
         Some(handle)
     }

@@ -322,6 +322,9 @@ impl Render for LauncherView {
             .on_action(cx.listener(|this, _: &NameBookmark, _, cx| this.start_bookmark_rename(cx)))
             .child(search_bar)
             .children(body);
-        crate::motion::reveal(root, "launcher-open").into_any_element()
+        // macOS animates the entire native content layer, including the glass.
+        #[cfg(not(target_os = "macos"))]
+        let root = crate::motion::reveal(root, "launcher-open");
+        root.into_any_element()
     }
 }

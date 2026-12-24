@@ -45,6 +45,7 @@ impl WelcomeWindow {
         let bounds = Bounds::centered(None, size(px(WIDTH), px(HEIGHT)), cx);
         #[allow(unused_mut)]
         let mut options = WindowOptions {
+            show: !cfg!(target_os = "macos"),
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             titlebar: None,
             is_resizable: false,
@@ -83,8 +84,7 @@ impl WelcomeWindow {
             setup_native_window(window, is_dark);
             #[cfg(not(target_os = "macos"))]
             let _ = is_dark;
-            cx.activate(true);
-            window.activate();
+            crate::motion::present(window, cx);
         });
         Some(handle)
     }

@@ -71,7 +71,10 @@ impl LauncherView {
             let view = cx.weak_entity();
             window.on_next_frame(move |_, cx| {
                 // Typing fast can change the surface again before this frame; re-check.
-                let still_wanted = view.upgrade().is_some_and(|view| view.read(cx).card_surface() == target);
+                let still_wanted = view.upgrade().is_some_and(|view| {
+                    let view = view.read(cx);
+                    view.is_visible && view.card_surface() == target
+                });
                 if still_wanted {
                     glass_cards.layout(&target_rects);
                 }

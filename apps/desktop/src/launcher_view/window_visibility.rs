@@ -135,8 +135,12 @@ impl LauncherView {
     }
 
     pub fn show_launcher(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        #[cfg(target_os = "macos")]
-        cx.set_reduce_motion(crate::macos_native_window::reduce_motion());
+        // AppKit can report activation and a reopen for the same invocation.
+        // Keep the entrance already in flight and the original paste target.
+        if self.is_visible && self.has_been_active_since_show && window.is_window_active() {
+            window.focus(&self.query_input.focus_handle(cx), cx);
+            return;
+        }
         self.notes_paste_target = self.notes_window.and_then(|notes| {
             notes.update(cx, |_, window, cx| {
                 window.focused(cx).filter(|_| window.is_window_active()).map(|focus| (notes, focus))
@@ -147,8 +151,7 @@ impl LauncherView {
         self.is_visible = true;
         self.has_been_active_since_show = false;
         self.restore_dismissed_search(window, cx);
-        cx.activate(true);
-        window.activate();
+        crate::motion::present(window, cx);
         window.focus(&self.query_input.focus_handle(cx), cx);
         self.rescan_files_if_stale(cx);
         self.refresh_browser_search(cx);
@@ -157,7 +160,11 @@ impl LauncherView {
         // Glass only once the cards it sits under have been drawn.
         let view = cx.weak_entity();
         window.on_next_frame(move |window, cx| {
-            let _ = view.update(cx, |view, cx| view.sync_card_glass(window, cx));
+            let _ = view.update(cx, |view, cx| {
+                if view.is_visible {
+                    view.sync_card_glass(window, cx);
+                }
+            });
         });
     }
 

@@ -116,6 +116,7 @@ impl CameraWindow {
         };
         #[allow(unused_mut)]
         let mut options = WindowOptions {
+            show: !cfg!(target_os = "macos"),
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             titlebar: None,
             is_resizable: true,
@@ -163,8 +164,7 @@ impl CameraWindow {
         let _ = handle.update(cx, |view, window, cx| {
             #[cfg(target_os = "macos")]
             setup_native_window(window);
-            cx.activate(true);
-            window.activate();
+            crate::motion::present(window, cx);
             view.start(window, cx);
         });
         Some(handle)

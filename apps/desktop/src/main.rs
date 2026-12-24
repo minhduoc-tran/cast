@@ -72,6 +72,8 @@ mod macos_glass_backdrop;
 #[cfg(target_os = "macos")]
 mod macos_window_glass;
 #[cfg(target_os = "macos")]
+mod macos_window_motion;
+#[cfg(target_os = "macos")]
 mod macos_hud_panel;
 #[cfg(target_os = "macos")]
 mod macos_login_item;
@@ -162,6 +164,7 @@ fn open_launcher_window(cx: &mut App) {
 
     #[allow(unused_mut)]
     let mut options = WindowOptions {
+        show: !cfg!(target_os = "macos"),
         window_bounds: Some(WindowBounds::Windowed(bounds)),
         titlebar: None,
         // A non-activating panel on every Space, like Spotlight's: it comes up
