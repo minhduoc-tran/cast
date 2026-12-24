@@ -56,6 +56,7 @@ pub fn notes_key_bindings() -> Vec<KeyBinding> {
         KeyBinding::new("cmd-[", HistoryBack, context),
         KeyBinding::new("cmd-]", HistoryForward, context),
         KeyBinding::new("cmd-f", FocusSearch, context),
+        KeyBinding::new("cmd-v", gpui_ce_elements::editable_text::actions::Paste, context),
         // Only the chord: a stray ⌫ in the list must not trash a note.
         KeyBinding::new("cmd-backspace", DeleteNote, context),
         KeyBinding::new("up", SelectPrevious, context),

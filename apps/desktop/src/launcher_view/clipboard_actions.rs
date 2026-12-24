@@ -36,6 +36,10 @@ impl LauncherView {
         matches!(self.mode, LauncherMode::Clipboard { .. })
     }
 
+    pub(super) fn can_paste(&self) -> bool {
+        self.has_global_hotkey() || self.notes_paste_target.is_some()
+    }
+
     /// The clipboard hotkey or the "Clipboard History" command.
     pub(super) fn open_clipboard_history(&mut self, via_hotkey: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.close_settings(window, cx);
@@ -153,8 +157,6 @@ impl LauncherView {
         self.paste_or_announce_copy(paste, window, cx);
     }
 
-    /// Once the pasteboard holds what was picked (a clip, an emoji): hide,
-    /// then type ⌘V into the app in front (`paste`) or just say "Copied".
     /// Enter (`paste`) or ⌘Enter on an emoji or an answer: put `text` on the
     /// pasteboard, hide, then type ⌘V into the app in front when pasting.
     /// `false` if the pasteboard refused the write.
@@ -176,11 +178,28 @@ impl LauncherView {
 
     pub(super) fn paste_or_announce_copy(&mut self, paste: bool, window: &mut Window, cx: &mut Context<Self>) {
         let strings = ClipboardStrings::for_language(self.settings.language);
-        // Without a hotkey, hiding quits: nothing would be left to paste.
-        let paste = paste && self.has_global_hotkey();
+        let paste = paste && self.can_paste();
+        let notes_target = self.notes_paste_target.take();
         self.hide_launcher(window, cx);
         if !paste {
             self.show_hud(strings.hud_copied, cx);
+            return;
+        }
+        // Waiting for another PID would time out inside Cast. Send Paste to
+        // the same field only if it still has focus in the same window.
+        if let Some((notes, focus)) = notes_target {
+            let pasted = notes.update(cx, |_, window, cx| {
+                use gpui_ce_elements::editable_text::actions::Paste;
+                window.activate();
+                if !focus.is_focused(window) || !window.is_action_available_in(&Paste, &focus) {
+                    return false;
+                }
+                window.dispatch_action(Box::new(Paste), cx);
+                true
+            });
+            if !pasted.unwrap_or(false) {
+                self.show_hud(strings.hud_copied, cx);
+            }
             return;
         }
         #[cfg(target_os = "macos")]

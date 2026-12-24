@@ -5,7 +5,7 @@
 use std::ops::Range;
 
 use cast_notes::toggle_task;
-use gpui::{Context, MouseButton, Window, div, prelude::*, px, svg};
+use gpui::{AnimationExt, Context, MouseButton, SpringAnimation, Window, div, prelude::*, px, spring, svg};
 
 use super::NotesWindow;
 use super::notes_icons::{EYE, PENCIL, SPLIT_VIEW};
@@ -59,17 +59,40 @@ impl NotesWindow {
     pub(super) fn render_mode_control(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let (theme, strings) = (&self.theme, self.strings());
         let labels = [strings.mode_edit, strings.mode_split, strings.mode_preview];
-        div().flex().items_center().p(px(2.)).gap(px(2.)).rounded(px(7.)).bg(theme.row_selected_bg).children(
-            EditorMode::ALL.into_iter().zip(labels).map(|(mode, label)| {
+        let button_width = 30.;
+        let gap = 2.;
+        let target = gap + (button_width + gap) * self.editor_mode as u8 as f32;
+        let indicator = div()
+            .absolute()
+            .top(px(gap))
+            .w(px(button_width))
+            .h(px(24.))
+            .rounded(px(5.))
+            .bg(theme.solid(theme.panel_bg))
+            .with_spring("editor-mode-indicator", SpringAnimation::new(spring(820., 56., 1.)).to(target), |pill, x| {
+                pill.left(px(x))
+            });
+        div()
+            .relative()
+            .flex()
+            .items_center()
+            .p(px(gap))
+            .gap(px(gap))
+            .rounded(px(7.))
+            .bg(theme.row_selected_bg)
+            .child(indicator)
+            .children(EditorMode::ALL.into_iter().zip(labels).map(|(mode, label)| {
                 let active = self.editor_mode == mode;
                 let tooltip = TextTooltip::new(label, Some("⌘E".into()), theme);
                 div()
                     .id(label)
-                    .px(px(7.))
-                    .py(px(4.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .w(px(button_width))
+                    .h(px(24.))
                     .rounded(px(5.))
                     .cursor_pointer()
-                    .when(active, |button| button.bg(theme.solid(theme.panel_bg)))
                     // Not the toolbar's window move.
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .on_click(cx.listener(move |this, _, window, cx| this.set_editor_mode(mode, window, cx)))
@@ -79,8 +102,7 @@ impl NotesWindow {
                     } else {
                         theme.text_muted
                     }))
-            }),
-        )
+            }))
     }
 
     /// Changes how the note shows; the keys go where they still have a field.
@@ -88,9 +110,7 @@ impl NotesWindow {
         self.editor_mode = mode;
         self.reset_quick_insert();
         if mode.shows_text() {
-            if mode == EditorMode::Edit {
-                self.focus_editor(window, cx);
-            }
+            self.focus_editor(window, cx);
         } else {
             window.focus(&self.focus, cx);
         }

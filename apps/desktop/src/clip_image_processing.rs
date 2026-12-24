@@ -1,4 +1,4 @@
-//! Turning a copied image (PNG or TIFF bytes off the pasteboard) into a
+//! Turning a copied image (PNG, JPEG or TIFF bytes off the pasteboard) into a
 //! history clip: the full image as PNG, plus a small preview for the panels.
 //! Decoding and encoding a screenshot takes a few hundred ms, so this runs on
 //! a background thread.
@@ -20,14 +20,7 @@ const MAX_DECODE_BYTES: u64 = 400 * 1024 * 1024;
 
 /// `None` if the bytes are not an image the decoder knows, or too big.
 pub fn prepare_clip_image(bytes: &[u8]) -> Option<ClipImage> {
-    let mut limits = image::Limits::default();
-    limits.max_image_width = Some(MAX_SIDE);
-    limits.max_image_height = Some(MAX_SIDE);
-    limits.max_alloc = Some(MAX_DECODE_BYTES);
-    let mut reader = image::ImageReader::new(Cursor::new(bytes)).with_guessed_format().ok()?;
-    reader.limits(limits);
-    let format = reader.format()?;
-    let decoded = reader.decode().ok()?;
+    let (format, decoded) = decode_clip_image(bytes)?;
     // A PNG is kept as copied; anything else is re-encoded once.
     let png: Arc<[u8]> = if format == ImageFormat::Png { bytes.into() } else { encode_png(&decoded)?.into() };
     // A small image is its own preview (shared, not stored twice).
@@ -37,6 +30,23 @@ pub fn prepare_clip_image(bytes: &[u8]) -> Option<ClipImage> {
         Arc::clone(&png)
     };
     Some(ClipImage { png, preview_png, width: decoded.width(), height: decoded.height() })
+}
+
+/// A validated full-size PNG for Notes, without a history thumbnail.
+pub fn attachment_png(bytes: Vec<u8>) -> Option<Vec<u8>> {
+    let (format, decoded) = decode_clip_image(&bytes)?;
+    if format == ImageFormat::Png { Some(bytes) } else { encode_png(&decoded) }
+}
+
+fn decode_clip_image(bytes: &[u8]) -> Option<(ImageFormat, DynamicImage)> {
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(MAX_SIDE);
+    limits.max_image_height = Some(MAX_SIDE);
+    limits.max_alloc = Some(MAX_DECODE_BYTES);
+    let mut reader = image::ImageReader::new(Cursor::new(bytes)).with_guessed_format().ok()?;
+    reader.limits(limits);
+    let format = reader.format()?;
+    Some((format, reader.decode().ok()?))
 }
 
 fn encode_png(image: &DynamicImage) -> Option<Vec<u8>> {

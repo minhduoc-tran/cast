@@ -31,12 +31,13 @@ const MAX_IMAGE_DATA_BYTES: usize = 96 * 1024 * 1024;
 const FILE_URL_TYPE: &str = "public.file-url";
 const PNG_TYPE: &str = "public.png";
 const TIFF_TYPE: &str = "public.tiff";
+const IMAGE_TYPES: [&str; 3] = [PNG_TYPE, "public.jpeg", TIFF_TYPE];
 const TEXT_TYPE: &str = "public.utf8-plain-text";
 
 /// What the pasteboard holds, as the history wants it.
 pub enum PasteboardClip {
     Text(String),
-    /// Encoded image bytes (PNG or TIFF; the decoder tells them apart).
+    /// Encoded image bytes (the decoder tells the formats apart).
     Image(Vec<u8>),
 }
 
@@ -61,47 +62,63 @@ pub fn change_count() -> Option<isize> {
 /// checked might belong to the previous copy (a secret could slip through);
 /// the next poll reads the new one properly.
 pub fn read_clip(max_text_bytes: usize) -> Option<PasteboardClip> {
-    let before = change_count()?;
-    let clip = read_clip_once(max_text_bytes)?;
-    (change_count() == Some(before)).then_some(clip)
+    read_pasteboard(Some(max_text_bytes))
 }
 
-fn read_clip_once(max_text_bytes: usize) -> Option<PasteboardClip> {
-    autoreleasepool(|_| {
+/// A deliberate paste. Only passive history capture applies the privacy
+/// filters and text limit. Neither path records the other's reads.
+pub fn read_for_paste() -> Option<PasteboardClip> {
+    read_pasteboard(None)
+}
+
+fn read_pasteboard(history_limit: Option<usize>) -> Option<PasteboardClip> {
+    let before = change_count()?;
+    let clip = autoreleasepool(|_| {
         let pasteboard = general_pasteboard()?;
         let types = pasteboard_types(pasteboard);
-        if types.iter().any(|kind| PRIVATE_TYPES.contains(&kind.as_str()) || kind == FILE_URL_TYPE) {
+        let has = |wanted: &str| types.iter().any(|kind| kind == wanted);
+        if history_limit.is_some()
+            && (has(FILE_URL_TYPE) || types.iter().any(|kind| PRIVATE_TYPES.contains(&kind.as_str())))
+        {
             return None;
         }
-        let has = |wanted: &str| types.iter().any(|kind| kind == wanted);
-        // Text first: spreadsheet cells and rich text come with a picture of
-        // themselves too, and the text is what the user meant to copy.
-        if has(TEXT_TYPE) {
-            let text = NSString::from_str(TEXT_TYPE);
-            // SAFETY: returns an autoreleased NSString or nil.
-            let string: *mut AnyObject = unsafe { msg_send![pasteboard, stringForType: &*text] };
-            if string.is_null() {
-                return None;
-            }
-            // UTF-16 units: each is at least one UTF-8 byte, so this never
-            // rejects a text that would fit.
-            // SAFETY: `length` on a non-nil NSString.
-            let utf16_len: usize = unsafe { msg_send![string, length] };
-            if utf16_len > max_text_bytes {
-                return None;
-            }
-            return ns_string_to_rust(string).map(PasteboardClip::Text);
-        }
-        // PNG before TIFF: same pixels, a fraction of the bytes.
-        for image_type in [PNG_TYPE, TIFF_TYPE] {
-            if has(image_type)
-                && let Some(bytes) = data_for_type(pasteboard, image_type)
-            {
-                return Some(PasteboardClip::Image(bytes));
+
+        // For explicit paste let AppKit perform string conversions even
+        // when the app that copied the text didn't advertise UTF-8.
+        let mut text = None;
+        if has(TEXT_TYPE) || history_limit.is_none() {
+            // SAFETY: stringForType returns nil or a live autoreleased NSString.
+            let string: *mut AnyObject =
+                unsafe { msg_send![pasteboard, stringForType: &*NSString::from_str(TEXT_TYPE)] };
+            if !string.is_null() {
+                if let Some(limit) = history_limit {
+                    // SAFETY: length on a live NSString. UTF-16 units are a lower bound on UTF-8 bytes.
+                    let utf16_len: usize = unsafe { msg_send![string, length] };
+                    if utf16_len > limit {
+                        return None;
+                    }
+                }
+                text = ns_string_to_rust(string).filter(|s| !s.is_empty());
             }
         }
-        None
-    })
+        // Keep text from rich documents and spreadsheets. Copy Image in
+        // a browser can also advertise the source URL as plain text.
+        let url_only = has("public.url")
+            && text.as_deref().is_some_and(|s| {
+                (s.starts_with("https://") || s.starts_with("http://")) && !s.contains(char::is_whitespace)
+            });
+        if (text.is_none() || url_only) && !has(FILE_URL_TYPE) {
+            for kind in IMAGE_TYPES {
+                if has(kind)
+                    && let Some(bytes) = data_for_type(pasteboard, kind)
+                {
+                    return Some(PasteboardClip::Image(bytes));
+                }
+            }
+        }
+        text.map(PasteboardClip::Text)
+    })?;
+    (change_count() == Some(before)).then_some(clip)
 }
 
 /// Puts `text` on the pasteboard; returns the new change count (so the

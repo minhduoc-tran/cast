@@ -64,6 +64,7 @@ mod delete_dialog_view;
 mod trash_banner;
 mod note_list_header;
 mod note_meta_row;
+mod note_paste;
 mod note_metadata_actions;
 mod nav_counts;
 mod nav_section_buttons;
@@ -108,6 +109,7 @@ use notes_window_chrome::hand_back;
 /// What the launcher hands the window as it opens.
 pub struct NotesSetup {
     pub store: NoteStore,
+    pub library_dir: std::path::PathBuf,
     /// Where the window was when it last closed; centred the first time.
     pub bounds: Option<Bounds<Pixels>>,
     /// Whether the navigation column was hidden when it last closed.
@@ -150,6 +152,8 @@ struct OpenNote {
 pub struct NotesWindow {
     launcher_window: WindowHandle<LauncherView>,
     store: NoteStore,
+    library_dir: std::path::PathBuf,
+    paste_error: Option<gpui::Task<()>>,
     /// The last edited first, as the list shows them.
     notes: Vec<NoteEntry>,
     notebooks: Vec<StoredNotebook>,
@@ -259,6 +263,8 @@ impl NotesWindow {
         let mut this = Self {
             launcher_window: setup.launcher_window,
             store: setup.store,
+            library_dir: setup.library_dir,
+            paste_error: None,
             notes: notes.into_iter().map(NoteEntry::new).collect(),
             notebooks,
             nav_counts: RefCell::new(None),

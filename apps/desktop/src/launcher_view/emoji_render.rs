@@ -31,7 +31,7 @@ impl LauncherView {
             catalog: &picker.catalog,
             grid: &picker.grid,
             selected_cell: self.selected_index,
-            can_paste: self.has_global_hotkey(),
+            can_paste: self.can_paste(),
             theme,
             emoji_strings: EmojiStrings::for_language(self.settings.language),
             clip_strings: ClipboardStrings::for_language(self.settings.language),

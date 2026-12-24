@@ -198,6 +198,8 @@ pub struct LauncherView {
     _clipboard_watch: Task<()>,
     /// Waits for the previous app to come back, then types ⌘V.
     _paste_task: Option<Task<()>>,
+    /// The focused field when the launcher was invoked from our own Notes window.
+    notes_paste_target: Option<(gpui::WindowHandle<crate::notes_window::NotesWindow>, FocusHandle)>,
     /// `Open Camera`'s window, while open (see `camera_window`).
     camera_window: Option<gpui::WindowHandle<crate::camera_window::CameraWindow>>,
     /// The camera's events and photos (made on first use), and what each
@@ -383,6 +385,7 @@ impl LauncherView {
             last_pasteboard_change: None,
             _clipboard_watch: Self::start_clipboard_watch(cx),
             _paste_task: None,
+            notes_paste_target: None,
             camera_window: None,
             camera_events: None,
             pending_photos: Default::default(),

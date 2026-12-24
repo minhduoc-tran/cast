@@ -30,20 +30,20 @@ impl LauncherView {
             }
             self.notes_window = None;
         }
-        let folder = self.settings_path.as_deref().and_then(Path::parent);
-        let paths = folder.map(|folder| (folder.join(NOTES_FILE_NAME), folder.join(LEGACY_NOTES_FILE_NAME)));
-        let store = match paths.as_ref().map(|(library, legacy)| NoteStore::open_importing(library, legacy)) {
-            Some(Ok(store)) => store,
-            failed => {
-                if let Some(Err(error)) = failed {
-                    eprintln!("cast: could not open the notes: {error}");
-                }
+        let Some(folder) = self.settings_path.as_deref().and_then(Path::parent).map(Path::to_owned) else {
+            return self.show_hud(NotesStrings::for_language(self.settings.language).open_failed, cx);
+        };
+        let store = match NoteStore::open_importing(&folder.join(NOTES_FILE_NAME), &folder.join(LEGACY_NOTES_FILE_NAME)) {
+            Ok(store) => store,
+            Err(error) => {
+                eprintln!("cast: could not open the notes: {error}");
                 return self.show_hud(NotesStrings::for_language(self.settings.language).open_failed, cx);
             }
         };
         self.put_launcher_away(false, window, cx);
         let setup = NotesSetup {
             store,
+            library_dir: folder,
             bounds: self.notes_window_bounds,
             nav_collapsed: self.notes_nav_collapsed,
             list_collapsed: self.notes_list_collapsed,

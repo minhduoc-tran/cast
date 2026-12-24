@@ -15,6 +15,7 @@ pub struct NotesStrings {
     pub conflicted_copy: &'static str,
     /// The editor's text while the note is empty.
     pub editor_placeholder: &'static str,
+    pub paste_image_failed: &'static str,
     /// No note at all / none matching the search.
     pub no_notes: &'static str,
     pub no_results: &'static str,
@@ -172,6 +173,7 @@ static ENGLISH: NotesStrings = NotesStrings {
     untitled: "Untitled",
     conflicted_copy: "(conflicted copy)",
     editor_placeholder: "Start typing…",
+    paste_image_failed: "Couldn’t insert the image. Paste it again in the open note.",
     no_notes: "No Notes",
     no_results: "No Results",
     new_note_tooltip: "New Note",
@@ -294,6 +296,7 @@ static VIETNAMESE: NotesStrings = NotesStrings {
     untitled: "Chưa có tiêu đề",
     conflicted_copy: "(bản xung đột)",
     editor_placeholder: "Bắt đầu gõ…",
+    paste_image_failed: "Chưa chèn được ảnh. Hãy dán lại vào ghi chú đang mở.",
     no_notes: "Không có ghi chú",
     no_results: "Không có kết quả",
     new_note_tooltip: "Ghi chú mới",

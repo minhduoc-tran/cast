@@ -91,7 +91,7 @@ impl LauncherView {
                 visible_rows,
                 armed_command: self.armed_command,
                 armed_trash: self.armed_trash.as_deref(),
-                can_paste: self.has_global_hotkey(),
+                can_paste: self.can_paste(),
                 empty_message,
                 web_engine: &web_engine,
                 aliases: self.engine.aliases(),
@@ -114,7 +114,7 @@ impl LauncherView {
                     app_icons,
                     is_trash_armed: hit.as_file().is_some_and(|file| self.armed_trash.as_ref() == Some(&file.path)),
                     is_bookmarked: self.engine.bookmarks().contains(hit),
-                    can_paste: self.has_global_hotkey(),
+                    can_paste: self.can_paste(),
                     language: self.settings.language,
                     theme,
                 })
@@ -217,8 +217,22 @@ impl Render for LauncherView {
             None
         };
 
+        let panel_id = match self.mode {
+            _ if self.is_settings_open => "settings",
+            LauncherMode::Search if self.is_expanded => "results",
+            LauncherMode::Search => "home",
+            LauncherMode::Clipboard { .. } => "clipboard",
+            LauncherMode::Emoji => "emoji",
+            LauncherMode::Files => "files",
+            LauncherMode::Aliases => "aliases",
+        };
+        let body = body.map(|content| {
+            let panel = div().flex().flex_col().flex_1().min_h_0().child(content);
+            crate::motion::reveal(panel, panel_id)
+        });
+
         // No background here: only the cards are visible (see launcher_layout).
-        div()
+        let root = div()
             .key_context(LAUNCHER_KEY_CONTEXT)
             .size_full()
             .flex()
@@ -307,7 +321,7 @@ impl Render for LauncherView {
             .on_action(cx.listener(|this, _: &ToggleBookmark, window, cx| this.toggle_selected_bookmark(window, cx)))
             .on_action(cx.listener(|this, _: &NameBookmark, _, cx| this.start_bookmark_rename(cx)))
             .child(search_bar)
-            .children(body)
-            .into_any_element()
+            .children(body);
+        crate::motion::reveal(root, "launcher-open").into_any_element()
     }
 }

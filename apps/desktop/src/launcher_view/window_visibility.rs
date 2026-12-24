@@ -135,6 +135,13 @@ impl LauncherView {
     }
 
     pub fn show_launcher(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        #[cfg(target_os = "macos")]
+        cx.set_reduce_motion(crate::macos_native_window::reduce_motion());
+        self.notes_paste_target = self.notes_window.and_then(|notes| {
+            notes.update(cx, |_, window, cx| {
+                window.focused(cx).filter(|_| window.is_window_active()).map(|focus| (notes, focus))
+            }).ok().flatten()
+        });
         // Back to full size before anything is drawn (see `hide_launcher`).
         self.restore_window_size(window);
         self.is_visible = true;
@@ -187,6 +194,7 @@ impl LauncherView {
             return;
         }
         self.is_visible = false;
+        self.notes_paste_target = None;
         self.hide_all_glass();
         cx.notify();
 

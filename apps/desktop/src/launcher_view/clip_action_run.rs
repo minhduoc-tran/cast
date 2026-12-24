@@ -11,7 +11,7 @@ use crate::clip_action_menu::{ClipAction, ClipActionMenu};
 impl LauncherView {
     fn clip_actions(&self) -> &'static [ClipAction] {
         let is_text = self.selected_clip().is_some_and(|entry| !entry.content.is_image());
-        ClipAction::all(self.has_global_hotkey(), is_text)
+        ClipAction::all(self.can_paste(), is_text)
     }
 
     pub(super) fn selected_clip(&self) -> Option<&ClipEntry> {

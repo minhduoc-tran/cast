@@ -168,7 +168,7 @@ pub fn render_settings_panel(props: SettingsPanelProps<'_>, cx: &mut Context<Lau
         // A click on the card is not a click "outside" (which hides the launcher).
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .child(tabs)
-        .child(body)
+        .child(crate::motion::reveal(body, ("settings-tab-body", props.tab as usize)))
         .child(footer)
 }
 

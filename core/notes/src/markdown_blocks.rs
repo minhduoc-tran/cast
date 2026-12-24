@@ -17,6 +17,8 @@ pub struct SpanStyle {
     pub italic: bool,
     pub strike: bool,
     pub code: bool,
+    /// The span is the alt text of an image, with its source in `link`.
+    pub image: bool,
 }
 
 /// A run of text with one style and maybe a link. A soft line break is a

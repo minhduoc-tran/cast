@@ -38,7 +38,7 @@ impl NotesWindow {
                 if trashed {
                     caret.alpha = 0.;
                 }
-                div()
+                let column = div()
                 .flex_1()
                 .min_h_0()
                 .flex()
@@ -92,8 +92,13 @@ impl NotesWindow {
                         })
                         .when(self.editor_mode == EditorMode::Split, |row| row.child(column_divider(theme)))
                         .when(self.editor_mode.shows_preview(), |row| row.child(self.render_note_preview(open, cx))),
-                )
-                .into_any_element()
+                );
+                let mode = match self.editor_mode {
+                    EditorMode::Edit => "note-edit",
+                    EditorMode::Split => "note-split",
+                    EditorMode::Preview => "note-read",
+                };
+                crate::motion::reveal(column, (mode, open.id as u64)).into_any_element()
             }
             None => div()
                 .flex_1()
@@ -106,7 +111,11 @@ impl NotesWindow {
         };
 
         let quick_insert = self.render_quick_insert(window, cx);
-        div().flex_1().min_w_0().h_full().flex().flex_col().child(toolbar).child(body).children(quick_insert)
+        div().flex_1().min_w_0().h_full().flex().flex_col().child(toolbar)
+            .when(self.paste_error.is_some(), |pane| {
+                pane.child(div().px(px(32.)).text_color(theme.danger).child(strings.paste_image_failed))
+            })
+            .child(body).children(quick_insert)
     }
 
     /// The note's Markdown, rendered, in a column of its own; parsed once per
@@ -126,6 +135,7 @@ impl NotesWindow {
             let open_note = view.clone();
             render_preview(
                 &blocks,
+                &self.library_dir,
                 theme,
                 self.strings().alert_titles,
                 diagrams.clone(),
@@ -151,6 +161,6 @@ impl NotesWindow {
             .track_focus(&self.preview_focus)
             .on_mouse_down(gpui::MouseButton::Left, cx.listener(Self::on_preview_press))
             .on_key_down(cx.listener(|this, event, _, cx| this.on_preview_key(event, cx)))
-            .child(content)
+            .child(gpui::image_cache(gpui::retain_all(("note-images", open.id as u64))).w_full().child(content))
     }
 }

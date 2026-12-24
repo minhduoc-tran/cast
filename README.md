@@ -96,6 +96,10 @@ save as you type.
 Notes are Markdown. `⌘E` cycles between Edit, Split (text and preview side by
 side) and Preview.
 
+Use `⌘V` in Edit or Split to paste text or a copied image. Cast inserts a
+Markdown image at the cursor and shows it in Split and Preview. You can also
+open Clipboard History from Notes and press Enter on a clip.
+
 - **`/` commands**: type `/` for headings 1–4, bulleted, numbered and todo
   lists, code, quote, divider, table, alerts, a Mermaid diagram, a link, a
   link to another note (`[[`) and today's date.
@@ -222,6 +226,9 @@ Change them in Settings (`⌘,`), or edit the file by hand and run
 Next to it: bookmarks in `bookmarks.db`, notes in `notes-library.db`. The first
 time, notes are imported from `notes.db`, which is left untouched so older Cast
 versions keep working (notes made afterwards stay in the new file only).
+Pasted images are saved as PNGs in `note-images/` beside `notes-library.db`.
+Back up both together. Removing an image link or deleting a note keeps the
+file, since other notes may still link to it.
 
 ## Build from source
 

@@ -17,7 +17,7 @@ pub(crate) struct InlineCollector {
     bold: u32,
     italic: u32,
     strike: u32,
-    links: Vec<String>,
+    links: Vec<(String, bool)>,
 }
 
 impl InlineCollector {
@@ -38,8 +38,8 @@ impl InlineCollector {
         *counter = counter.saturating_sub(1);
     }
 
-    pub fn open_link(&mut self, url: &str) {
-        self.links.push(url.to_owned());
+    pub fn open_link(&mut self, url: &str, image: bool) {
+        self.links.push((url.to_owned(), image));
     }
 
     pub fn close_link(&mut self) {
@@ -67,8 +67,9 @@ impl InlineCollector {
         if text.is_empty() {
             return;
         }
-        let style = SpanStyle { bold: self.bold > 0, italic: self.italic > 0, strike: self.strike > 0, code };
-        let link = self.links.last().cloned();
+        let image = self.links.last().is_some_and(|(_, image)| *image);
+        let style = SpanStyle { bold: self.bold > 0, italic: self.italic > 0, strike: self.strike > 0, code, image };
+        let link = self.links.last().map(|(url, _)| url.clone());
         match self.spans.last_mut() {
             Some(last) if last.style == style && last.link == link => last.text.push_str(text),
             _ => self.spans.push(InlineSpan { text: text.to_owned(), style, link }),

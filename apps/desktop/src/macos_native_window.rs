@@ -7,6 +7,17 @@ use objc2::runtime::{AnyClass, AnyObject, Bool};
 use objc2_foundation::{NSPoint, NSRect, NSSize, NSString};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
+/// GPUI respects its reduce-motion flag but doesn't read it from AppKit.
+pub fn reduce_motion() -> bool {
+    let Some(class) = AnyClass::get(c"NSWorkspace") else { return false };
+    // SAFETY: called on the main thread, sharedWorkspace is owned by AppKit.
+    unsafe {
+        let workspace: *mut AnyObject = msg_send![class, sharedWorkspace];
+        let reduced: Bool = msg_send![workspace, accessibilityDisplayShouldReduceMotion];
+        reduced.as_bool()
+    }
+}
+
 /// The NSView GPUI renders into (its Metal-backed view).
 pub fn gpui_ns_view(window: &gpui::Window) -> Result<*mut AnyObject, String> {
     // Fully qualified: gpui's inherent `Window::window_handle()` shadows the trait method.

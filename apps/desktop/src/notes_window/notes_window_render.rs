@@ -21,6 +21,11 @@ impl Render for NotesWindow {
             .text_color(theme.text_primary)
             .text_size(theme.text_body())
             .when_some(theme.font_family.clone(), |root, family| root.font_family(family))
+            .capture_action(cx.listener(|this, _: &gpui_ce_elements::editable_text::actions::Paste, window, cx| {
+                if this.paste_into_note(window, cx) {
+                    cx.stop_propagation();
+                }
+            }))
             .capture_action(cx.listener(|this, _: &Escape, window, cx| {
                 // The "/" menu closes first.
                 if this.quick_insert_visible(window, cx) {

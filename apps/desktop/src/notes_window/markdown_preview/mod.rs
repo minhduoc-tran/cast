@@ -38,6 +38,7 @@ type OpenNote = Rc<dyn Fn(i64, &mut Window, &mut App)>;
 /// What every block renderer shares: the theme, the task callback and an id source.
 pub(super) struct PreviewCx {
     pub theme: LauncherTheme,
+    library_dir: std::path::PathBuf,
     /// Where mermaid blocks get their rendered diagrams.
     pub diagrams: DiagramLookup,
     on_toggle_task: ToggleTask,
@@ -98,6 +99,7 @@ impl PreviewCx {
 /// Its texts register with `selection`, which the caller's mouse and key handlers drive.
 pub(super) fn render_preview(
     blocks: &[Block],
+    library_dir: &std::path::Path,
     theme: &LauncherTheme,
     alert_titles: [&'static str; 5],
     diagrams: DiagramLookup,
@@ -113,6 +115,7 @@ pub(super) fn render_preview(
     selection.begin_render();
     let cx = PreviewCx {
         theme: theme.clone(),
+        library_dir: library_dir.to_owned(),
         diagrams,
         on_toggle_task,
         on_open_note,

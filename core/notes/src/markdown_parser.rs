@@ -98,7 +98,8 @@ impl Builder {
             Tag::Emphasis => self.inline.enter(Mark::Italic),
             Tag::Strong => self.inline.enter(Mark::Bold),
             Tag::Strikethrough => self.inline.enter(Mark::Strike),
-            Tag::Link { dest_url, .. } | Tag::Image { dest_url, .. } => self.inline.open_link(&dest_url),
+            Tag::Link { dest_url, .. } => self.inline.open_link(&dest_url, false),
+            Tag::Image { dest_url, .. } => self.inline.open_link(&dest_url, true),
             _ => {}
         }
     }

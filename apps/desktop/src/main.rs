@@ -48,6 +48,7 @@ mod launcher_view;
 mod list_wheel_scroll;
 mod local_clock;
 mod memory_relief;
+mod motion;
 mod notes_strings;
 mod notes_window;
 #[cfg(target_os = "macos")]
@@ -129,6 +130,8 @@ fn main() {
 }
 
 fn open_launcher_window(cx: &mut App) {
+    #[cfg(target_os = "macos")]
+    cx.set_reduce_motion(macos_native_window::reduce_motion());
     cx.bind_keys(default_bindings().as_keybindings(Some(DEFAULT_INPUT_CONTEXT)));
     cx.bind_keys([
         KeyBinding::new("cmd-,", ToggleSettings, Some(LAUNCHER_KEY_CONTEXT)),

@@ -38,7 +38,7 @@ impl LauncherView {
         let on_delete = Rc::new(move |id, _: &mut gpui::Window, cx: &mut gpui::App| {
             let _ = view.update(cx, |this, cx| this.delete_clip(id, cx));
         });
-        let can_paste = self.has_global_hotkey();
+        let can_paste = self.can_paste();
         let bookmark = selected.and_then(|entry| match &entry.content {
             ClipContent::Text(text) => self.engine.bookmarks().get_text(text),
             ClipContent::Image(_) => None,

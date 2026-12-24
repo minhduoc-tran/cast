@@ -5,8 +5,8 @@ use std::ops::Range;
 
 use cast_notes::{InlineSpan, SpanStyle, note_link_target};
 use gpui::{
-    AnyElement, FontStyle, FontWeight, HighlightStyle, InteractiveText, IntoElement, StrikethroughStyle,
-    UnderlineStyle, px, rgb_to_hsla,
+    AnyElement, FontStyle, FontWeight, HighlightStyle, InteractiveText, IntoElement, ObjectFit, ParentElement,
+    StrikethroughStyle, Styled, StyledImage, UnderlineStyle, div, img, px, rgb_to_hsla,
 };
 
 use super::PreviewCx;
@@ -75,6 +75,40 @@ fn highlight_of(style: &SpanStyle, linked: bool, theme: &LauncherTheme) -> Highl
 
 /// `spans` as a block of wrapping text; a click on a link opens it (a note link, in this window).
 pub(super) fn inline_text(spans: &[InlineSpan], cx: &PreviewCx) -> AnyElement {
+    let mut start = 0;
+    let mut column = div().flex().flex_col().gap(px(6.)).w_full();
+    for (index, span) in spans.iter().enumerate() {
+        if !span.style.image {
+            continue;
+        }
+        let Some(path) =
+            span.link.as_deref().and_then(|url| super::super::note_paste::attachment_path(&cx.library_dir, url))
+        else {
+            continue;
+        };
+        if start < index {
+            column = column.child(text_run(&spans[start..index], cx));
+        }
+        let alt = span.text.clone();
+        column = column.child(
+            img(path)
+                .max_w_full()
+                .max_h(px(480.))
+                .object_fit(ObjectFit::Contain)
+                .with_fallback(move || div().child(alt.clone()).into_any_element()),
+        );
+        start = index + 1;
+    }
+    if start == 0 {
+        return text_run(spans, cx);
+    }
+    if start < spans.len() {
+        column = column.child(text_run(&spans[start..], cx));
+    }
+    column.into_any_element()
+}
+
+fn text_run(spans: &[InlineSpan], cx: &PreviewCx) -> AnyElement {
     let layout = layout_inline(spans);
     let highlights = layout
         .runs
