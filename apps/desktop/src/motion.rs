@@ -8,7 +8,8 @@ use gpui::{Animation, AnimationExt, App, ElementId, IntoElement, Styled, Window}
 #[derive(Clone, Copy)]
 pub enum Entrance {
     Zoom { center_from_top: Option<f64> },
-    ExpandWidth,
+    /// Grows from its centre in all four directions (the Notes window).
+    Expand,
 }
 
 /// New windows start hidden so the first visible frame already has

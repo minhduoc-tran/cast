@@ -7,7 +7,7 @@ use objc2::msg_send;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Bool};
 use objc2_core_graphics::CGColor;
-use objc2_foundation::{NSNumber, NSPoint, NSString, NSValue};
+use objc2_foundation::{NSNumber, NSPoint, NSSize, NSString, NSValue};
 use objc2_quartz_core::{CABasicAnimation, CALayer, CAMediaTiming, CAMediaTimingFunction, CATransaction};
 
 use crate::macos_native_window::gpui_ns_view;
@@ -28,8 +28,15 @@ fn content_layer(window: &gpui::Window) -> Result<(Retained<CALayer>, bool), Str
     }
 }
 
+/// The zoom starts from this scale, not from nothing: the window is already almost its size and settles into
+/// it while it fades in, as Spotlight does.
+const ZOOM_FROM_SCALE: f64 = 0.94;
+const ZOOM_DURATION: f64 = 0.22;
+
 // The launcher may consist of only a search bar at the top of a much taller
-// transparent window. Keep the centre of the visible cards fixed during zoom.
+// transparent window. Keep the centre of the visible cards fixed during zoom:
+// at scale `from`, the layer sits that much of the way back from where a
+// zero-scale layer would have to be.
 fn start_position(
     position: NSPoint,
     anchor: NSPoint,
@@ -37,12 +44,13 @@ fn start_position(
     height: f64,
     top: Option<f64>,
     flipped: bool,
+    from: f64,
 ) -> NSPoint {
     let y = top.unwrap_or(height * 0.5);
     let y = if flipped { y } else { height - y };
     NSPoint::new(
-        position.x + (0.5 - anchor.x) * width,
-        position.y + y - anchor.y * height,
+        position.x + (1. - from) * (0.5 - anchor.x) * width,
+        position.y + (1. - from) * (y - anchor.y * height),
     )
 }
 
@@ -51,7 +59,7 @@ pub fn enter(window: &gpui::Window, reduced: bool, entrance: Entrance) -> Result
     // A titled Notes window has a frame view above its content view. Reveal
     // the traffic lights and title bar with the editor when their frames match.
     let layer = match entrance {
-        Entrance::ExpandWidth => layer
+        Entrance::Expand => layer
             .superlayer()
             .filter(|parent| parent.bounds() == layer.frame() && parent.mask().is_none())
             .unwrap_or(layer),
@@ -94,7 +102,7 @@ pub fn enter(window: &gpui::Window, reduced: bool, entrance: Entrance) -> Result
             }
             match entrance {
                 Entrance::Zoom { center_from_top } => zoom(&layer, flipped, center_from_top, &scale_key, &position_key),
-                Entrance::ExpandWidth => expand_width(&layer),
+                Entrance::Expand => expand(&layer),
             }
             layer.addAnimation_forKey(&fade, Some(&fade_key));
         });
@@ -102,9 +110,9 @@ pub fn enter(window: &gpui::Window, reduced: bool, entrance: Entrance) -> Result
     Ok(())
 }
 
-fn grow(path: &str) -> Retained<CABasicAnimation> {
+fn grow(path: &str, duration: f64) -> Retained<CABasicAnimation> {
     let animation = CABasicAnimation::animationWithKeyPath(Some(&NSString::from_str(path)));
-    animation.setDuration(0.30);
+    animation.setDuration(duration);
     animation.setTimingFunction(Some(&CAMediaTimingFunction::functionWithControlPoints(
         0.18, 0.72, 0.22, 1.,
     )));
@@ -112,7 +120,6 @@ fn grow(path: &str) -> Retained<CABasicAnimation> {
 }
 
 fn zoom(layer: &CALayer, flipped: bool, center_from_top: Option<f64>, scale_key: &NSString, position_key: &NSString) {
-    // Animate the scalar directly: a zero-scale transform matrix is singular.
     // The same timing curve for position compensates for AppKit's anchor point.
     let size = layer.bounds().size;
     let start = start_position(
@@ -122,30 +129,32 @@ fn zoom(layer: &CALayer, flipped: bool, center_from_top: Option<f64>, scale_key:
         size.height,
         center_from_top,
         flipped,
+        ZOOM_FROM_SCALE,
     );
-    let zoom = grow("transform.scale");
-    let position = grow("position");
+    let zoom = grow("transform.scale", ZOOM_DURATION);
+    let position = grow("position", ZOOM_DURATION);
     // SAFETY: scale takes a number and position a boxed CGPoint.
     unsafe {
-        zoom.setFromValue(Some(&NSNumber::numberWithDouble(0.)));
+        zoom.setFromValue(Some(&NSNumber::numberWithDouble(ZOOM_FROM_SCALE)));
         position.setFromValue(Some(&NSValue::valueWithPoint(start)));
     }
     layer.addAnimation_forKey(&zoom, Some(scale_key));
     layer.addAnimation_forKey(&position, Some(position_key));
 }
 
-// Widen an opaque mask around its default centre anchor. The window stays
-// full size, so text and glass never stretch and input geometry stays valid.
-fn expand_width(layer: &Retained<CALayer>) {
+// Grow an opaque mask from nothing around its default centre anchor, in width
+// and height at once. The window stays full size, so text and glass never
+// stretch and input geometry stays valid.
+fn expand(layer: &Retained<CALayer>) {
     if layer.mask().is_some() {
         return;
     }
     let mask = CALayer::layer();
     mask.setFrame(layer.bounds());
     mask.setBackgroundColor(Some(&CGColor::new_generic_gray(1., 1.)));
-    let width = grow("bounds.size.width");
-    // SAFETY: bounds.size.width is scalar. End at the mask's actual width.
-    unsafe { width.setFromValue(Some(&NSNumber::numberWithDouble(0.))) };
+    let size = grow("bounds.size", 0.30);
+    // SAFETY: bounds.size takes a boxed CGSize. It ends at the mask's actual size.
+    unsafe { size.setFromValue(Some(&NSValue::valueWithSize(NSSize::new(0., 0.)))) };
     let cleanup = {
         let layer = layer.clone();
         let mask = mask.clone();
@@ -164,7 +173,7 @@ fn expand_width(layer: &Retained<CALayer>) {
         CATransaction::setCompletionBlock(Some(&cleanup));
         layer.setMask(Some(&mask));
     }
-    mask.addAnimation_forKey(&width, Some(&NSString::from_str("cast.enter.width")));
+    mask.addAnimation_forKey(&size, Some(&NSString::from_str("cast.enter.size")));
     CATransaction::commit();
 }
 
@@ -195,16 +204,20 @@ mod tests {
     #[test]
     fn bar_opens_in_place_in_either_coordinate_system() {
         let origin = NSPoint::new(0., 0.);
-        let start = |flipped| start_position(origin, origin, 760., 500., Some(31.), flipped);
-        assert_eq!(start(true), NSPoint::new(380., 31.));
-        assert_eq!(start(false), NSPoint::new(380., 469.));
+        let start = |flipped, from| start_position(origin, origin, 760., 500., Some(31.), flipped, from);
+        // From nothing, the corner anchor must sit on the bar's centre.
+        assert_eq!(start(true, 0.), NSPoint::new(380., 31.));
+        assert_eq!(start(false, 0.), NSPoint::new(380., 469.));
+        // From half size, half of that way; from full size, nowhere.
+        assert_eq!(start(true, 0.5), NSPoint::new(190., 15.5));
+        assert_eq!(start(false, 1.), origin);
     }
 
     #[test]
     fn centered_anchor_needs_no_correction_for_full_windows() {
         let position = NSPoint::new(380., 250.);
         assert_eq!(
-            start_position(position, NSPoint::new(0.5, 0.5), 760., 500., None, false),
+            start_position(position, NSPoint::new(0.5, 0.5), 760., 500., None, false, ZOOM_FROM_SCALE),
             position
         );
     }
