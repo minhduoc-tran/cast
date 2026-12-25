@@ -36,20 +36,19 @@ impl DiagramLookup {
         Self { cache, palette, missing: Rc::default() }
     }
 
-    /// Renders `source` now, on this thread, for a diagram whose node was just dropped: its new
-    /// text then never shows as code while it renders, and the rendering of `replaces` stays up
-    /// until the new one is decoded.
-    pub(in crate::notes_window) fn render_now(&self, source: &str, replaces: &str, cx: &mut gpui::App) {
-        let previous = match locked(&self.cache).get(DiagramKey::new(replaces, self.palette)) {
-            Some(DiagramState::Ready(diagram)) => Some(diagram.image),
-            _ => None,
-        };
+    /// Renders and decodes `source` now, on this thread, for a diagram whose node was just
+    /// dropped: the new drawing is on screen the next frame, never the code while it renders nor
+    /// the old drawing while gpui decodes the new one.
+    pub(in crate::notes_window) fn render_now(&self, source: &str, cx: &mut gpui::App) {
         let state = match render_diagram(source.trim(), self.palette) {
-            Ok(diagram) => DiagramState::Ready(Diagram { previous, ..diagram }),
+            Ok(diagram) => {
+                let decoded = diagram.image.to_image_data(cx.svg_renderer()).ok();
+                DiagramState::Ready(Diagram { decoded, ..diagram })
+            }
             Err(message) => DiagramState::Failed(message.into()),
         };
-        if let Some(image) = locked(&self.cache).put(DiagramKey::new(source, self.palette), state) {
-            image.remove_asset(cx);
+        if let Some(dropped) = locked(&self.cache).put(DiagramKey::new(source, self.palette), state) {
+            free(dropped, cx);
         }
     }
 
@@ -78,8 +77,8 @@ impl DiagramLookup {
                 let dropped = locked(&cache).put(key, state);
                 // Free what gpui decoded from a rendering the cache let go.
                 cx.update(|app| {
-                    if let Some(image) = dropped {
-                        image.remove_asset(app);
+                    if let Some(dropped) = dropped {
+                        free(dropped, app);
                     }
                 });
                 let _ = view.update(cx, |_, cx| cx.notify());
@@ -87,4 +86,16 @@ impl DiagramLookup {
             .detach();
         }
     }
+}
+
+/// Frees what gpui holds for a rendering the cache let go: its decoded image and, for one
+/// decoded at a drop, its texture. Deferred so the window being drawn or handling an event is
+/// back in place and gives up the texture too.
+fn free(diagram: Diagram, cx: &mut gpui::App) {
+    cx.defer(move |cx| {
+        diagram.image.remove_asset(cx);
+        if let Some(decoded) = diagram.decoded {
+            cx.drop_image(decoded, None);
+        }
+    });
 }

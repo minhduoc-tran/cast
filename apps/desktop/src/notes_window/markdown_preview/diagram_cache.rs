@@ -50,8 +50,9 @@ pub(super) struct Diagram {
     pub nodes: Arc<[(String, [f32; 4])]>,
     /// The diagram's own units across and down the image, to turn a drag into a node shift.
     pub units: (f32, f32),
-    /// After a drag, the rendering this one replaces: shown until gpui has decoded this one.
-    pub previous: Option<Arc<gpui::Image>>,
+    /// After a drop, `image` already decoded, so the new drawing shows on the very next frame
+    /// instead of the old one lingering while gpui decodes it.
+    pub decoded: Option<Arc<gpui::RenderImage>>,
 }
 
 /// Where a diagram stands.
@@ -81,15 +82,15 @@ impl DiagramCache {
         Some(state.clone())
     }
 
-    /// Records `state` for `key`, dropping the least recently used entry when full. Returns the
-    /// image of a dropped rendering, so the caller can free what gpui decoded from it.
-    pub fn put(&mut self, key: DiagramKey, state: DiagramState) -> Option<Arc<gpui::Image>> {
+    /// Records `state` for `key`, dropping the least recently used entry when full. Returns a
+    /// dropped rendering, so the caller can free what gpui decoded from it.
+    pub fn put(&mut self, key: DiagramKey, state: DiagramState) -> Option<Diagram> {
         self.clock += 1;
         let mut dropped = None;
         if !self.entries.contains_key(&key) && self.entries.len() >= CAPACITY {
             let oldest = self.entries.iter().min_by_key(|(_, (_, stamp))| *stamp).map(|(key, _)| *key);
             if let Some((DiagramState::Ready(diagram), _)) = oldest.and_then(|oldest| self.entries.remove(&oldest)) {
-                dropped = Some(diagram.image);
+                dropped = Some(diagram);
             }
         }
         self.entries.insert(key, (state, self.clock));

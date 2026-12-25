@@ -42,14 +42,13 @@ pub(super) fn mermaid_block(source: &str, cx: &PreviewCx) -> AnyElement {
 
 /// The image, a grab area over each movable node, and the outline of the node being dragged.
 fn diagram_frame(source: &str, diagram: &Diagram, cx: &PreviewCx) -> impl IntoElement {
-    let picture = img(diagram.image.clone()).size_full().object_fit(ObjectFit::Contain);
-    // Just after a drop: the old drawing until the new one is decoded, not a blank.
-    let picture = match diagram.previous.clone() {
-        Some(previous) => picture.with_loading(move || {
-            img(previous.clone()).size_full().object_fit(ObjectFit::Contain).into_any_element()
-        }),
-        None => picture,
-    };
+    // Just after a drop the drawing comes already decoded, so it shows without a frame's wait.
+    let picture = match diagram.decoded.clone() {
+        Some(decoded) => img(decoded),
+        None => img(diagram.image.clone()),
+    }
+    .size_full()
+    .object_fit(ObjectFit::Contain);
     // Where the image is on screen, for turning a drag in pixels into a move in the diagram.
     let image_bounds = Rc::new(Cell::new(Bounds::default()));
     let record = image_bounds.clone();

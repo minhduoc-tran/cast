@@ -25,7 +25,7 @@ impl NotesWindow {
         let shift = shifts.entry(node).or_insert((0., 0.));
         *shift = (shift.0 + dx, shift.1 + dy);
         let moved = with_node_shifts(&source, &shifts);
-        DiagramLookup::new(DiagramPalette::for_theme(&self.theme), cx).render_now(&moved, &source, cx);
+        DiagramLookup::new(DiagramPalette::for_theme(&self.theme), cx).render_now(&moved, cx);
         // Refused (no change) while an input method holds marked text.
         open.input.update(cx, |input, cx| input.edit_range(start..start + source.len(), &moved, cx));
         open.preview.replace(None);

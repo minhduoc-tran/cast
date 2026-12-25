@@ -20,12 +20,24 @@ fn palette(colors: DiagramPalette) -> Theme {
     let mut theme = if colors.dark { Theme::dark() } else { Theme::modern() };
     theme.background = "none".to_string();
     theme.line_color = format!("#{:06x}", colors.line);
+    theme.sequence_actor_line = theme.line_color.clone();
     if colors.dark {
-        // The dark theme's lifelines and label boxes nearly vanish on a dark window.
-        theme.sequence_actor_line = "#9aa0a6".to_string();
+        // The dark theme's label boxes nearly vanish on a dark window.
         theme.edge_label_background = "#2c2f36".to_string();
     }
     theme
+}
+
+/// The renderer draws sequence lifelines as hairlines (a fixed 0.5 wide, the only lines that
+/// thin), which vanish once scaled down. Redraws them as dashed accent lines, a little fainter
+/// than the message arrows so those still read first.
+fn bolder_lifelines(svg: String, theme: &Theme) -> String {
+    let hairline = format!("stroke=\"{}\" stroke-width=\"0.5\"/>", theme.sequence_actor_line);
+    let lifeline = format!(
+        "stroke=\"{}\" stroke-width=\"1.5\" stroke-dasharray=\"6 4\" stroke-opacity=\"0.7\"/>",
+        theme.sequence_actor_line
+    );
+    svg.replace(&hairline, &lifeline)
 }
 
 /// Renders `source` or says in one line why it cannot. Runs on a background thread. The layout
@@ -47,9 +59,9 @@ fn draw(source: &str, colors: DiagramPalette) -> Result<Diagram, String> {
     }
     let units = (size.viewbox_width.max(1.), size.viewbox_height.max(1.));
     let nodes = if has_movable_nodes(&layout) { node_boxes(&layout, units.0, units.1) } else { Vec::new() };
-    let svg = render_svg(&layout, &theme, &layout_config);
+    let svg = bolder_lifelines(render_svg(&layout, &theme, &layout_config), &theme);
     let image = Arc::new(Image::from_bytes(ImageFormat::Svg, svg.into_bytes()));
-    Ok(Diagram { image, width: size.width, height: size.height, nodes: nodes.into(), units, previous: None })
+    Ok(Diagram { image, width: size.width, height: size.height, nodes: nodes.into(), units, decoded: None })
 }
 
 /// The error text on a single line (a message can span several).
@@ -85,6 +97,14 @@ mod tests {
         assert!(diagram.width > 20. && diagram.height > 20.);
         assert!(!diagram.image.bytes().is_empty());
         assert!(std::str::from_utf8(diagram.image.bytes()).unwrap().starts_with("<svg"));
+    }
+
+    #[test]
+    fn lifelines_are_dashed_accent_lines() {
+        let diagram = render_diagram("sequenceDiagram\n    A->>B: hi", DARK).expect("renders");
+        let svg = std::str::from_utf8(diagram.image.bytes()).unwrap();
+        assert!(!svg.contains("stroke-width=\"0.5\""));
+        assert!(svg.contains("stroke=\"#4f8cff\" stroke-width=\"1.5\" stroke-dasharray=\"6 4\""));
     }
 
     #[test]
