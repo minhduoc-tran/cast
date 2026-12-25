@@ -84,6 +84,7 @@ pub struct UiStrings {
     pub notice_save_failed: &'static str,
     pub notice_settings_file_invalid: &'static str,
     theme_light: &'static str,
+    theme_glass_light: &'static str,
     size_small: &'static str,
     size_medium: &'static str,
     size_large: &'static str,
@@ -118,6 +119,7 @@ impl UiStrings {
             ThemeId::TokyoNight => "Tokyo Night",
             ThemeId::Light => self.theme_light,
             ThemeId::Glass => "Glass",
+            ThemeId::GlassLight => self.theme_glass_light,
         }
     }
 }
@@ -203,6 +205,7 @@ const VIETNAMESE: UiStrings = UiStrings {
     notice_save_failed: "Không lưu được file cài đặt.",
     notice_settings_file_invalid: "File cài đặt bị lỗi: đang dùng mặc định, bản cũ đã sao lưu sang config.toml.bak.",
     theme_light: "Sáng",
+    theme_glass_light: "Glass sáng",
     size_small: "Nhỏ",
     size_medium: "Vừa",
     size_large: "Lớn",
@@ -281,6 +284,7 @@ const ENGLISH: UiStrings = UiStrings {
     notice_save_failed: "Couldn't save the settings file.",
     notice_settings_file_invalid: "The settings file is invalid: using defaults; the old one was backed up to config.toml.bak.",
     theme_light: "Light",
+    theme_glass_light: "Glass Light",
     size_small: "Small",
     size_medium: "Medium",
     size_large: "Large",

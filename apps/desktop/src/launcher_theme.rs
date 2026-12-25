@@ -6,7 +6,7 @@
 
 use std::ops::RangeInclusive;
 
-use cast_config::{LauncherSettings, ThemeId};
+use cast_config::LauncherSettings;
 use gpui::{Pixels, Rgba, SharedString, px};
 
 use crate::launcher_layout::LauncherGeometry;
@@ -80,7 +80,7 @@ impl LauncherTheme {
             .filter(|name| !name.is_empty() && *name != "system-ui")
             .map(|name| SharedString::from(name.to_owned()));
 
-        let is_glass = settings.theme == ThemeId::Glass;
+        let is_glass = settings.theme.is_glass();
         let geometry = LauncherGeometry::for_size(overrides.size.unwrap_or_default());
         Self {
             is_dark: preset.is_dark,
@@ -156,7 +156,7 @@ fn clamp_to(value: f32, range: RangeInclusive<f32>) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use cast_config::AppearanceOverrides;
+    use cast_config::{AppearanceOverrides, ThemeId};
 
     #[test]
     fn no_overrides_means_the_preset() {
@@ -200,7 +200,7 @@ mod tests {
             };
             let theme = LauncherTheme::resolve(&settings);
             assert_eq!(theme.panel_bg, Rgba::new(0.1, 0.3, 0.5, 0.65));
-            if id == ThemeId::Glass {
+            if id.is_glass() {
                 assert_eq!(theme.search_radius() * 2., theme.geometry.bar_height);
                 assert_eq!(theme.geometry.running_app_icon_size, 32.);
             } else {

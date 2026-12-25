@@ -184,11 +184,25 @@ pub enum ThemeId {
     Light,
     /// A single translucent search surface over native macOS Liquid Glass.
     Glass,
+    /// `glass-light` in config.toml: Glass with a white veil and dark text.
+    GlassLight,
 }
 
 impl ThemeId {
-    pub const ALL: [ThemeId; 6] =
-        [ThemeId::Midnight, ThemeId::Graphite, ThemeId::Aurora, ThemeId::TokyoNight, ThemeId::Light, ThemeId::Glass];
+    pub const ALL: [ThemeId; 7] = [
+        ThemeId::Midnight,
+        ThemeId::Graphite,
+        ThemeId::Aurora,
+        ThemeId::TokyoNight,
+        ThemeId::Light,
+        ThemeId::Glass,
+        ThemeId::GlassLight,
+    ];
+
+    /// The Liquid Glass themes: one pill-shaped search surface instead of cards.
+    pub fn is_glass(self) -> bool {
+        matches!(self, ThemeId::Glass | ThemeId::GlassLight)
+    }
 }
 
 #[cfg(test)]
@@ -205,6 +219,9 @@ mod tests {
     fn glass_theme_is_read_from_toml() {
         let settings: LauncherSettings = toml::from_str("theme = \"glass\"").unwrap();
         assert_eq!(settings.theme, ThemeId::Glass);
+        let settings: LauncherSettings = toml::from_str("theme = \"glass-light\"").unwrap();
+        assert_eq!(settings.theme, ThemeId::GlassLight);
+        assert!(settings.theme.is_glass());
     }
 
     #[test]

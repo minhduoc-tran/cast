@@ -112,5 +112,20 @@ pub fn theme_preset(theme: ThemeId) -> ThemePreset {
             danger: rgb(0xff8581),
             glass_alpha: 0.0,
         },
+        // Glass with a white veil: the native glass stays neutral, a milky white layer over it
+        // gives dark labels and a soft blue selection a steady base over dark windows.
+        ThemeId::GlassLight => ThemePreset {
+            is_dark: false,
+            tint: [1., 1., 1.],
+            tint_opacity: 0.72,
+            text: [0.067, 0.075, 0.094],
+            text_muted: rgba(0x1f2330a6),
+            panel_border: rgba(0x0000001f),
+            row_selected_bg: rgba(0x0a6cff33),
+            accent: rgb(0x0a6cff),
+            badge_bg: rgba(0xffffffb3),
+            danger: rgb(0xd92d20),
+            glass_alpha: 0.0,
+        },
     }
 }
