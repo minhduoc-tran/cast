@@ -16,6 +16,7 @@
 //! button) just closes.
 
 mod code_syntax_colors;
+mod diagram_node_move_actions;
 mod editor_mode;
 mod follow_launcher_appearance;
 mod markdown_editor_style;
@@ -141,6 +142,8 @@ struct OpenNote {
     preview: RefCell<Option<Rc<Vec<Block>>>>,
     /// What is selected in the preview (see `markdown_preview::PreviewSelection`).
     preview_selection: Rc<markdown_preview::PreviewSelection>,
+    /// The preview's diagram node being dragged (see `markdown_preview::DiagramDrag`).
+    diagram_drag: Rc<markdown_preview::DiagramDrag>,
     /// A field changed since the note was last saved (see `note_flush_saving`).
     dirty: bool,
     /// The timer that saves it once typing pauses.

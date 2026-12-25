@@ -8,18 +8,34 @@ use std::sync::Arc;
 /// Most diagrams kept; the least recently shown one goes first.
 const CAPACITY: usize = 32;
 
-/// What identifies one rendering: the diagram text and whether the dark palette was used.
+/// The window's colours a diagram is drawn in: the dark or light palette, and the line colour
+/// (the theme's accent, `0xRRGGBB`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(in crate::notes_window) struct DiagramPalette {
+    pub dark: bool,
+    pub line: u32,
+}
+
+impl DiagramPalette {
+    pub fn for_theme(theme: &crate::launcher_theme::LauncherTheme) -> Self {
+        let channel = |value: f32| (value.clamp(0., 1.) * 255.).round() as u32;
+        let accent = theme.accent;
+        Self { dark: theme.is_dark, line: channel(accent.red) << 16 | channel(accent.green) << 8 | channel(accent.blue) }
+    }
+}
+
+/// What identifies one rendering: the diagram text and the palette used.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(super) struct DiagramKey {
     source_hash: u64,
-    dark: bool,
+    palette: DiagramPalette,
 }
 
 impl DiagramKey {
-    pub fn new(source: &str, dark: bool) -> Self {
+    pub fn new(source: &str, palette: DiagramPalette) -> Self {
         let mut hasher = DefaultHasher::new();
         source.trim().hash(&mut hasher);
-        Self { source_hash: hasher.finish(), dark }
+        Self { source_hash: hasher.finish(), palette }
     }
 }
 
@@ -29,6 +45,13 @@ pub(super) struct Diagram {
     pub image: Arc<gpui::Image>,
     pub width: f32,
     pub height: f32,
+    /// The nodes that can be dragged, by id, each box as fractions (left, top, width, height)
+    /// of the image.
+    pub nodes: Arc<[(String, [f32; 4])]>,
+    /// The diagram's own units across and down the image, to turn a drag into a node shift.
+    pub units: (f32, f32),
+    /// After a drag, the rendering this one replaces: shown until gpui has decoded this one.
+    pub previous: Option<Arc<gpui::Image>>,
 }
 
 /// Where a diagram stands.
@@ -83,22 +106,26 @@ impl DiagramCache {
 mod tests {
     use super::*;
 
+    const PALETTE: DiagramPalette = DiagramPalette { dark: false, line: 0 };
+
     fn failed(text: &str) -> DiagramState {
         DiagramState::Failed(text.into())
     }
 
     #[test]
     fn the_key_depends_on_the_source_and_the_theme_but_not_surrounding_blank_lines() {
-        let light = DiagramKey::new("flowchart TD\n A-->B", false);
-        assert_eq!(light, DiagramKey::new("\nflowchart TD\n A-->B\n\n", false));
-        assert_ne!(light, DiagramKey::new("flowchart TD\n A-->C", false));
-        assert_ne!(light, DiagramKey::new("flowchart TD\n A-->B", true));
+        let palette = |dark, line| DiagramPalette { dark, line };
+        let light = DiagramKey::new("flowchart TD\n A-->B", palette(false, 1));
+        assert_eq!(light, DiagramKey::new("\nflowchart TD\n A-->B\n\n", palette(false, 1)));
+        assert_ne!(light, DiagramKey::new("flowchart TD\n A-->C", palette(false, 1)));
+        assert_ne!(light, DiagramKey::new("flowchart TD\n A-->B", palette(true, 1)));
+        assert_ne!(light, DiagramKey::new("flowchart TD\n A-->B", palette(false, 2)));
     }
 
     #[test]
     fn a_stored_state_is_found_again() {
         let mut cache = DiagramCache::default();
-        let key = DiagramKey::new("a", false);
+        let key = DiagramKey::new("a", PALETTE);
         assert!(cache.get(key).is_none());
         cache.put(key, DiagramState::Pending);
         assert!(matches!(cache.get(key), Some(DiagramState::Pending)));
@@ -109,7 +136,7 @@ mod tests {
     #[test]
     fn the_least_recently_used_entry_goes_when_full() {
         let mut cache = DiagramCache::default();
-        let key = |n: usize| DiagramKey::new(&n.to_string(), false);
+        let key = |n: usize| DiagramKey::new(&n.to_string(), PALETTE);
         for n in 0..CAPACITY {
             cache.put(key(n), failed("x"));
         }

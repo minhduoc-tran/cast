@@ -65,6 +65,7 @@ impl NotesWindow {
             input,
             preview: RefCell::new(None),
             preview_selection: Default::default(),
+            diagram_drag: Default::default(),
             dirty: false,
             save_task: None,
             _title_changes: title_changes,

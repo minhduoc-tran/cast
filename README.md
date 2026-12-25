@@ -108,7 +108,10 @@ open Clipboard History from Notes and press Enter on a clip.
   Todo items (`- [ ]`) show as checkboxes in the preview; click one to tick it,
   and the note list shows how many are done.
 - **Diagrams**: a ```` ```mermaid ```` block renders as a flowchart or
-  sequence diagram in the preview.
+  sequence diagram in the preview, its lines in the accent colour. Drag a
+  box of a flowchart (or class, state, ER diagram) to move it; its arrows
+  follow, and the move is kept in the block as a `%% cast-layout …` comment
+  (other Mermaid viewers ignore it; delete the line to undo every move).
 - **Preview**: text there can be selected (drag, double click a word, `⌘A`)
   and copied with `⌘C`.
 - `⌘[` / `⌘]` go back and forward through the notes you opened.

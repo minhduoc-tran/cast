@@ -2,7 +2,10 @@
 //! rendering; the note window decides when to show it and what a task click does.
 
 mod diagram_cache;
+mod diagram_drag;
 mod diagram_lookup;
+mod diagram_node_moves;
+mod diagram_node_shifts;
 mod diagram_render;
 mod preview_alert;
 mod preview_blocks;
@@ -25,7 +28,10 @@ use gpui::{
     Window, canvas, div, px, rgb_to_hsla,
 };
 
+pub(super) use diagram_cache::DiagramPalette;
+pub(super) use diagram_drag::{DiagramDrag, DiagramMove};
 pub(super) use diagram_lookup::DiagramLookup;
+pub(super) use diagram_node_shifts::{mermaid_block_start, node_shifts, with_node_shifts};
 pub(super) use preview_selection::PreviewSelection;
 
 use crate::launcher_theme::LauncherTheme;
@@ -41,6 +47,8 @@ pub(super) struct PreviewCx {
     library_dir: std::path::PathBuf,
     /// Where mermaid blocks get their rendered diagrams.
     pub diagrams: DiagramLookup,
+    /// The diagram node being dragged, if any.
+    pub diagram_drag: Rc<DiagramDrag>,
     on_toggle_task: ToggleTask,
     on_open_note: OpenNote,
     /// The alerts' headings, in `AlertKind::ALL` order.
@@ -96,7 +104,8 @@ impl PreviewCx {
 /// The preview of `blocks`. Links open (http, https, mailto only) on click, a link to a note calls `on_open_note`;
 /// a task checkbox click calls `on_toggle_task` with its marker offset. Mermaid blocks draw
 /// the diagrams `diagrams` has; the caller starts the ones it lacks (`DiagramLookup::render_missing`).
-/// Its texts register with `selection`, which the caller's mouse and key handlers drive.
+/// Its texts register with `selection`, which the caller's mouse and key handlers drive; a press
+/// on a diagram node starts `diagram_drag`, which they drive too.
 pub(super) fn render_preview(
     blocks: &[Block],
     library_dir: &std::path::Path,
@@ -104,6 +113,7 @@ pub(super) fn render_preview(
     alert_titles: [&'static str; 5],
     diagrams: DiagramLookup,
     selection: Rc<PreviewSelection>,
+    diagram_drag: Rc<DiagramDrag>,
     on_toggle_task: impl Fn(usize, &mut Window, &mut App) + 'static,
     on_open_note: impl Fn(i64, &mut Window, &mut App) + 'static,
 ) -> Div {
@@ -117,6 +127,7 @@ pub(super) fn render_preview(
         theme: theme.clone(),
         library_dir: library_dir.to_owned(),
         diagrams,
+        diagram_drag,
         on_toggle_task,
         on_open_note,
         alert_titles,

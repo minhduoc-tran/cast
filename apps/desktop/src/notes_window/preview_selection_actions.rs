@@ -20,14 +20,31 @@ impl NotesWindow {
     }
 
     pub(super) fn on_preview_drag(&mut self, event: &MouseMoveEvent, cx: &mut Context<Self>) {
+        if let Some(open) = &self.open_note {
+            // No button held: it came up outside the window, so the node stays where it was.
+            let dragging_node = if event.dragging() {
+                open.diagram_drag.drag(event.position)
+            } else {
+                open.diagram_drag.cancel()
+            };
+            if dragging_node {
+                cx.notify();
+                return;
+            }
+        }
         if event.dragging() && self.open_note.as_ref().is_some_and(|open| open.preview_selection.drag(event.position)) {
             cx.notify();
         }
     }
 
-    pub(super) fn on_preview_release(&mut self) {
-        if let Some(open) = &self.open_note {
-            open.preview_selection.release();
+    pub(super) fn on_preview_release(&mut self, cx: &mut Context<Self>) {
+        let Some(open) = &self.open_note else {
+            return;
+        };
+        open.preview_selection.release();
+        if let Some(diagram_move) = open.diagram_drag.release() {
+            self.move_diagram_node(diagram_move, cx);
+            cx.notify();
         }
     }
 

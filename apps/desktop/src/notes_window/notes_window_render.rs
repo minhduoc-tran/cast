@@ -109,7 +109,7 @@ impl Render for NotesWindow {
                 }
             })
             .capture_any_mouse_up(cx.listener(|this, event, window, cx| {
-                this.on_preview_release();
+                this.on_preview_release(cx);
                 this.on_list_edge_release(event, window, cx);
             }))
             .on_key_up(cx.listener(|this, _, _, _| this.awaits_key_release = false))
