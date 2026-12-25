@@ -30,6 +30,10 @@ fn content_layer(window: &gpui::Window) -> Result<(Retained<CALayer>, bool), Str
 
 const BAR_MASK: &str = "cast.enter.bar";
 const SHEET_MASK: &str = "cast.enter.sheet";
+const EXPAND_MASK: &str = "cast.expand";
+
+/// How long the results take to drop open below the search bar.
+const EXPAND_DURATION: f64 = 0.26;
 
 impl Entrance {
     fn duration(self) -> f64 {
@@ -51,7 +55,7 @@ impl Entrance {
 fn clear_reveal(layer: &CALayer, only_bar: bool) {
     if let Some(mask) = layer.mask()
         && let Some(name) = mask.name().map(|name| name.to_string())
-        && (name == BAR_MASK || (!only_bar && name == SHEET_MASK))
+        && (name == BAR_MASK || (!only_bar && (name == SHEET_MASK || name == EXPAND_MASK)))
     {
         // SAFETY: only detach the mask installed by reveal_width.
         unsafe { layer.setMask(None) };
@@ -218,6 +222,64 @@ fn reveal_width(layer: &Retained<CALayer>, mask: &Retained<CALayer>, entrance: E
     // SAFETY: Core Animation copies the block until this transaction finishes.
     unsafe { CATransaction::setCompletionBlock(Some(&cleanup)) };
     mask.addAnimation_forKey(&width, Some(&NSString::from_str("cast.enter.width")));
+}
+
+/// Results (or settings) opening under a bare search bar: clip the window to the bar, then let
+/// the clip drop to full height, so the panel slides open from the bar instead of popping in.
+/// Like the entrance, only a mask moves; the content stays at native resolution and AppKit's
+/// frame, focus and drawable size are untouched.
+pub fn reveal_down(window: &gpui::Window, bar_height: f64, radius: f64, reduced: bool) {
+    let Ok((layer, flipped)) = content_layer(window) else {
+        return;
+    };
+    // An entrance still running owns the clip; it reveals the panel itself.
+    if reduced || layer.mask().is_some() {
+        return;
+    }
+    let bounds = layer.bounds();
+    let start = reveal_frame(bounds, flipped, Some(bar_height));
+    let mask = CALayer::layer();
+    mask.setName(Some(&NSString::from_str(EXPAND_MASK)));
+    mask.setBackgroundColor(Some(&CGColor::new_generic_gray(0., 1.)));
+    mask.setCornerRadius(radius + f64::from(crate::launcher_layout::LAUNCHER_PADDING));
+    // Pin the clip to the window's top edge so it only grows downward.
+    mask.setAnchorPoint(NSPoint::new(0.5, if flipped { 0. } else { 1. }));
+    CATransaction::begin();
+    CATransaction::setDisableActions(true);
+    // Held at the bar until the frame that draws the panel: the glass under it is laid out
+    // already, and would otherwise show empty for a frame.
+    mask.setFrame(start);
+    // SAFETY: the independent mask is retained by its parent until cleanup.
+    unsafe { layer.setMask(Some(&mask)) };
+    CATransaction::commit();
+    // GPUI runs next-frame callbacks just before drawing that frame.
+    window.on_next_frame(move |_, _| {
+        if !layer.mask().is_some_and(|current| std::ptr::eq(&*current, &*mask)) {
+            return;
+        }
+        CATransaction::begin();
+        CATransaction::setDisableActions(true);
+        mask.setFrame(bounds);
+        let height = CABasicAnimation::animationWithKeyPath(Some(&NSString::from_str("bounds.size.height")));
+        height.setDuration(EXPAND_DURATION);
+        // Quick out of the bar, then a soft settle without overshoot.
+        height.setTimingFunction(Some(&CAMediaTimingFunction::functionWithControlPoints(0.2, 0.7, 0.2, 1.)));
+        // SAFETY: bounds.size.height is a scalar. The model holds the full height.
+        unsafe { height.setFromValue(Some(&NSNumber::numberWithDouble(start.size.height))) };
+        let cleanup = {
+            let (layer, mask) = (layer.clone(), mask.clone());
+            RcBlock::new(move || {
+                if layer.mask().is_some_and(|current| std::ptr::eq(&*current, &*mask)) {
+                    // SAFETY: a later entrance may already own a different mask.
+                    unsafe { layer.setMask(None) };
+                }
+            })
+        };
+        // SAFETY: Core Animation copies the block until this transaction finishes.
+        unsafe { CATransaction::setCompletionBlock(Some(&cleanup)) };
+        mask.addAnimation_forKey(&height, Some(&NSString::from_str("cast.expand.height")));
+        CATransaction::commit();
+    });
 }
 
 fn zoom_origin(position: NSPoint, anchor: NSPoint, bounds: NSRect, from: f64) -> NSPoint {

@@ -271,6 +271,9 @@ pub struct LauncherView {
     /// Native glass under each card.
     #[cfg(target_os = "macos")]
     glass_cards: Option<Rc<GlassCards>>,
+    /// The surface the glass was last laid out for, to tell a panel opening from the bar.
+    #[cfg(target_os = "macos")]
+    shown_surface: std::cell::Cell<crate::launcher_layout::CardSurface>,
 
     /// Live values of the home tiles, refreshed while they're on screen.
     home_status: HomeStatus,
@@ -428,6 +431,8 @@ impl LauncherView {
             full_window_frame: None,
             #[cfg(target_os = "macos")]
             glass_cards: None,
+            #[cfg(target_os = "macos")]
+            shown_surface: std::cell::Cell::new(crate::launcher_layout::CardSurface::BarOnly),
             home_status: HomeStatus::default(),
             home_snapshot_in_flight: false,
             home_snapshot_loaded: false,

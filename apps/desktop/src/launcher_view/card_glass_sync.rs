@@ -68,6 +68,16 @@ impl LauncherView {
             if target != CardSurface::BarOnly {
                 crate::macos_window_motion::finish_bar_reveal(window);
             }
+            // Out of the bare bar (or the home grid) into a panel: let it drop open from the bar.
+            let previous = self.shown_surface.replace(target);
+            if self.is_visible
+                && matches!(previous, CardSurface::BarOnly | CardSurface::Home)
+                && matches!(target, CardSurface::ResultPanels | CardSurface::FullPanel)
+            {
+                let theme = self.theme();
+                let (bar_height, radius) = (theme.geometry.bar_height.into(), theme.search_radius().into());
+                crate::macos_window_motion::reveal_down(window, bar_height, radius, cx.reduce_motion());
+            }
             let Some(glass_cards) = self.glass_cards.clone() else {
                 return;
             };
