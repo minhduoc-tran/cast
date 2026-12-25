@@ -199,6 +199,13 @@ impl EditableTextState {
         self.storage.version()
     }
 
+    /// Declares the field multi-line before its element has ever been laid out (the element
+    /// says so on every layout). Without it, an edit made while the field is off screen (cast:
+    /// a note shown only as its preview) is treated as single-line and loses its line breaks.
+    pub fn set_multiline(&mut self, multiline: bool) {
+        self.layout_data.supports_multiline = multiline;
+    }
+
     /// Replaces all of the text with `content`, and moves the caret to its end.
     ///
     /// This is a programmatic edit. It emits [`TextChanged`] and can be undone

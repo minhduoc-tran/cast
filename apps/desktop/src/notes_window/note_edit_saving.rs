@@ -27,6 +27,9 @@ impl NotesWindow {
         let input = cx.new(|cx| {
             let mut input = EditableTextState::new(StringStorage::from(text), cx);
             input.move_to(text.len(), cx);
+            // The body's edits from the preview (a dropped diagram node, a ticked task) come in
+            // while the editor may never have been drawn; they keep their line breaks.
+            input.set_multiline(matches!(field, NoteField::Body));
             input.set_highlighter(highlighter, cx);
             input
         });
