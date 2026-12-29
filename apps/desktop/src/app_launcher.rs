@@ -13,10 +13,10 @@ pub fn open_path(path: &Path) -> io::Result<()> {
     spawn_open(Command::new("/usr/bin/open").arg(path))
 }
 
-/// Opens `path` in the app bundle at `app` (Finder's "Open With").
+/// Opens a file or plugin command URL in a specific application bundle.
 #[cfg(target_os = "macos")]
-pub fn open_path_with(path: &Path, app: &Path) -> io::Result<()> {
-    spawn_open(Command::new("/usr/bin/open").arg("-a").arg(app).arg(path))
+pub fn open_with(target: impl AsRef<std::ffi::OsStr>, app: &Path) -> io::Result<()> {
+    spawn_open(Command::new("/usr/bin/open").arg("-a").arg(app).arg(target))
 }
 
 /// Opens `url` in the default browser.
@@ -50,8 +50,8 @@ pub fn open_path(path: &Path) -> io::Result<()> {
 }
 
 #[cfg(not(target_os = "macos"))]
-pub fn open_path_with(path: &Path, _app: &Path) -> io::Result<()> {
-    open_path(path)
+pub fn open_with(target: impl AsRef<std::ffi::OsStr>, _app: &Path) -> io::Result<()> {
+    open_path(Path::new(target.as_ref()))
 }
 
 #[cfg(not(target_os = "macos"))]

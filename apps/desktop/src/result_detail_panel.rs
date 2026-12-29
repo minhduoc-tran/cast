@@ -18,6 +18,7 @@ use crate::clipboard_strings::ClipboardStrings;
 use crate::file_preview::FilePreview;
 use crate::file_preview_view::render_file_preview;
 use crate::file_search_strings::{FileSearchStrings, parent_folder};
+use crate::extension_strings::ExtensionStrings;
 use crate::launcher_theme::LauncherTheme;
 use crate::result_icon::render_hit_icon;
 use crate::search_scope_strings::ScopeStrings;
@@ -60,11 +61,26 @@ pub fn render_result_detail_panel(props: ResultDetailProps<'_>) -> gpui::Div {
         return panel.child(div().text_color(theme.text_muted).child(strings.no_matching_app));
     };
 
+    let extension_strings = ExtensionStrings::for_language(strings.language);
     let (name, badge, properties) = match hit {
         SearchHit::App(app) => {
+            let is_extension = crate::plugin_install::installed_offer(hit).is_some();
+            let badge = if is_extension { extension_strings.badge } else { strings.badge_app };
             let properties = app_properties(app, theme, strings).child(alias_row()).children(bookmark_row());
-            (app.name.clone().into(), strings.badge_app, properties.into_any_element())
+            (app.name.clone().into(), badge, properties.into_any_element())
         }
+        SearchHit::InstallPlugin(offer) => {
+            let version = option_env!("PICKER_CFBundleShortVersionString").unwrap_or(MISSING_VALUE);
+            let properties = div().flex().flex_col().gap_4()
+                .child(extension_strings.color_picker_description)
+                .child(render_property_row(strings.detail_version, version.into(), theme));
+            (offer.name.into(), extension_strings.badge, properties.into_any_element())
+        }
+        SearchHit::Plugin(cmd) => (
+            cmd.name.clone().into(),
+            extension_strings.badge,
+            div().text_color(theme.text_muted).child(cmd.app.name.clone()).into_any_element(),
+        ),
         SearchHit::Command(command) => (
             strings.command_text(*command).name.into(),
             strings.badge_command,

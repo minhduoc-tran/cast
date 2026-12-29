@@ -24,9 +24,13 @@ impl RecentItems {
         let Some(path) = hit_path(hit) else {
             return;
         };
-        self.items.retain(|(item, _)| hit_path(item) != Some(path));
+        self.forget(path);
         self.items.insert(0, (hit.clone(), at));
         self.items.truncate(RECENT_LIMIT);
+    }
+
+    pub(crate) fn forget(&mut self, path: &Path) {
+        self.items.retain(|(item, _)| hit_path(item) != Some(path));
     }
 
     pub(crate) fn iter(&self) -> impl Iterator<Item = &(SearchHit, SystemTime)> {
@@ -60,7 +64,7 @@ pub(crate) fn hit_path(hit: &SearchHit) -> Option<&Path> {
     match hit {
         SearchHit::App(app) => Some(&app.path),
         SearchHit::File(file) => Some(&file.path),
-        SearchHit::Command(_) | SearchHit::Calculation(_) | SearchHit::Scope(_) | SearchHit::OpenUrl(_) | SearchHit::WebSearch(_) | SearchHit::Text(_) => None,
+        SearchHit::Command(_) | SearchHit::Plugin(_) | SearchHit::InstallPlugin(_) | SearchHit::Calculation(_) | SearchHit::Scope(_) | SearchHit::OpenUrl(_) | SearchHit::WebSearch(_) | SearchHit::Text(_) => None,
     }
 }
 

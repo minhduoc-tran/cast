@@ -37,12 +37,29 @@ impl SearchEngine {
             files.into_iter().map(SearchHit::File).collect()
         };
         match scope {
+            SearchScope::Extensions => self.extension_hits(query, limit),
             SearchScope::Apps => self.apps_matching(query, limit),
             SearchScope::Files => files(|file| !file.is_folder),
             SearchScope::Folders => files(|file| file.is_folder),
             SearchScope::Recent => self.recent_matching(query, limit),
             SearchScope::Bookmarks => self.bookmarks_matching(query, limit),
         }
+    }
+
+    /// One row per extension. Typing a command also finds it in this scope.
+    pub(crate) fn extension_hits(&self, query: &str, limit: usize) -> Vec<SearchHit> {
+        let entries = self.catalog.iter().filter_map(|&offer| {
+            let score = if query.is_empty() { 0 } else { match_score(query, offer.name)? };
+            let hit = self.installed_plugin(offer).cloned().map(SearchHit::App)
+                .unwrap_or(SearchHit::InstallPlugin(offer));
+            Some((score, hit))
+        });
+        let commands = self.plugins.iter().filter_map(|cmd| {
+            Some((match_score(query, &cmd.name)?, SearchHit::Plugin(cmd.clone())))
+        });
+        let mut hits: Vec<_> = entries.chain(commands).collect();
+        hits.sort_by_key(|(score, _)| Reverse(*score));
+        hits.into_iter().take(limit).map(|(_, hit)| hit).collect()
     }
 
     /// Apps only: best match first, ties to the shorter name; all of them
@@ -123,7 +140,7 @@ fn hit_name(hit: &SearchHit) -> &str {
     match hit {
         SearchHit::App(app) => &app.name,
         SearchHit::File(file) => &file.name,
-        SearchHit::Command(_) | SearchHit::Calculation(_) | SearchHit::Scope(_) | SearchHit::OpenUrl(_) | SearchHit::WebSearch(_) | SearchHit::Text(_) => "",
+        SearchHit::Command(_) | SearchHit::Plugin(_) | SearchHit::InstallPlugin(_) | SearchHit::Calculation(_) | SearchHit::Scope(_) | SearchHit::OpenUrl(_) | SearchHit::WebSearch(_) | SearchHit::Text(_) => "",
     }
 }
 
@@ -224,7 +241,7 @@ mod tests {
     #[test]
     fn a_half_typed_prefix_offers_the_prefixes() {
         let engine = engine();
-        assert_eq!(names(&engine, "@"), ["@app", "@file", "@folder", "@recent", "@bookmark"]);
+        assert_eq!(names(&engine, "@"), ["@app", "@file", "@folder", "@recent", "@bookmark", "@extensions"]);
         assert_eq!(names(&engine, "@f"), ["@file", "@folder"]);
     }
 }

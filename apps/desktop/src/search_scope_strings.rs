@@ -12,10 +12,10 @@ pub struct ScopeStrings {
     pub hint_use: &'static str,
     pub detail_example: &'static str,
     /// In `SearchScope::ALL` order. The chip in the search bar:
-    chips: [&'static str; 5],
+    chips: [&'static str; 6],
     /// What each keeps (the row's note, and the placeholder after the chip):
-    descriptions: [&'static str; 5],
-    examples: [&'static str; 5],
+    descriptions: [&'static str; 6],
+    examples: [&'static str; 6],
 }
 
 impl ScopeStrings {
@@ -44,20 +44,21 @@ fn index(scope: SearchScope) -> usize {
 }
 
 /// The same in both languages: what is typed.
-const EXAMPLES: [&str; 5] = ["@app safari", "@file bao cao .xlsx", "@folder du an", "@recent", "@bm"];
+const EXAMPLES: [&str; 6] = ["@app safari", "@file bao cao .xlsx", "@folder du an", "@recent", "@bm", "@extensions color"];
 
 static VIETNAMESE: ScopeStrings = ScopeStrings {
     row_kind: "Tiền tố",
     badge: "TIỀN TỐ",
     hint_use: "Dùng",
     detail_example: "Ví dụ",
-    chips: ["Ứng dụng", "Tệp", "Thư mục", "Gần đây", "Bookmark"],
+    chips: ["Ứng dụng", "Tệp", "Thư mục", "Gần đây", "Bookmark", "Tiện ích"],
     descriptions: [
         "Chỉ tìm ứng dụng",
         "Chỉ tìm tệp",
         "Chỉ tìm thư mục",
         "Mở gần đây và tệp mới trên máy",
         "Đã bookmark (⌘D để thêm)",
+        "Tìm và quản lý tiện ích",
     ],
     examples: EXAMPLES,
 };
@@ -67,13 +68,14 @@ static ENGLISH: ScopeStrings = ScopeStrings {
     badge: "PREFIX",
     hint_use: "Use",
     detail_example: "Example",
-    chips: ["Apps", "Files", "Folders", "Recent", "Bookmarks"],
+    chips: ["Apps", "Files", "Folders", "Recent", "Bookmarks", "Extensions"],
     descriptions: [
         "Apps only",
         "Files only",
         "Folders only",
         "Opened lately, and new files on this Mac",
         "Bookmarked (⌘D to add)",
+        "Find and manage extensions",
     ],
     examples: EXAMPLES,
 };

@@ -25,6 +25,7 @@ use crate::result_list_panel::{ResultListProps, render_result_list_panel, scroll
 use crate::command_icons::scope_icon;
 use crate::search_bar::{ScopeChip, SearchBarProps, render_search_bar};
 use crate::search_scope_strings::ScopeStrings;
+use crate::settings_extensions_tab::ExtensionsStatus;
 use crate::settings_panel::{SettingsPanelProps, render_settings_panel};
 use crate::ui_strings::UiStrings;
 
@@ -101,6 +102,7 @@ impl LauncherView {
             .gap(px(theme.inner_gap))
             .child(render_result_list_panel(ResultListProps {
                 results: &self.results,
+                plugin_install: self.plugin_install,
                 selection,
                 scroll_offset: self.scroll_offset,
                 visible_rows,
@@ -127,7 +129,7 @@ impl LauncherView {
                     menu,
                     icon: render_hit_icon(hit, &self.icon_cache, detail_icon_size(theme)),
                     app_icons,
-                    is_trash_armed: hit.as_file().is_some_and(|file| self.armed_trash.as_ref() == Some(&file.path)),
+                    is_trash_armed: crate::plugin_install::is_removal_armed(hit, self.armed_trash.as_deref()),
                     is_bookmarked: self.engine.bookmarks().contains(hit),
                     can_paste: self.can_paste(),
                     language: self.settings.language,
@@ -200,6 +202,7 @@ impl Render for LauncherView {
         )
         .into_any_element();
         let body = if self.is_settings_open {
+            let extension_rows = self.extension_rows(detail_icon_size(&theme), cx);
             let home = self.home_layout();
             let props = SettingsPanelProps {
                 settings: &self.settings,
@@ -213,6 +216,11 @@ impl Render for LauncherView {
                 home: &home,
                 weather_city_input: &self.weather_city_input,
                 file_scan: self.file_scan_status(),
+                extensions: ExtensionsStatus {
+                    rows: extension_rows,
+                    state: self.plugin_install,
+                    armed: self.armed_trash.as_deref(),
+                },
                 notice: self.settings_notice,
                 focus: &self.settings_focus,
                 theme: &theme,
@@ -317,6 +325,7 @@ impl Render for LauncherView {
                 } else if this.is_alias_mode() && !this.is_settings_open && this.name_edit.is_none() {
                     this.remove_selected_alias(cx);
                 } else {
+                    this.uninstall_selected_extension(window, cx);
                     this.run_file_action_key(FileAction::MoveToTrash, window, cx);
                 }
             }))

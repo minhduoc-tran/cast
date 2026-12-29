@@ -58,6 +58,7 @@ pub fn visible_row_count(font_size: f32, inner_gap: f32, geometry: &LauncherGeom
 }
 
 pub struct ResultListProps<'a> {
+    pub plugin_install: crate::plugin_install::InstallState,
     pub results: &'a [SearchHit],
     pub selection: crate::selection_motion::SelectionFrame,
     pub scroll_offset: usize,
@@ -149,6 +150,7 @@ pub fn clickable_row(
 pub fn render_result_list_panel(props: ResultListProps<'_>) -> impl IntoElement {
     let ResultListProps {
         results,
+        plugin_install,
         selection,
         scroll_offset,
         visible_rows,
@@ -178,6 +180,7 @@ pub fn render_result_list_panel(props: ResultListProps<'_>) -> impl IntoElement 
             let is_selected = index == selected_index;
             let row = render_result_row(ResultRowProps {
                 hit,
+                plugin_install,
                 armed_command,
                 armed_trash,
                 web_engine,
@@ -195,7 +198,8 @@ pub fn render_result_list_panel(props: ResultListProps<'_>) -> impl IntoElement 
     let clip_strings = ClipboardStrings::for_language(strings.language);
     let selected = results.get(selected_index);
     let enter_hint = match selected {
-        Some(SearchHit::Command(_)) => strings.hint_run,
+        Some(SearchHit::InstallPlugin(_)) => plugin_install.label(strings.language),
+        Some(SearchHit::Command(_) | SearchHit::Plugin(_)) => strings.hint_run,
         Some(SearchHit::Calculation(_) | SearchHit::Text(_)) if can_paste => clip_strings.hint_paste,
         Some(SearchHit::Calculation(_) | SearchHit::Text(_)) => clip_strings.hint_copy,
         Some(SearchHit::Scope(_)) => ScopeStrings::for_language(strings.language).hint_use,

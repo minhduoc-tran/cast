@@ -31,6 +31,7 @@ mod home_settings_actions;
 mod icon_load_actions;
 mod launcher_render;
 mod notes_actions;
+mod plugin_actions;
 #[cfg(feature = "scroll-bench")]
 mod notes_bench_start;
 mod running_app_actions;
@@ -125,6 +126,7 @@ enum LauncherMode {
 pub struct LauncherView {
     query_input: Entity<EditableTextState>,
     engine: SearchEngine,
+    plugin_install: crate::plugin_install::InstallState,
     /// While a name is typed in the bar: ⌘⇧A's alias, ⌘⇧D's bookmark name
     /// (see `alias_actions`).
     name_edit: Option<alias_actions::NameEdit>,
@@ -351,6 +353,7 @@ impl LauncherView {
         Self {
             query_input,
             engine,
+            plugin_install: Default::default(),
             bookmark_store,
             // Read in `show_launcher`, which runs right after.
             running_apps: Default::default(),

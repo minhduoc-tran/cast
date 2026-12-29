@@ -9,6 +9,7 @@ use cast_config::Language;
 use cast_engine::SearchHit;
 use cast_indexing::FileEntry;
 
+use crate::extension_strings::ExtensionStrings;
 use crate::keycap_hint::KEY_ENTER;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -31,6 +32,8 @@ pub enum FileAction {
     NameBookmark,
     /// Asks for a second ⌃X first.
     MoveToTrash,
+    /// An installed extension; asks for a second ⌃X first, like the Trash.
+    Uninstall,
 }
 
 impl FileAction {
@@ -52,12 +55,15 @@ impl FileAction {
     /// An app's, command's or bookmarked text's (whose Open pastes it).
     const APP_OR_COMMAND: [FileAction; 3] = [Self::Open, Self::Bookmark, Self::NameBookmark];
 
+    const EXTENSION: [FileAction; 4] = [Self::Open, Self::Bookmark, Self::NameBookmark, Self::Uninstall];
+
     /// The ⌘K menu's rows for `hit`; none for what has no menu.
     pub fn rows_for(hit: &SearchHit) -> &'static [FileAction] {
         match hit {
             SearchHit::File(_) => &Self::ALL,
+            SearchHit::App(_) if crate::plugin_install::installed_offer(hit).is_some() => &Self::EXTENSION,
             SearchHit::App(_) | SearchHit::Command(_) | SearchHit::Text(_) => &Self::APP_OR_COMMAND,
-            SearchHit::Calculation(_) | SearchHit::Scope(_) | SearchHit::OpenUrl(_) | SearchHit::WebSearch(_) => &[],
+            SearchHit::Plugin(_) | SearchHit::InstallPlugin(_) | SearchHit::Calculation(_) | SearchHit::Scope(_) | SearchHit::OpenUrl(_) | SearchHit::WebSearch(_) => &[],
         }
     }
 
@@ -74,7 +80,7 @@ impl FileAction {
             Self::QuickLook => &["⌘", "Y"],
             Self::Bookmark => &["⌘", "D"],
             Self::NameBookmark => &["⌘", "⇧", "D"],
-            Self::MoveToTrash => &["⌃", "X"],
+            Self::MoveToTrash | Self::Uninstall => &["⌃", "X"],
         }
     }
 
@@ -102,11 +108,12 @@ impl FileAction {
             (Self::NameBookmark, Language::En) => "Name Bookmark…",
             (Self::MoveToTrash, Language::Vi) => "Chuyển vào Thùng rác",
             (Self::MoveToTrash, Language::En) => "Move to Trash",
+            (Self::Uninstall, language) => ExtensionStrings::for_language(language).uninstall,
         }
     }
 
     pub fn is_destructive(self) -> bool {
-        self == Self::MoveToTrash
+        matches!(self, Self::MoveToTrash | Self::Uninstall)
     }
 }
 

@@ -9,6 +9,7 @@ use cast_config::Language;
 use cast_engine::SearchHit;
 use gpui::{AnyElement, Div, FontWeight, RenderImage, SharedString, div, img, prelude::*, px};
 
+use crate::extension_strings::ExtensionStrings;
 use crate::file_actions::{FileAction, FileActionMenu, FileActionStrings};
 use crate::keycap_hint::render_keycap;
 use crate::launcher_theme::LauncherTheme;
@@ -52,7 +53,7 @@ pub struct FileActionMenuProps<'a> {
     pub icon: AnyElement,
     /// One per `menu.apps`, while the "Open With" list shows.
     pub app_icons: Vec<Option<Arc<RenderImage>>>,
-    /// ⌃X was pressed once on this file: Move to Trash waits for a second.
+    /// ⌃X was pressed once on this file or extension: Move to Trash / Uninstall waits for a second.
     pub is_trash_armed: bool,
     /// The Bookmark row removes it instead.
     pub is_bookmarked: bool,
@@ -116,6 +117,7 @@ fn render_action_rows(
             let label: SharedString = match action {
                 FileAction::Open => state.open_label.map_or_else(|| menu.open_label(language).into(), Into::into),
                 FileAction::MoveToTrash if state.is_trash_armed => strings.confirm_trash.into(),
+                FileAction::Uninstall if state.is_trash_armed => ExtensionStrings::for_language(language).confirm_key.into(),
                 FileAction::Bookmark if state.is_bookmarked => strings.remove_bookmark.into(),
                 _ => action.label(language).into(),
             };

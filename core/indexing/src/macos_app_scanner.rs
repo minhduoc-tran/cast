@@ -48,6 +48,10 @@ fn collect_apps(folder: &Path, depth: usize, apps: &mut Vec<AppEntry>) {
         return;
     };
     for entry in entries.flatten() {
+        // An in-flight (or interrupted) plugin installation is not an app yet.
+        if entry.file_name().to_string_lossy().starts_with(".cast-install-") {
+            continue;
+        }
         let path = entry.path();
         if is_app_bundle(&path) {
             apps.extend(app_entry_from_bundle(&path));

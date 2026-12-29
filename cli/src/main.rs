@@ -43,6 +43,8 @@ fn main() {
                 let version = app.version.as_deref().unwrap_or("-");
                 println!("  {:<32} {:<12} {}", app.name, version, app.path.display());
             }
+            SearchHit::InstallPlugin(offer) => println!("  {:<32} install in Cast", offer.name),
+            SearchHit::Plugin(cmd) => println!("  {:<32} {:<12} {}", cmd.name, "plugin", cmd.app.name),
             SearchHit::Command(id) => println!("  {:<32} {:<12} {}", id.spec().en.name, "command", id.spec().en.description),
             SearchHit::Text(text) => println!("  {:<32} {:<12}", cast_engine::text_title(&text), "text"),
             SearchHit::Calculation(calc) => println!("  = {:<30} {:<12} copies {}", calc.display, "calculator", calc.raw),

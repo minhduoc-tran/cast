@@ -193,6 +193,13 @@ impl LauncherView {
                 }
                 Err(error) => eprintln!("cast: could not open {}: {error}", app.path.display()),
             },
+            Some(&SearchHit::InstallPlugin(plugin)) => self.install_plugin(plugin, window, cx),
+            Some(SearchHit::Plugin(cmd)) => {
+                match crate::app_launcher::open_with(cmd.url(), &cmd.app.path) {
+                    Ok(()) => self.hide_launcher(window, cx),
+                    Err(error) => eprintln!("cast: could not open {}: {error}", cmd.app.path.display()),
+                }
+            }
             Some(&SearchHit::Command(command)) => self.run_command(command, window, cx),
             Some(SearchHit::Calculation(_) | SearchHit::Text(_)) => self.use_selected_answer(true, window, cx),
             Some(SearchHit::File(_)) => self.run_file_action(FileAction::Open, window, cx),

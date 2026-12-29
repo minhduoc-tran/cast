@@ -27,6 +27,19 @@ Cast runs in the background: no Dock icon, just the menu bar icon and the
 hotkey. To let it paste (clipboard history, emoji, calculator answers), allow
 Cast under System Settings → Privacy & Security → Accessibility.
 
+## Optional plugins
+
+[Color Picker](plugins/color-picker/README.md) adds a system eyedropper,
+color conversion, a palette library and image color extraction. On Apple
+Silicon, search for **Color Picker** in Cast and click **Install** or press
+Enter. Cast installs the bundled plugin offline for your user. Press Enter
+again to pick a color. The six plugin commands are searchable immediately.
+
+Type `@extensions` to list extensions, or manage them in Settings →
+Extensions. To uninstall one, select it and press `⌃X` twice (also in its `⌘K`
+menu), or click **Uninstall** twice in Settings. Cast quits it and moves it to
+the Trash; its saved data stays for the next install.
+
 ## The launcher
 
 Press `⌥ Space` and start typing. Results update as you type; `↑` `↓` (or the
@@ -243,7 +256,7 @@ cargo test --workspace
 scripts/bundle-macos-app.sh --install # build Cast.app into /Applications
 ```
 
-Requires macOS. Without macOS 26 the windows fall back to plain translucency.
+Requires macOS and the Xcode Command Line Tools (Swift builds the optional Color Picker on Apple Silicon). Without macOS 26 the windows fall back to plain translucency.
 
 ## Layout
 

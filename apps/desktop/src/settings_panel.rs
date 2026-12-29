@@ -1,6 +1,6 @@
 //! The settings card (⌘, or the slider button in the search bar): General
 //! (hotkey, language), Appearance (theme and its fine-tuning), Home (the
-//! tiles) and Files (what file search covers).
+//! tiles), Files (what file search covers) and Extensions (install, uninstall).
 //! Every change applies at once and is saved; the logic lives in
 //! `launcher_view::settings_actions`.
 
@@ -21,6 +21,8 @@ use crate::keycap_hint::{KEY_ESCAPE, render_key_hint};
 use crate::launcher_theme::LauncherTheme;
 use crate::launcher_view::LauncherView;
 use crate::settings_appearance_tab::render_appearance_tab;
+use crate::extension_strings::ExtensionStrings;
+use crate::settings_extensions_tab::{ExtensionsStatus, render_extensions_settings_tab};
 use crate::settings_files_tab::{FileScanStatus, render_files_settings_tab};
 use crate::home_layout_resolution::ResolvedHome;
 use crate::settings_general_tab::render_general_tab;
@@ -34,6 +36,7 @@ pub enum SettingsTab {
     Appearance,
     Home,
     Files,
+    Extensions,
 }
 
 /// A one-line message under the settings rows, until the next change.
@@ -81,6 +84,7 @@ pub struct SettingsPanelProps<'a> {
     pub home: &'a ResolvedHome,
     pub weather_city_input: &'a Entity<EditableTextState>,
     pub file_scan: FileScanStatus<'a>,
+    pub extensions: ExtensionsStatus<'a>,
     pub notice: Option<SettingsNotice>,
     pub focus: &'a FocusHandle,
     pub theme: &'a LauncherTheme,
@@ -96,6 +100,7 @@ pub fn render_settings_panel(props: SettingsPanelProps<'_>, cx: &mut Context<Lau
         (SettingsTab::Appearance, strings.settings_tab_appearance),
         (SettingsTab::Home, strings.settings_tab_home),
         (SettingsTab::Files, FileSearchStrings::for_language(strings.language).settings_tab),
+        (SettingsTab::Extensions, ExtensionStrings::for_language(strings.language).settings_tab),
     ]
     .into_iter()
     .enumerate()
@@ -111,6 +116,7 @@ pub fn render_settings_panel(props: SettingsPanelProps<'_>, cx: &mut Context<Lau
         SettingsTab::Appearance => render_appearance_tab(&props, cx).into_any_element(),
         SettingsTab::Home => render_home_settings_tab(&props, cx).into_any_element(),
         SettingsTab::Files => render_files_settings_tab(&props, cx).into_any_element(),
+        SettingsTab::Extensions => render_extensions_settings_tab(&props, cx).into_any_element(),
     };
     // Appearance has more rows than the card is tall: the body scrolls.
     let body = div().id("settings-body").flex_1().min_h_0().overflow_y_scroll().pr_2().child(body);

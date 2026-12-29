@@ -100,6 +100,8 @@ impl LauncherView {
         let _ = self.stop_hotkey_recording();
         self.close_font_picker(window, cx);
         self.dragging_slider = None;
+        // An uninstall waiting for its second click.
+        self.disarm_command();
         self.is_settings_open = false;
         self.settings_notice = None;
         window.focus(&self.query_input.focus_handle(cx), cx);

@@ -59,6 +59,7 @@ impl LauncherView {
         if previous.language != self.settings.language {
             self.sync_menu_bar_language();
         }
+        self.engine.refresh_apps();
         self.settings_notice = None;
         // Colours, card gap, launcher size: whatever the file changed.
         self.apply_native_theme(window);

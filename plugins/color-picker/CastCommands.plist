@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+    <key>pick</key><string>Pick Color</string>
+    <key>library</key><string>Organize Colors</string>
+    <key>favorites</key><string>Favorite Colors</string>
+    <key>convert</key><string>Convert Color</string>
+    <key>wheel</key><string>Color Wheel</string>
+    <key>extract</key><string>Extract Colors from Image</string>
+</dict></plist>

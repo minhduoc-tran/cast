@@ -17,6 +17,7 @@ mod web_link;
 
 pub use bookmarks::{Bookmark, Bookmarks, bookmark_key, text_title};
 pub use cast_calc::Calculation;
+pub use cast_indexing::PluginCommand;
 use cast_commands::{COMMANDS, CommandId, CommandLanguage, CommandSpec};
 use cast_indexing::{AppEntry, FileEntry};
 use cast_matching::{SCORE_WORD_PREFIX, fold, match_score};
@@ -39,9 +40,18 @@ const SECONDARY_PENALTY: u32 = 50;
 const ROOT_FILE_LIMIT: usize = 5;
 const ROOT_FILE_MIN_QUERY: usize = 2;
 
+/// Metadata only. The desktop client supplies the plugins it can actually install.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PluginOffer {
+    pub name: &'static str,
+    pub bundle_id: &'static str,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum SearchHit {
     App(AppEntry),
+    Plugin(PluginCommand),
+    InstallPlugin(PluginOffer),
     Command(CommandId),
     /// The query worked out: always the first hit when there is one.
     Calculation(Calculation),
@@ -60,23 +70,33 @@ pub enum SearchHit {
 }
 
 impl SearchHit {
+    pub fn is_extension(&self, catalog: &[PluginOffer]) -> bool {
+        match self {
+            Self::InstallPlugin(_) | Self::Plugin(_) => true,
+            Self::App(app) => catalog.iter().any(|item| app.bundle_id.as_deref() == Some(item.bundle_id)),
+            _ => false,
+        }
+    }
+
     pub fn as_app(&self) -> Option<&AppEntry> {
         match self {
             Self::App(app) => Some(app),
-            Self::Command(_) | Self::Calculation(_) | Self::File(_) | Self::Scope(_) | Self::OpenUrl(_) | Self::WebSearch(_) | Self::Text(_) => None,
+            Self::Plugin(_) | Self::InstallPlugin(_) | Self::Command(_) | Self::Calculation(_) | Self::File(_) | Self::Scope(_) | Self::OpenUrl(_) | Self::WebSearch(_) | Self::Text(_) => None,
         }
     }
 
     pub fn as_file(&self) -> Option<&FileEntry> {
         match self {
             Self::File(file) => Some(file),
-            Self::App(_) | Self::Command(_) | Self::Calculation(_) | Self::Scope(_) | Self::OpenUrl(_) | Self::WebSearch(_) | Self::Text(_) => None,
+            Self::App(_) | Self::Plugin(_) | Self::InstallPlugin(_) | Self::Command(_) | Self::Calculation(_) | Self::Scope(_) | Self::OpenUrl(_) | Self::WebSearch(_) | Self::Text(_) => None,
         }
     }
 }
 
 pub struct SearchEngine {
     apps: Vec<AppEntry>,
+    plugins: Vec<PluginCommand>,
+    catalog: &'static [PluginOffer],
     files: FileIndex,
     recent: RecentItems,
     aliases: Aliases,
@@ -87,6 +107,8 @@ impl SearchEngine {
     pub fn new(apps: Vec<AppEntry>) -> Self {
         Self {
             apps,
+            plugins: Vec::new(),
+            catalog: &[],
             files: FileIndex::default(),
             recent: RecentItems::default(),
             aliases: Aliases::default(),
@@ -131,7 +153,56 @@ impl SearchEngine {
 
     /// Scans the standard macOS app folders and builds an engine from them.
     pub fn from_installed_apps() -> Self {
-        Self::new(cast_indexing::scan_applications(&cast_indexing::default_app_directories()))
+        let mut engine = Self::new(Vec::new());
+        engine.refresh_apps();
+        engine
+    }
+
+    /// Include newly installed apps and plugin commands without replacing the file index or history.
+    pub fn refresh_apps(&mut self) {
+        self.apps = cast_indexing::scan_applications(&cast_indexing::default_app_directories());
+        self.plugins = cast_indexing::plugin_directory()
+            .map(|root| cast_indexing::plugin_commands(&self.apps, &root))
+            .unwrap_or_default();
+    }
+
+    pub fn set_plugin_catalog(&mut self, catalog: &'static [PluginOffer]) {
+        self.catalog = catalog;
+    }
+
+    pub fn installed_plugin(&self, offer: PluginOffer) -> Option<&AppEntry> {
+        self.apps.iter().find(|app| app.bundle_id.as_deref() == Some(offer.bundle_id))
+    }
+
+    /// Recheck a single optional app on launcher activation and after installation.
+    /// This keeps manual installs/removals in sync without rescanning all apps.
+    pub fn refresh_plugin(&mut self, directory: &std::path::Path, plugin: PluginOffer) {
+        let path = directory.join(format!("{}.app", plugin.name));
+        let current = path.is_dir().then(|| cast_indexing::app_entry_from_bundle(&path)).flatten();
+        if self.apps.iter().find(|app| app.path == path) == current.as_ref() {
+            return;
+        }
+        if current.is_none() {
+            self.recent.forget(&path);
+        }
+        self.drop_app(&path);
+        if let Some(app) = current {
+            self.plugins.extend(cast_indexing::plugin_commands(std::slice::from_ref(&app), directory));
+            let name = app.name.to_lowercase();
+            let index = self.apps.partition_point(|other| other.name.to_lowercase() < name);
+            self.apps.insert(index, app);
+        }
+    }
+
+    /// The app at `path` was uninstalled: it and its commands leave every list.
+    pub fn forget_app(&mut self, path: &std::path::Path) {
+        self.recent.forget(path);
+        self.drop_app(path);
+    }
+
+    fn drop_app(&mut self, path: &std::path::Path) {
+        self.apps.retain(|app| app.path != path);
+        self.plugins.retain(|cmd| cmd.app.path != path);
     }
 
     pub fn app_count(&self) -> usize {
@@ -162,7 +233,10 @@ impl SearchEngine {
         let web = (!query.trim().is_empty() && scopes.is_empty()).then(|| SearchHit::WebSearch(query.trim().to_owned()));
         let scopes = scopes.into_iter().map(SearchHit::Scope);
         let calculation = cast_calc::eval_query(query).map(SearchHit::Calculation);
-        let matches = self.apps_and_commands(query, language);
+        let browse = matches!(fold(query.trim()).as_str(), "extensions" | "extension" | "tien ich");
+        let extensions = browse.then(|| self.extension_hits("", limit)).into_iter().flatten();
+        let matches = extensions.chain(self.apps_and_commands(query, language, true)
+            .filter(|hit| !browse || !hit.is_extension(self.catalog)));
         let files = if fold(query.trim()).chars().count() >= ROOT_FILE_MIN_QUERY {
             self.files.matches(query, FileMatch::Strong, |_| true, ROOT_FILE_LIMIT)
         } else {
@@ -171,6 +245,11 @@ impl SearchEngine {
         let files = files.into_iter().map(SearchHit::File);
         let room = if web.is_some() && limit > 1 { limit - 1 } else { limit };
         let mut hits: Vec<SearchHit> = scopes.chain(calculation).chain(matches).chain(files).take(room).collect();
+        // Keep all extensions together at their best match, without displacing
+        // an earlier app/alias or changing the ranking within either group.
+        if let Some(start) = hits.iter().position(|hit| hit.is_extension(self.catalog)) {
+            hits[start..].sort_by_key(|hit| !hit.is_extension(self.catalog));
+        }
         if hits.len() < limit {
             hits.extend(web);
         }
@@ -179,7 +258,7 @@ impl SearchEngine {
 
     /// Apps and commands matching `query` (names and aliases), best first:
     /// ties to an app over a command, then the shorter name, then A–Z.
-    fn apps_and_commands(&self, query: &str, language: CommandLanguage) -> impl Iterator<Item = SearchHit> + '_ {
+    fn apps_and_commands(&self, query: &str, language: CommandLanguage, include_plugins: bool) -> impl Iterator<Item = SearchHit> + '_ {
         let aliases = self.aliases.hits(query);
         let apps = self.apps.iter().filter_map(|app| {
             let score = match_score(query, &app.name).max(aliases.app_score(app))?;
@@ -189,7 +268,21 @@ impl SearchEngine {
             let score = command_score(query, spec, language).max(aliases.command_score(spec.id))?;
             Some((score, spec.text(language).name, Candidate::Command(spec.id)))
         });
-        let mut scored: Vec<(u32, &str, Candidate<'_>)> = apps.chain(commands).collect();
+        let plugins = self.plugins.iter().filter_map(|command| {
+            if !include_plugins { return None; }
+            Some((match_score(query, &command.name)?, command.name.as_str(), Candidate::Plugin(command)))
+        });
+        let offers = self.catalog.iter().filter_map(|offer| {
+            if !include_plugins || query.trim().chars().count() < 3 {
+                return None;
+            }
+            let score = match_score(query, offer.name)?;
+            if score < SCORE_WORD_PREFIX || self.installed_plugin(*offer).is_some() {
+                return None;
+            }
+            Some((score, offer.name, Candidate::InstallPlugin(*offer)))
+        });
+        let mut scored: Vec<(u32, &str, Candidate<'_>)> = apps.chain(commands).chain(plugins).chain(offers).collect();
 
         scored.sort_by(|(score_a, name_a, candidate_a), (score_b, name_b, candidate_b)| {
             score_b
@@ -201,6 +294,8 @@ impl SearchEngine {
         scored.into_iter().map(|(_, _, candidate)| match candidate {
             Candidate::App(app) => SearchHit::App(app.clone()),
             Candidate::Command(id) => SearchHit::Command(id),
+            Candidate::Plugin(plugin) => SearchHit::Plugin(plugin.clone()),
+            Candidate::InstallPlugin(offer) => SearchHit::InstallPlugin(offer),
         })
     }
 
@@ -208,7 +303,7 @@ impl SearchEngine {
     /// alias), then every other app A–Z; else the apps and commands matching.
     pub fn search_aliasable(&self, query: &str, limit: usize, language: CommandLanguage) -> Vec<SearchHit> {
         if !query.trim().is_empty() {
-            return self.apps_and_commands(query, language).take(limit).collect();
+            return self.apps_and_commands(query, language, false).take(limit).collect();
         }
         let aliased = self.aliases.targets(&self.apps);
         let mut apps: Vec<&AppEntry> = self.apps.iter().filter(|app| !aliased.iter().any(|hit| hit.as_app() == Some(*app))).collect();
@@ -220,12 +315,14 @@ impl SearchEngine {
 /// Borrowed while ranking; only the `limit` winners get cloned.
 enum Candidate<'a> {
     App(&'a AppEntry),
+    Plugin(&'a PluginCommand),
+    InstallPlugin(PluginOffer),
     Command(CommandId),
 }
 
 impl Candidate<'_> {
     fn is_command(&self) -> bool {
-        matches!(self, Self::Command(_))
+        matches!(self, Self::Command(_) | Self::Plugin(_) | Self::InstallPlugin(_))
     }
 }
 
@@ -268,6 +365,8 @@ mod tests {
             .filter(|hit| !matches!(hit, SearchHit::WebSearch(_)))
             .map(|hit| match hit {
                 SearchHit::App(app) => app.name,
+                SearchHit::Plugin(cmd) => cmd.name,
+                SearchHit::InstallPlugin(offer) => offer.name.to_owned(),
                 SearchHit::Command(id) => id.spec().en.name.to_owned(),
                 SearchHit::Calculation(calc) => format!("= {}", calc.display),
                 SearchHit::File(file) => format!("file {}", file.name),
@@ -277,6 +376,35 @@ mod tests {
                 SearchHit::Text(text) => format!("text {text}"),
             })
             .collect()
+    }
+
+    #[test]
+    fn plugin_commands_are_searchable_without_becoming_app_aliases() {
+        let mut engine = SearchEngine::new(vec![app("Color Picker")]);
+        engine.plugins.push(PluginCommand {
+            app: engine.apps[0].clone(), id: "wheel".into(), name: "Color Wheel".into(),
+        });
+        assert_eq!(names(&engine, "wheel"), vec!["Color Wheel"]);
+        assert!(engine.search_aliasable("wheel", 10, CommandLanguage::En).is_empty());
+    }
+
+    #[test]
+    fn plugin_offers_only_show_in_normal_search_until_installed() {
+        const PICKER: PluginOffer = PluginOffer { name: "Color Picker", bundle_id: "cast.picker" };
+        let mut engine = SearchEngine::new(vec![app("Color Picker Pro")]);
+        engine.set_plugin_catalog(&[PICKER]);
+        let offer = SearchHit::InstallPlugin(PICKER);
+        assert_eq!(engine.search("color picker", 1, CommandLanguage::Vi), [offer.clone()]);
+        for query in ["COLOR", "picker"] {
+            assert!(engine.search(query, 10, CommandLanguage::En).contains(&offer));
+        }
+        assert_eq!(names(&engine, "@app color picker"), ["Color Picker Pro"]);
+        assert_eq!(names(&engine, "co").iter().filter(|name| *name == "Color Picker").count(), 0);
+        assert_eq!(engine.search_aliasable("color picker", 5, CommandLanguage::En).len(), 1);
+        let mut renamed = app("My picker");
+        renamed.bundle_id = Some(PICKER.bundle_id.into());
+        engine.apps.push(renamed);
+        assert_eq!(names(&engine, "color picker"), ["Color Picker Pro"]);
     }
 
     #[test]
@@ -430,6 +558,8 @@ mod tests {
             hits.into_iter()
                 .map(|hit| match hit {
                     SearchHit::App(app) => app.name,
+                SearchHit::Plugin(cmd) => cmd.name,
+                SearchHit::InstallPlugin(offer) => offer.name.to_owned(),
                     SearchHit::Command(id) => id.spec().en.name.to_owned(),
                     other => format!("{other:?}"),
                 })

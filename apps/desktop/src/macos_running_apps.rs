@@ -3,14 +3,18 @@
 
 use std::ffi::{CStr, c_char};
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
 use cast_indexing::AppEntry;
 use objc2::msg_send;
 use objc2::rc::autoreleasepool;
-use objc2::runtime::{AnyClass, AnyObject};
+use objc2::runtime::{AnyClass, AnyObject, Bool};
+use objc2_foundation::NSString;
 
 /// `NSApplicationActivationPolicyRegular`: in the Dock, with a menu bar.
 const ACTIVATION_POLICY_REGULAR: isize = 0;
+
+const QUIT_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// A few hundred µs: fine on the main thread, where AppKit keeps the list.
 pub fn running_apps() -> Vec<AppEntry> {
@@ -49,6 +53,43 @@ pub fn running_apps() -> Vec<AppEntry> {
                 .collect()
         }
     })
+}
+
+/// Asks every running copy of `bundle_id` to quit and waits for it (up to
+/// `QUIT_TIMEOUT`, so not on the main thread). `true` if none is left.
+pub fn quit_app(bundle_id: &str) -> bool {
+    let pids: Vec<i32> = autoreleasepool(|_| {
+        let Some(class) = AnyClass::get(c"NSRunningApplication") else {
+            return Vec::new();
+        };
+        let id = NSString::from_str(bundle_id);
+        // SAFETY: an autoreleased array of live NSRunningApplications (a
+        // thread-safe class), used inside the pool.
+        unsafe {
+            let apps: *mut AnyObject = msg_send![class, runningApplicationsWithBundleIdentifier: &*id];
+            if apps.is_null() {
+                return Vec::new();
+            }
+            let count: usize = msg_send![apps, count];
+            (0..count)
+                .map(|index| {
+                    let app: *mut AnyObject = msg_send![apps, objectAtIndex: index];
+                    let _: Bool = msg_send![app, terminate];
+                    msg_send![app, processIdentifier]
+                })
+                .collect()
+        }
+    });
+    let started = Instant::now();
+    // SAFETY: signal 0 only asks whether the process exists. A pid of -1
+    // (already gone) must not be passed: it would mean every process.
+    while pids.iter().any(|&pid| pid > 0 && unsafe { libc::kill(pid, 0) } == 0) {
+        if started.elapsed() > QUIT_TIMEOUT {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    true
 }
 
 /// SAFETY: `text` is nil or a live NSString (inside the caller's pool).

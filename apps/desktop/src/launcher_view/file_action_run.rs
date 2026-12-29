@@ -10,7 +10,7 @@ use gpui::{Context, Window};
 
 use super::LauncherView;
 use super::home_actions::ARM_TIMEOUT;
-use crate::app_launcher::{open_path, open_path_with, reveal_in_finder};
+use crate::app_launcher::{open_path, open_with, reveal_in_finder};
 use crate::file_actions::{FileAction, FileActionMenu, FileActionStrings, OpenWithApp, terminal_folder};
 
 impl LauncherView {
@@ -108,7 +108,7 @@ impl LauncherView {
             return;
         };
         self.close_file_action_menu(cx);
-        let opened = open_path_with(&file.path, &app.path);
+        let opened = open_with(&file.path, &app.path);
         self.after_opening_file(file, opened, window, cx);
     }
 
@@ -131,6 +131,7 @@ impl LauncherView {
                 self.close_file_action_menu(cx);
                 return self.start_bookmark_rename(cx);
             }
+            FileAction::Uninstall => return self.uninstall_selected_extension(window, cx),
             // An app or a command: as Enter, now that the menu is closed.
             FileAction::Open if self.selected_file().is_none() => {
                 self.close_file_action_menu(cx);
@@ -198,29 +199,16 @@ impl LauncherView {
                 }
             }
             FileAction::MoveToTrash => self.trash_selected_file(file.path, cx),
-            FileAction::Bookmark | FileAction::NameBookmark => {}
+            FileAction::Bookmark | FileAction::NameBookmark | FileAction::Uninstall => {}
         }
     }
 
     /// ⌃X on a file: the first press arms, a second (separate) press within
     /// `ARM_TIMEOUT` moves it to the Trash.
     fn trash_selected_file(&mut self, path: PathBuf, cx: &mut Context<Self>) {
-        let is_confirming = self.armed_trash.as_ref() == Some(&path) && self.trash_key_released_since_arm;
-        if !is_confirming {
-            self.disarm_command();
-            self.armed_trash = Some(path);
-            self.trash_key_released_since_arm = false;
-            cx.notify();
-            self._disarm_timer = Some(cx.spawn(async move |this, cx| {
-                cx.background_executor().timer(ARM_TIMEOUT).await;
-                let _ = this.update(cx, |this, cx| {
-                    this.armed_trash = None;
-                    cx.notify();
-                });
-            }));
+        if !self.confirm_removal(&path, cx) {
             return;
         }
-        self.disarm_command();
         self.close_file_action_menu(cx);
         let strings = FileActionStrings::for_language(self.settings.language);
         match move_to_trash(&path) {
@@ -233,6 +221,27 @@ impl LauncherView {
                 self.show_hud(strings.hud_trash_failed, cx);
             }
         }
+    }
+
+    /// `true` on the second press for `path` within `ARM_TIMEOUT`; the first
+    /// one arms it. Shared by files and extensions.
+    pub(super) fn confirm_removal(&mut self, path: &Path, cx: &mut Context<Self>) -> bool {
+        let is_confirming = self.armed_trash.as_deref() == Some(path) && self.trash_key_released_since_arm;
+        self.disarm_command();
+        if is_confirming {
+            return true;
+        }
+        self.armed_trash = Some(path.to_path_buf());
+        self.trash_key_released_since_arm = false;
+        cx.notify();
+        self._disarm_timer = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(ARM_TIMEOUT).await;
+            let _ = this.update(cx, |this, cx| {
+                this.armed_trash = None;
+                cx.notify();
+            });
+        }));
+        false
     }
 
     /// The selected row is gone from disk: drop it and scan again.

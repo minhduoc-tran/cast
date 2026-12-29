@@ -16,10 +16,11 @@ pub enum SearchScope {
     Recent,
     /// Bookmarked apps, commands, files and folders (see `bookmarks`).
     Bookmarks,
+    Extensions,
 }
 
 impl SearchScope {
-    pub const ALL: [SearchScope; 5] = [Self::Apps, Self::Files, Self::Folders, Self::Recent, Self::Bookmarks];
+    pub const ALL: [SearchScope; 6] = [Self::Apps, Self::Files, Self::Folders, Self::Recent, Self::Bookmarks, Self::Extensions];
 
     /// What is typed for it, `@` included; also what a prefix row fills in.
     pub fn keyword(self) -> &'static str {
@@ -29,6 +30,7 @@ impl SearchScope {
             Self::Folders => "@folder",
             Self::Recent => "@recent",
             Self::Bookmarks => "@bookmark",
+            Self::Extensions => "@extensions",
         }
     }
 
@@ -39,6 +41,7 @@ impl SearchScope {
             Self::Files => &["file", "files"],
             Self::Folders => &["folder", "folders"],
             Self::Recent => &["recent"],
+            Self::Extensions => &["extensions", "extension", "ext"],
             Self::Bookmarks => &["bookmark", "bookmarks", "bm"],
         }
     }

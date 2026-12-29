@@ -130,5 +130,6 @@ pub fn scope_icon(scope: SearchScope) -> (&'static [u8], u32) {
         SearchScope::Folders => (FOLDER, FILE_COLOR),
         SearchScope::Recent => (CLOCK, ORANGE),
         SearchScope::Bookmarks => (BOOKMARK, RED),
+        SearchScope::Extensions => (APPS, INDIGO),
     }
 }

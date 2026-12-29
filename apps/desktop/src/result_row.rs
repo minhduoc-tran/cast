@@ -8,6 +8,8 @@ use gpui::{FontWeight, SharedString, div, prelude::*, px};
 
 use crate::app_icon_cache::AppIconCache;
 use crate::clipboard_strings::ClipboardStrings;
+use crate::extension_strings::ExtensionStrings;
+use crate::plugin_install::{InstallState, installed_offer};
 use crate::file_actions::FileActionStrings;
 use crate::file_search_strings::{FileSearchStrings, parent_folder};
 use crate::launcher_theme::LauncherTheme;
@@ -22,6 +24,7 @@ pub fn row_icon_size(font_size: f32) -> f32 {
 }
 
 pub struct ResultRowProps<'a> {
+    pub plugin_install: InstallState,
     pub hit: &'a SearchHit,
     /// The command waiting for its confirming second Enter, if any.
     pub armed_command: Option<CommandId>,
@@ -44,6 +47,7 @@ pub struct ResultRowProps<'a> {
 pub fn render_result_row(props: ResultRowProps<'_>) -> impl IntoElement {
     let ResultRowProps {
         hit,
+        plugin_install,
         armed_command,
         armed_trash,
         web_engine,
@@ -54,7 +58,15 @@ pub fn render_result_row(props: ResultRowProps<'_>) -> impl IntoElement {
         theme,
         strings,
     } = props;
+    let extension_strings = ExtensionStrings::for_language(strings.language);
+    let is_extension = installed_offer(hit).is_some();
     let (name, kind): (SharedString, _) = match hit {
+        SearchHit::InstallPlugin(offer) => (offer.name.into(), plugin_install.label(strings.language)),
+        SearchHit::Plugin(cmd) => (cmd.name.clone().into(), extension_strings.row_kind),
+        SearchHit::App(app) if is_extension => {
+            let is_removing = plugin_install == InstallState::Removing;
+            (app.name.clone().into(), if is_removing { plugin_install.label(strings.language) } else { extension_strings.row_kind })
+        }
         SearchHit::App(app) => (app.name.clone().into(), strings.row_kind_app),
         SearchHit::Command(command) => (strings.command_text(*command).name.into(), strings.row_kind_command),
         SearchHit::Calculation(calc) => {
@@ -74,6 +86,8 @@ pub fn render_result_row(props: ResultRowProps<'_>) -> impl IntoElement {
     // Same-named files ("README.md") are told apart by where they are; a
     // prefix says what it keeps.
     let note: Option<SharedString> = match hit {
+        SearchHit::InstallPlugin(_) => Some(extension_strings.row_kind.into()),
+        SearchHit::Plugin(cmd) => Some(cmd.app.name.clone().into()),
         SearchHit::File(file) => Some(parent_folder(&file.path).into()),
         SearchHit::Scope(scope) => Some(ScopeStrings::for_language(strings.language).description(*scope).into()),
         _ => None,
@@ -93,12 +107,28 @@ pub fn render_result_row(props: ResultRowProps<'_>) -> impl IntoElement {
         div().flex_1().min_w_0().truncate().text_size(theme.text_small()).text_color(theme.text_muted).child(note)
     });
     let is_armed = matches!(hit, SearchHit::Command(command) if armed_command == Some(*command));
-    let is_trash_armed = hit.as_file().is_some_and(|file| armed_trash == Some(file.path.as_path()));
+    let is_trash_armed = crate::plugin_install::is_removal_armed(hit, armed_trash);
     let kind_label = div().flex_none().text_size(theme.text_small());
-    let kind_label = if is_armed {
+    let kind_label = if matches!(hit, SearchHit::InstallPlugin(_)) {
+        // The containing clickable row dispatches this action, just like Enter.
+        kind_label
+            .px(px(12.))
+            .py(px(2.))
+            .rounded_full()
+            .bg(gpui::rgb(0x1768d9))
+            .text_color(gpui::rgb(0xffffff))
+            .font_weight(FontWeight::SEMIBOLD)
+            .when(plugin_install.is_busy(), |button| button.opacity(0.7))
+            .hover(|button| button.bg(gpui::rgb(0x1255b6)))
+            .child(kind)
+    } else if is_armed {
         kind_label.font_weight(FontWeight::SEMIBOLD).text_color(theme.danger).child(strings.confirm_again)
     } else if is_trash_armed {
-        let confirm = FileActionStrings::for_language(strings.language).confirm_trash;
+        let confirm = if is_extension {
+            extension_strings.confirm_key
+        } else {
+            FileActionStrings::for_language(strings.language).confirm_trash
+        };
         kind_label.font_weight(FontWeight::SEMIBOLD).text_color(theme.danger).child(confirm)
     } else {
         kind_label.text_color(theme.text_muted).child(kind)

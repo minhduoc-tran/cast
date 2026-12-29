@@ -21,6 +21,11 @@ const GLYPH_RATIO: f32 = 0.58;
 
 pub fn render_hit_icon(hit: &SearchHit, icons: &AppIconCache, size: f32) -> AnyElement {
     match hit {
+        SearchHit::InstallPlugin(_) => match icons.get(hit, size) {
+            Some(icon) => img(icon).flex_none().size(px(size)).into_any_element(),
+            None => div().flex_none().size(px(size)).into_any_element(),
+        },
+        SearchHit::Plugin(cmd) => render_app_icon(hit, &cmd.app, icons, size),
         SearchHit::App(app) => render_app_icon(hit, app, icons, size),
         SearchHit::Command(command) => render_command_icon(*command, size).into_any_element(),
         SearchHit::Calculation(_) => render_glyph_icon(CALCULATOR, CALCULATOR_COLOR, size).into_any_element(),
