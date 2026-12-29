@@ -10,12 +10,13 @@ choose **Quit Color Picker**. It does not add a login item.
 In Cast, search for **Color Picker** and click **Install** or press Enter.
 The plugin ships with Cast on Apple Silicon. Installation works offline and
 places the app in `~/Applications/Cast Plugins/`. When the result changes to
-an app, press Enter to sample a color. To uninstall, select it in Cast and
+an app, press Enter to sample a color. After updating Cast, use
+Settings → Extensions → **Update** to get the plugin's newer version. To uninstall, select it in Cast and
 press ⌃X twice, or use Settings → Extensions.
 
 ### Manual installation for older builds
 
-1. If Color Picker is running, quit it from its menu bar icon. Open `bundle/Cast-Color-Picker-1.1.0-arm64.pkg` to install for the current user.
+1. If Color Picker is running, quit it from its menu bar icon. Open `bundle/Cast-Color-Picker-1.2.0-arm64.pkg` to install for the current user.
    Alternatively, unzip the matching ZIP and move `Color Picker.app` into
    `~/Applications/Cast Plugins/`. Create the folder if necessary.
 2. Quit and reopen Cast to reindex applications. On builds with native plugin
@@ -37,18 +38,21 @@ all six commands. Builds with native plugin support also index them individually
 
 ## Edit and copy
 
-Open **Organize Colors** in the eyedropper menu. Click a swatch, then drag
-in the color field to adjust saturation and brightness. The rainbow track
-sets hue and the checkerboard track sets opacity. The wheel opens the native
-macOS color panel at the current color. Previewing a new shade keeps the
-original intact. Click **Save color** to add the new shade.
+Open **Organize Colors** in the eyedropper menu. The current color is at
+the top left. Click a swatch, then drag in the color field to adjust
+saturation and brightness. The rainbow track sets hue and the checkerboard
+track sets opacity. Previewing a new shade keeps the original intact. Click
+**Save Color** or press ⌘S to add the new shade. The color chart offers
+starting points and enters your library only when you save from it.
 
-Click the HEX heading or press ⌘L to paste a color. Click the small color
-sample beside it to copy HEX. Clicking an RGB, HSL or OKLCH row copies that
-format directly. Use ⌘⇧C to copy your default format, ⌘F to find a color,
-⌘P to sample a pixel and ⌘I to extract a palette from an image.
+Click the HEX code to copy it. Click the pencil or press ⌘L to paste a
+color. Clicking an RGB, HSL or OKLCH row copies that format. Use ⌘⇧C to copy
+your default format, ⌘F to find a color, ⌘P to sample a pixel and ⌘I to
+extract a palette from an image. Favorites, groups and search results are
+listed with their names.
 
-Use the arrow beside **Copy** or the menu bar's **Copy as** to set the default format. The default is HEX. The menu
+Use the **…** menu or the menu bar's **Copy as** to set the default format,
+which starts as HEX. The **…** menu also opens the native macOS color panel. The menu bar
 includes up to nine recent colors and nine favorites. The library retains
 100 ordinary colors plus named, grouped and favorite colors. Colors use
 8-bit sRGB and optional alpha. Wide-gamut input is mapped into sRGB.

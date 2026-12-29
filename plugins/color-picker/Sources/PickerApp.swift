@@ -135,9 +135,12 @@ final class PickerApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func present(convert: Bool = false) {
         let view = PaletteView(library: library, run: { [weak self] in self?.run($0, color: $1) }, convert: convert)
-        let panel = window ?? NSWindow(contentRect: NSRect(x: 0, y: 0, width: 840, height: 570),
-              styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+        let panel = window ?? NSWindow(contentRect: NSRect(x: 0, y: 0, width: 780, height: 520),
+              styleMask: [.titled, .fullSizeContentView, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         panel.title = "Color Picker"
+        // The content has its own top row, level with the traffic lights.
+        panel.titleVisibility = .hidden
+        panel.titlebarAppearsTransparent = true
         panel.titlebarSeparatorStyle = .none
         panel.isReleasedWhenClosed = false
         panel.contentView = NSHostingView(rootView: view)

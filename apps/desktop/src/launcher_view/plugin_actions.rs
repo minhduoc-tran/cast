@@ -1,4 +1,4 @@
-//! Installing, opening and uninstalling extensions, from the search results
+//! Installing, updating, opening and uninstalling extensions, from the search results
 //! or Settings → Extensions.
 
 use cast_config::Language;
@@ -103,6 +103,37 @@ impl LauncherView {
                         this.show_hud(strings.hud_uninstall_failed, cx);
                     }
                 }
+                this.refresh_extension_results(offer, window, cx);
+            });
+        })
+        .detach();
+    }
+
+    /// Settings' Update button: replaces the installed extension with the newer one Cast ships.
+    pub(crate) fn update_extension(&mut self, offer: PluginOffer, window: &mut Window, cx: &mut Context<Self>) {
+        if self.plugin_install.is_busy() {
+            return;
+        }
+        let Some(path) = self.engine.installed_plugin(offer).map(|app| app.path.clone()) else { return };
+        self.plugin_install = InstallState::Updating;
+        cx.notify();
+        let task = cx.background_executor().spawn(async move { (plugin_install::update(offer, &path), path) });
+        cx.spawn_in(window, async move |this, cx| {
+            let (result, path) = task.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                let strings = ExtensionStrings::for_language(this.settings.language);
+                this.plugin_install = InstallState::Ready;
+                if let Some(root) = path.parent() {
+                    this.engine.refresh_plugin(root, offer);
+                }
+                let message = match result {
+                    Ok(()) => strings.hud_updated,
+                    Err(error) => {
+                        eprintln!("cast: update {}: {error}", offer.name);
+                        strings.hud_update_failed
+                    }
+                };
+                this.show_hud(message, cx);
                 this.refresh_extension_results(offer, window, cx);
             });
         })

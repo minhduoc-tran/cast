@@ -1,5 +1,5 @@
 //! Settings → Extensions: every extension Cast ships, with its version and
-//! buttons to install, open or uninstall it (a second click confirms).
+//! buttons to install, update, open or uninstall it (a second click confirms).
 
 use std::path::Path;
 use std::sync::Arc;
@@ -10,7 +10,7 @@ use gpui::{ClickEvent, Context, FontWeight, RenderImage, div, img, prelude::*, p
 
 use crate::extension_strings::ExtensionStrings;
 use crate::launcher_view::LauncherView;
-use crate::plugin_install::InstallState;
+use crate::plugin_install::{InstallState, available_update};
 use crate::result_detail_panel::detail_icon_size;
 use crate::settings_panel::{SettingsPanelProps, choice_chip};
 
@@ -45,8 +45,13 @@ pub fn render_extensions_settings_tab(props: &SettingsPanelProps<'_>, cx: &mut C
             Some(icon) => img(icon.clone()).flex_none().size(icon_size).into_any_element(),
             None => div().flex_none().size(icon_size).into_any_element(),
         };
+        let update = row.installed.as_ref().and_then(available_update);
         let status = match &row.installed {
-            Some(app) => format!("{} · {}", strings.installed, app.version.as_deref().unwrap_or("—")),
+            Some(app) => {
+                let version = app.version.as_deref().unwrap_or("—");
+                let newer = update.map(|newer| format!(" → {newer}")).unwrap_or_default();
+                format!("{} · {version}{newer}", strings.installed)
+            }
             None => strings.not_installed.to_owned(),
         };
         let buttons = div().flex_none().flex().items_center().gap_2().when(state.is_busy(), |buttons| buttons.opacity(0.6));
@@ -58,7 +63,20 @@ pub fn render_extensions_settings_tab(props: &SettingsPanelProps<'_>, cx: &mut C
                     _ if is_armed => strings.confirm_click,
                     _ => strings.uninstall,
                 };
+                let is_updating = *state == InstallState::Updating;
+                let update_label = if is_updating { state.label(language) } else { strings.update };
                 buttons
+                    .when(update.is_some(), |buttons| {
+                        buttons.child(
+                            choice_chip(("extension-update", index), false, theme)
+                                .text_color(theme.accent)
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(update_label)
+                                .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                                    this.update_extension(offer, window, cx)
+                                })),
+                        )
+                    })
                     .child(
                         choice_chip(("extension-open", index), false, theme)
                             .child(strings.open)

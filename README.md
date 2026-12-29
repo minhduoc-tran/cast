@@ -30,13 +30,15 @@ Cast under System Settings → Privacy & Security → Accessibility.
 ## Optional plugins
 
 [Color Picker](plugins/color-picker/README.md) adds a system eyedropper,
-color conversion, a palette library and image color extraction. On Apple
+color conversion, a color library and image color extraction. On Apple
 Silicon, search for **Color Picker** in Cast and click **Install** or press
 Enter. Cast installs the bundled plugin offline for your user. Press Enter
 again to pick a color. The six plugin commands are searchable immediately.
 
 Type `@extensions` to list extensions, or manage them in Settings →
-Extensions. To uninstall one, select it and press `⌃X` twice (also in its `⌘K`
+Extensions. When Cast ships a newer version of an installed extension, click
+**Update** there: Cast quits the extension and replaces it, keeping its saved
+data. To uninstall one, select it and press `⌃X` twice (also in its `⌘K`
 menu), or click **Uninstall** twice in Settings. Cast quits it and moves it to
 the Trash; its saved data stays for the next install.
 

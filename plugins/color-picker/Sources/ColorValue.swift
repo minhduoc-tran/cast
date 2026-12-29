@@ -58,7 +58,9 @@ struct ColorValue: Codable, Hashable, Identifiable {
             let x = Int(r)-Int(c.r), y = Int(g)-Int(c.g), z = Int(b)-Int(c.b)
             return 2*x*x + 4*y*y + 3*z*z
         }
-        return Self.names.min { distance($0.1) < distance($1.1) }!.0
+        let closest = Self.names.min { distance($0.1) < distance($1.1) }!.0
+        // "DodgerBlue" reads as "Dodger Blue".
+        return closest.replacingOccurrences(of: "(?<=[a-z])(?=[A-Z])", with: " ", options: .regularExpression)
     }
 
     private static func number(_ x: Double, places: Int = 3) -> String {

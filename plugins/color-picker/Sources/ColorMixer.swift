@@ -53,7 +53,7 @@ struct Checker: View {
 
 struct Swatch: View {
     let value: ColorValue
-    var radius: CGFloat = 12
+    var radius: CGFloat = 6
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         ZStack {
@@ -61,8 +61,7 @@ struct Swatch: View {
             Color(nsColor: value.color)
         }
         .clipShape(shape)
-        .overlay(shape.strokeBorder(.primary.opacity(0.09)))
-        .overlay(shape.strokeBorder(.white.opacity(0.12), lineWidth: 0.6))
+        .overlay(shape.strokeBorder(.primary.opacity(0.12), lineWidth: 0.5))
     }
 }
 
@@ -78,26 +77,24 @@ private struct Track<Fill: View>: View {
     @Binding var fraction: Double
     let label: String
     let readout: String
+    let knob: Color
     @ViewBuilder var fill: () -> Fill
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             GeometryReader { proxy in
                 let width = max(1, proxy.size.width - 16)
                 ZStack(alignment: .leading) {
-                    fill().frame(height: 12).clipShape(Capsule())
-                        .overlay(Capsule().strokeBorder(.primary.opacity(0.08)))
-                    Circle().strokeBorder(.white, lineWidth: 3)
-                        .shadow(color: .black.opacity(0.52), radius: 2, y: 1)
-                        .frame(width: 17, height: 17).offset(x: width * fraction)
+                    fill().clipShape(Capsule()).overlay(Capsule().strokeBorder(.primary.opacity(0.1), lineWidth: 0.5))
+                    Knob(color: knob, size: 16).offset(x: width * fraction)
                 }
-                .frame(height: 22).contentShape(Rectangle())
+                .contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 0).onChanged {
                     fraction = ColorMix.ratio($0.location.x - 8, width)
                 })
-            }.frame(height: 22)
-            Text(readout).monospacedDigit().font(.system(size: 12, weight: .medium))
-                .foregroundStyle(.secondary).frame(width: 38, alignment: .trailing)
+            }.frame(height: 16)
+            Text(readout).monospacedDigit().font(.system(size: 11))
+                .foregroundStyle(.secondary).frame(width: 34, alignment: .trailing)
         }
         .accessibilityElement(children: .ignore).accessibilityLabel(label).accessibilityValue(readout)
         .accessibilityAdjustableAction { direction in
@@ -106,51 +103,47 @@ private struct Track<Fill: View>: View {
     }
 }
 
+private struct Knob: View {
+    let color: Color
+    let size: CGFloat
+    var body: some View {
+        Circle().fill(color)
+            .overlay(Circle().strokeBorder(.white, lineWidth: 2.5))
+            .overlay(Circle().strokeBorder(.black.opacity(0.18), lineWidth: 0.5))
+            .shadow(color: .black.opacity(0.3), radius: 1.5, y: 0.5)
+            .frame(width: size, height: size)
+    }
+}
+
+/// Saturation and brightness field with the hue and opacity tracks below it.
 struct ColorMixer: View {
     @Binding var mix: ColorMix
-    let wheel: () -> Void
 
     var body: some View {
         let pigment = Color(nsColor: mix.value.color.withAlphaComponent(1))
-        let shape = RoundedRectangle(cornerRadius: 17, style: .continuous)
-        VStack(spacing: 16) {
+        let pure = Color(hue: mix.hue, saturation: 1, brightness: 1)
+        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+        VStack(spacing: 12) {
             GeometryReader { proxy in
                 let width = proxy.size.width, height = proxy.size.height
                 ZStack(alignment: .topLeading) {
-                    LinearGradient(colors: [.white, Color(hue: mix.hue, saturation: 1, brightness: 1)],
-                                   startPoint: .leading, endPoint: .trailing)
+                    LinearGradient(colors: [.white, pure], startPoint: .leading, endPoint: .trailing)
                         .overlay(LinearGradient(colors: [.black.opacity(0), .black], startPoint: .top, endPoint: .bottom))
-                        .clipShape(shape).overlay(shape.strokeBorder(.primary.opacity(0.1)))
-                    Circle().fill(pigment)
-                        .overlay(Circle().strokeBorder(.white, lineWidth: 3))
-                        .overlay(Circle().stroke(.black.opacity(0.16), lineWidth: 0.8))
-                        .shadow(color: .black.opacity(0.32), radius: 3, y: 1.5)
-                        .frame(width: 21, height: 21)
+                        .clipShape(shape).overlay(shape.strokeBorder(.primary.opacity(0.1), lineWidth: 0.5))
+                    Knob(color: pigment, size: 18)
                         .position(x: max(10, min(width - 10, mix.saturation * width)),
                                   y: max(10, min(height - 10, (1 - mix.brightness) * height)))
                 }.contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 0).onChanged { mix.change($0.location, in: proxy.size) })
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Saturation and brightness").accessibilityValue(mix.value.hex)
-            }.frame(minHeight: 140)
-            HStack(spacing: 17) {
-                Button(action: wheel) {
-                    Circle().fill(AngularGradient(colors: rainbow, center: .center))
-                        .overlay(Circle().fill(RadialGradient(colors: [.white, .white.opacity(0)], center: .center,
-                                                                     startRadius: 0, endRadius: 21)))
-                        .overlay(Circle().strokeBorder(.white.opacity(0.22)))
-                        .frame(width: 38, height: 38).padding(4)
-                        .background(Circle().fill(.primary.opacity(0.08)))
-                }.buttonStyle(.plain).help("Open color wheel").accessibilityLabel("Color wheel")
-                VStack(spacing: 5) {
-                    Track(fraction: $mix.hue, label: "Hue", readout: "\(Int((mix.hue*360).rounded()))°") {
-                        LinearGradient(colors: rainbow, startPoint: .leading, endPoint: .trailing)
-                    }
-                    Track(fraction: $mix.alpha, label: "Opacity", readout: "\(Int((mix.alpha*100).rounded()))%") {
-                        Checker().overlay(LinearGradient(colors: [pigment.opacity(0), pigment],
-                                                          startPoint: .leading, endPoint: .trailing))
-                    }
-                }
+            }.frame(minHeight: 130)
+            Track(fraction: $mix.hue, label: "Hue", readout: "\(Int((mix.hue*360).rounded()))°", knob: pure) {
+                LinearGradient(colors: rainbow, startPoint: .leading, endPoint: .trailing)
+            }
+            Track(fraction: $mix.alpha, label: "Opacity", readout: "\(Int((mix.alpha*100).rounded()))%", knob: pigment) {
+                Checker().overlay(LinearGradient(colors: [pigment.opacity(0), pigment],
+                                                  startPoint: .leading, endPoint: .trailing))
             }
         }
     }
