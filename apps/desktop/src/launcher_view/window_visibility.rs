@@ -26,6 +26,10 @@ impl LauncherView {
             // Spotlight or Launchpad, like Raycast. (gpui's reopen callback
             // can't tell: the hidden launcher is a 1-point window, not gone.)
             if !self.is_visible {
+                // A Dock click can activate this hidden window before the reopen event.
+                if self.activate_open_notes(window, cx) {
+                    return;
+                }
                 self.show_launcher(window, cx);
             }
             self.is_visible = true;

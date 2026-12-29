@@ -1,6 +1,5 @@
-//! Cast as a background app, like Raycast and look: no Dock icon, an icon
-//! in the menu bar (see `macos_menu_bar_item`), and opening Cast.app again
-//! (Finder, Spotlight, Launchpad) while it runs brings the launcher up.
+//! Cast runs in the menu bar. Opening Cast.app again brings Notes forward
+//! while it owns the Dock icon, otherwise it opens the launcher.
 
 use gpui::{Context, Window};
 
@@ -10,9 +9,13 @@ use super::LauncherView;
 use crate::macos_menu_bar_item::{MenuBarCommand, MenuBarItem};
 
 impl LauncherView {
-    /// The app was opened again while running: show the launcher (or bring
-    /// the welcome window to the front while it is up).
     pub fn on_reopen(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.activate_open_notes(window, cx) {
+            self.open_cast(window, cx);
+        }
+    }
+
+    fn open_cast(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         match self.welcome_window {
             Some(_) => self.open_welcome_window(window, cx),
             None => self.show_launcher(window, cx),
@@ -47,7 +50,7 @@ impl LauncherView {
     pub fn on_menu_bar_command(&mut self, command: MenuBarCommand, window: &mut Window, cx: &mut Context<Self>) {
         let is_in_front = self.is_visible && window.is_window_active();
         match command {
-            MenuBarCommand::Open => self.on_reopen(window, cx),
+            MenuBarCommand::Open => self.open_cast(window, cx),
             MenuBarCommand::ClipboardHistory => {
                 if !is_in_front {
                     self.show_launcher(window, cx);

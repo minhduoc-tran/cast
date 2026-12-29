@@ -17,6 +17,18 @@ const NOTES_FILE_NAME: &str = "notes-library.db";
 const LEGACY_NOTES_FILE_NAME: &str = "notes.db";
 
 impl LauncherView {
+    /// The Dock icon belongs to Notes while its window is open.
+    pub(super) fn activate_open_notes(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some(handle) = self.notes_window else {
+            return false;
+        };
+        if handle.update(cx, |_, window, _| window.activate()).is_err() {
+            self.notes_window = None;
+            return false;
+        }
+        self.put_launcher_away(false, window, cx);
+        true
+    }
 
     /// The command: the notes window comes up (or to the front), the
     /// launcher hides without hiding the app (that would take the window).
@@ -24,11 +36,8 @@ impl LauncherView {
         let Some(launcher_window) = window.window_handle().downcast::<LauncherView>() else {
             return;
         };
-        if let Some(handle) = self.notes_window {
-            if handle.update(cx, |_, window, _| window.activate()).is_ok() {
-                return self.put_launcher_away(false, window, cx);
-            }
-            self.notes_window = None;
+        if self.activate_open_notes(window, cx) {
+            return;
         }
         let Some(folder) = self.settings_path.as_deref().and_then(Path::parent).map(Path::to_owned) else {
             return self.show_hud(NotesStrings::for_language(self.settings.language).open_failed, cx);
