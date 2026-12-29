@@ -35,6 +35,9 @@ Silicon, search for **Color Picker** in Cast and click **Install** or press
 Enter. Cast installs the bundled plugin offline for your user. Press Enter
 again to pick a color. The six plugin commands are searchable immediately.
 
+Extensions add no icons to the menu bar: each one is a submenu, with its
+commands, in the menu of Cast's icon.
+
 Type `@extensions` to list extensions, or manage them in Settings →
 Extensions. When Cast ships a newer version of an installed extension, click
 **Update** there: Cast quits the extension and replaces it, keeping its saved

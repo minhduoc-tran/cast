@@ -174,6 +174,11 @@ impl SearchEngine {
         self.apps.iter().find(|app| app.bundle_id.as_deref() == Some(offer.bundle_id))
     }
 
+    /// The commands of every installed extension, grouped by extension.
+    pub fn plugin_commands(&self) -> &[PluginCommand] {
+        &self.plugins
+    }
+
     /// Recheck a single optional app on launcher activation and after installation.
     /// This keeps manual installs/removals in sync without rescanning all apps.
     pub fn refresh_plugin(&mut self, directory: &std::path::Path, plugin: PluginOffer) {

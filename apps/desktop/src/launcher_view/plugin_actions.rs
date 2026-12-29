@@ -167,9 +167,10 @@ impl LauncherView {
         hits.into_iter().map(row).collect()
     }
 
-    /// Searches again after `plugin` came or went, if the list shows it. The
+    /// Updates the menu bar after `plugin` came or went, and searches again if the list shows it. The
     /// user may have typed on, changed modes or hidden Cast meanwhile.
     fn refresh_extension_results(&mut self, plugin: PluginOffer, window: &mut Window, cx: &mut Context<Self>) {
+        self.sync_menu_bar_extensions();
         let shows_it = self.results.iter().any(|hit| match hit {
             SearchHit::Plugin(command) => command.app.bundle_id.as_deref() == Some(plugin.bundle_id),
             _ => offer_of(hit) == Some(plugin),

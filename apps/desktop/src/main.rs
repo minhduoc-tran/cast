@@ -252,7 +252,7 @@ fn setup_native_window(view: &mut LauncherView, window: &mut gpui::Window) {
 /// Cast's icon in the menu bar; its menu's clicks go to the launcher.
 #[cfg(target_os = "macos")]
 fn start_menu_bar(window_handle: WindowHandle<LauncherView>, cx: &mut App) {
-    let (sender, commands) = async_channel::unbounded();
+    let (sender, clicks) = async_channel::unbounded();
     let _ = window_handle.update(cx, |view, _, _| {
         match macos_menu_bar_item::MenuBarItem::install(sender, view.settings().language) {
             Ok(item) => {
@@ -266,8 +266,8 @@ fn start_menu_bar(window_handle: WindowHandle<LauncherView>, cx: &mut App) {
         }
     });
     cx.spawn(async move |cx| {
-        while let Ok(command) = commands.recv().await {
-            let _ = window_handle.update(cx, |view, window, cx| view.on_menu_bar_command(command, window, cx));
+        while let Ok(click) = clicks.recv().await {
+            let _ = window_handle.update(cx, |view, window, cx| view.on_menu_bar_click(click, window, cx));
         }
     })
     .detach();

@@ -1,15 +1,16 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
+/// Has no menu bar icon: its commands are in the menu of Cast's icon, and it quits when nothing is left to show.
 @MainActor
-final class PickerApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
+final class PickerApp: NSObject, NSApplicationDelegate {
     private let library = Library()
     private let sampler = NSColorSampler()
-    private var status: NSStatusItem!
     private var window: NSWindow?
     private var hud: NSPanel?
     private var hideHUD: DispatchWorkItem?
     private var sampling = false
+    private var extracting = false
     private var launch: DispatchWorkItem?
     private var ready = false
     private var initialCommand = "pick"
@@ -21,12 +22,10 @@ final class PickerApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        status.button?.image = NSImage(systemSymbolName: "eyedropper", accessibilityDescription: "Color Picker")
-        status.button?.toolTip = "Cast Color Picker"
-        let menu = NSMenu()
-        menu.delegate = self
-        status.menu = menu
+        // Color panel included. The closing window is still visible when this is posted.
+        NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: nil, queue: .main) { [weak self] _ in
+            DispatchQueue.main.async { self?.quitIfIdle() }
+        }
         installEditingShortcuts()
         ready = true
         schedule(initialCommand)
@@ -59,65 +58,23 @@ final class PickerApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if ready { schedule(initialCommand) }
     }
 
-    // Run after Cast and the status menu have disappeared from the screen.
+    // Run after Cast and its menu have disappeared from the screen.
     private func schedule(_ command: String) {
         launch?.cancel()
-        let task = DispatchWorkItem { [weak self] in self?.run(command) }
+        let task = DispatchWorkItem { [weak self] in
+            self?.launch = nil
+            self?.run(command)
+        }
         launch = task
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.18, execute: task)
     }
 
-    func menuNeedsUpdate(_ menu: NSMenu) {
-        menu.removeAllItems()
-        func action(_ title: String, _ id: String, _ symbol: String) {
-            let item = menu.addItem(withTitle: title, action: #selector(performCommand(_:)), keyEquivalent: "")
-            item.target = self
-            item.representedObject = id
-            item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
-        }
-        for (id, symbol) in [("pick","eyedropper"), ("library","square.grid.2x2"),
-                              ("favorites","star"), ("convert","arrow.left.arrow.right"),
-                              ("wheel","circle.hexagongrid"), ("extract","photo")] {
-            if let title = commands[id] { action(title, id, symbol) }
-        }
-        let formats = NSMenu()
-        for format in Output.allCases {
-            let item = formats.addItem(withTitle: format.rawValue, action: #selector(chooseFormat(_:)), keyEquivalent: "")
-            item.target = self
-            item.state = library.output == format ? .on : .off
-        }
-        menu.addItem(withTitle: "Copy as \(library.output.rawValue)", action: nil, keyEquivalent: "").submenu = formats
-        func section(_ title: String, _ colors: [Saved]) {
-            guard !colors.isEmpty else { return }
-            menu.addItem(.separator())
-            let heading = menu.addItem(withTitle: title, action: nil, keyEquivalent: "")
-            heading.isEnabled = false
-            for entry in colors.prefix(9) {
-                let value = entry.value
-                let label = String(entry.label.prefix(24)) + "   " + value.hex
-                let item = menu.addItem(withTitle: label, action: #selector(copySaved(_:)), keyEquivalent: "")
-                item.target = self
-                item.representedObject = value.hex
-                item.image = Self.swatch(value, size: 15)
-                item.toolTip = "Copy \(value.format(library.output))"
-            }
-        }
-        section("Favorites", library.items.filter(\.favorite))
-        section("Recent", library.items)
-        menu.addItem(.separator())
-        menu.addItem(withTitle: "Quit Color Picker", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-    }
-
-    @objc private func performCommand(_ sender: NSMenuItem) {
-        if let command = sender.representedObject as? String { schedule(command) }
-    }
-
-    @objc private func chooseFormat(_ sender: NSMenuItem) {
-        if let format = Output(rawValue: sender.title) { library.output = format }
-    }
-
-    @objc private func copySaved(_ sender: NSMenuItem) {
-        if let hex = sender.representedObject as? String, let value = ColorValue.parse(hex) { copy(value) }
+    private func quitIfIdle() {
+        let panelOpen = NSColorPanel.sharedColorPanelExists && NSColorPanel.shared.isVisible
+        let windowOpen = window.map { $0.isVisible || $0.isMiniaturized } ?? false
+        guard launch == nil, !sampling, !extracting, !NSApp.isHidden, !windowOpen, !panelOpen, hud?.isVisible != true
+        else { return }
+        NSApp.terminate(nil)
     }
 
     private func run(_ command: String, color: ColorValue? = nil) {
@@ -167,6 +124,7 @@ final class PickerApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     }
                     if restore { window?.makeKeyAndOrderFront(nil) }
                     else { NSApp.deactivate() }
+                    quitIfIdle()
                 }
             }
         }
@@ -198,8 +156,17 @@ final class PickerApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         dialog.allowedContentTypes = [.image]
         dialog.prompt = "Extract Colors"
         NSApp.activate(ignoringOtherApps: true)
-        guard dialog.runModal() == .OK, let file = dialog.url else { return }
+        extracting = true
+        guard dialog.runModal() == .OK, let file = dialog.url else {
+            extracting = false
+            quitIfIdle()
+            return
+        }
         Task {
+            defer {
+                extracting = false
+                quitIfIdle()
+            }
             let values = await Task.detached(priority: .userInitiated) { ImagePalette.load(file) }.value
             guard !values.isEmpty else {
                 let alert = NSAlert()
@@ -211,17 +178,6 @@ final class PickerApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
             for value in values.reversed() { library.record(value) }
             present()
             library.flash("Added \(values.count) colors")
-        }
-    }
-
-    private static func swatch(_ value: ColorValue, size: CGFloat) -> NSImage {
-        NSImage(size: NSSize(width: size, height: size), flipped: false) { rect in
-            let box = NSBezierPath(roundedRect: rect.insetBy(dx: 0.5, dy: 0.5), xRadius: size/4, yRadius: size/4)
-            value.color.setFill()
-            box.fill()
-            NSColor.secondaryLabelColor.withAlphaComponent(0.4).setStroke()
-            box.stroke()
-            return true
         }
     }
 
@@ -253,7 +209,10 @@ final class PickerApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         panel.orderFrontRegardless()
         hud = panel
         hideHUD?.cancel()
-        let task = DispatchWorkItem { panel.orderOut(nil) }
+        let task = DispatchWorkItem { [weak self] in
+            panel.orderOut(nil)
+            self?.quitIfIdle()
+        }
         hideHUD = task
         DispatchQueue.main.asyncAfter(deadline: .now()+1.8, execute: task)
     }

@@ -159,6 +159,7 @@ impl LauncherView {
             for &plugin in crate::plugin_install::CATALOG {
                 self.engine.refresh_plugin(&root, plugin);
             }
+            self.sync_menu_bar_extensions();
         }
         self.restore_dismissed_search(window, cx);
         let bar = (self.card_surface() == crate::launcher_layout::CardSurface::BarOnly).then(|| {

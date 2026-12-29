@@ -1,9 +1,10 @@
 # Color Picker for Cast
 
-A native macOS menu bar plugin for Apple Silicon, macOS 13 or later.
+A native macOS plugin for Apple Silicon, macOS 13 or later.
 Open **Color Picker** from Cast to start the system eyedropper. Click a pixel to
-copy it or press Escape to cancel. The picker stays in the menu bar until you
-choose **Quit Color Picker**. It does not add a login item.
+copy it or press Escape to cancel. Its commands are also in the
+menu of Cast's menu bar icon, under **Color Picker**. The plugin has no icon of
+its own and quits when you close its window or finish picking.
 
 ## Install
 
@@ -16,7 +17,7 @@ press ⌃X twice, or use Settings → Extensions.
 
 ### Manual installation for older builds
 
-1. If Color Picker is running, quit it from its menu bar icon. Open `bundle/Cast-Color-Picker-1.2.0-arm64.pkg` to install for the current user.
+1. If Color Picker is running, close its window (versions before 1.3 quit from their menu bar icon). Open `bundle/Cast-Color-Picker-1.3.0-arm64.pkg` to install for the current user.
    Alternatively, unzip the matching ZIP and move `Color Picker.app` into
    `~/Applications/Cast Plugins/`. Create the folder if necessary.
 2. Quit and reopen Cast to reindex applications. On builds with native plugin
@@ -38,7 +39,7 @@ all six commands. Builds with native plugin support also index them individually
 
 ## Edit and copy
 
-Open **Organize Colors** in the eyedropper menu. The current color is at
+Run **Organize Colors** from Cast. The current color is at
 the top left. Click a swatch, then drag in the color field to adjust
 saturation and brightness. The rainbow track sets hue and the checkerboard
 track sets opacity. Previewing a new shade keeps the original intact. Click
@@ -51,9 +52,8 @@ your default format, ⌘F to find a color, ⌘P to sample a pixel and ⌘I to
 extract a palette from an image. Favorites, groups and search results are
 listed with their names.
 
-Use the **…** menu or the menu bar's **Copy as** to set the default format,
-which starts as HEX. The **…** menu also opens the native macOS color panel. The menu bar
-includes up to nine recent colors and nine favorites. The library retains
+Use the **…** menu to set the default format, which starts as HEX. It also
+opens the native macOS color panel. The library retains
 100 ordinary colors plus named, grouped and favorite colors. Colors use
 8-bit sRGB and optional alpha. Wide-gamut input is mapped into sRGB.
 Automatic names are approximate matches from a small built-in list.

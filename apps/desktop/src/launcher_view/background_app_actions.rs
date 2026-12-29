@@ -6,7 +6,7 @@ use gpui::{Context, Window};
 use super::LauncherView;
 
 #[cfg(target_os = "macos")]
-use crate::macos_menu_bar_item::{MenuBarCommand, MenuBarItem};
+use crate::macos_menu_bar_item::{MenuBarClick, MenuBarCommand, MenuBarItem};
 
 impl LauncherView {
     pub fn on_reopen(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -26,6 +26,15 @@ impl LauncherView {
     pub fn attach_menu_bar(&mut self, item: MenuBarItem) {
         self.menu_bar = Some(item);
         self.sync_menu_bar_update();
+        self.sync_menu_bar_extensions();
+    }
+
+    /// The menu's extension rows, after an extension may have come, changed or gone.
+    pub(super) fn sync_menu_bar_extensions(&self) {
+        #[cfg(target_os = "macos")]
+        if let Some(item) = &self.menu_bar {
+            item.set_extensions(self.engine.plugin_commands());
+        }
     }
 
     /// The menu bar icon is up: Cast stays reachable without a hotkey.
@@ -47,7 +56,16 @@ impl LauncherView {
     }
 
     #[cfg(target_os = "macos")]
-    pub fn on_menu_bar_command(&mut self, command: MenuBarCommand, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn on_menu_bar_click(&mut self, click: MenuBarClick, window: &mut Window, cx: &mut Context<Self>) {
+        let command = match click {
+            MenuBarClick::Cast(command) => command,
+            MenuBarClick::Extension(command) => {
+                if let Err(error) = crate::app_launcher::open_with(command.url(), &command.app.path) {
+                    eprintln!("cast: could not open {}: {error}", command.app.path.display());
+                }
+                return;
+            }
+        };
         let is_in_front = self.is_visible && window.is_window_active();
         match command {
             MenuBarCommand::Open => self.open_cast(window, cx),
