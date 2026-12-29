@@ -5,27 +5,39 @@ struct StyleBar: View {
     @ObservedObject var model: EditorModel
 
     var body: some View {
-        if model.cropDraft != nil { bar { crop } }
-        else if model.selectedIDs.count > 1 {
-            bar {
-                Text("\(model.selectedIDs.count) selected").font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
-                BarButton(symbol: "plus.square.on.square", help: "Duplicate  ⌘D", action: model.duplicateSelected)
-                BarButton(symbol: "trash", help: "Delete  ⌫", action: model.deleteSelected)
+        // An empty ViewBuilder disappears from the parent stack, even with
+        // a frame. Reserve the row and anchor selection actions independently.
+        HStack(spacing: 18) {
+            if model.cropDraft != nil {
+                crop
+            } else {
+                if model.selectedIDs.count > 1 {
+                    hint("\(model.selectedIDs.count) selected")
+                } else if model.tool == .erase {
+                    eraser
+                } else if let kind = model.styledKind {
+                    style(kind)
+                } else if let mark = model.selected {
+                    hint(mark.kind == .pixelate ? "Pixelated area" : "Spotlight")
+                } else if model.tool == .select {
+                    hint("Drag to select multiple drawings")
+                } else {
+                    hint(model.tool == .draw(.pixelate) ? "Drag to pixelate an area" : "Drag to highlight an area")
+                }
+                Spacer(minLength: 0)
+                HStack(spacing: 2) {
+                    BarButton(symbol: "plus.square.on.square", help: "Duplicate", key: "⌘D", action: model.duplicateSelected)
+                    BarButton(symbol: "trash", help: "Delete", key: "⌫", action: model.deleteSelected)
+                }
+                .disabled(model.selectedIDs.isEmpty)
             }
         }
-        else if model.tool == .erase { bar { eraser } }
-        // Pixels and spotlights have no style, but can be deleted too.
-        else if model.styledKind != nil || model.selection != nil {
-            bar {
-                if let kind = model.styledKind { style(kind) }
-                if model.selection != nil { BarButton(symbol: "trash", help: "Delete  ⌫", action: model.deleteSelected) }
-            }
-        }
+        .frame(maxWidth: 700)
+        .padding(.horizontal, 16)
     }
 
-    private func bar<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-        HStack(spacing: 18, content: content)
-            .fixedSize()
+    private func hint(_ text: String) -> some View {
+        Text(text).font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
     }
 
     @ViewBuilder private func style(_ kind: Kind) -> some View {
@@ -41,6 +53,7 @@ struct StyleBar: View {
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
+                .editorTip(["Red", "Orange", "Yellow", "Green", "Blue", "Purple", "White", "Black"][i])
             }
             otherColor
         }
@@ -58,7 +71,7 @@ struct StyleBar: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help("Size \(level + 1)")
+                .editorTip("Size \(Int(kind.sizes[level])) pt")
             }
         }
         HStack(spacing: 1) {
@@ -86,7 +99,7 @@ struct StyleBar: View {
     @ViewBuilder private var eraser: some View {
         let empty = model.state?.annotations.isEmpty != false
         Text(empty ? "Nothing to erase" : "Click or drag over a drawing").font(.system(size: 12)).foregroundStyle(.secondary)
-        if !empty { Button("Erase All", action: model.eraseAll) }
+        Button("Erase All", action: model.eraseAll).disabled(empty).editorTip("Erase all drawings")
     }
 
     private static let hatchArt = Path { path in
@@ -122,7 +135,7 @@ struct StyleBar: View {
                 .overlay(Circle().strokeBorder(Color.accentColor, lineWidth: own != nil ? 2 : 0))
                 .contentShape(Circle())
         }
-        .buttonStyle(.plain).help("Other color")
+        .buttonStyle(.plain).editorTip("Other color")
     }
 
     private static let ratios: [(String, CGFloat?)] = [
@@ -134,19 +147,19 @@ struct StyleBar: View {
             ForEach(Self.ratios, id: \.0) { name, value in
                 let on = model.cropRatio == value
                 Button { model.setCropRatio(value) } label: {
-                    Text(name).font(.system(size: 12, weight: on ? .semibold : .regular))
+                    Text(name).font(.system(size: 12, weight: .medium))
                         .foregroundStyle(on ? Color.accentColor : .primary.opacity(0.75))
-                        .padding(.horizontal, 9).frame(height: 28).contentShape(Rectangle())
+                        .frame(width: 48, height: 28).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.plain).editorTip(value == nil ? "Free crop" : "Crop to \(name)")
             }
         }
         if let draft = model.cropDraft {
             Text(verbatim: "\(Int(draft.width.rounded())) × \(Int(draft.height.rounded()))")
-                .font(.system(size: 11).monospacedDigit()).foregroundStyle(.secondary).frame(minWidth: 76)
+                .font(.system(size: 11).monospacedDigit()).foregroundStyle(.secondary).frame(width: 94)
         }
-        Button("Reset") { model.setCropRatio(nil); model.cropDraft = model.state?.picture.bounds }
-        Button("Cancel", action: model.cancelCrop)
-        Button("Crop", action: model.applyCrop).buttonStyle(.borderedProminent)
+        Button("Reset") { model.setCropRatio(nil); model.cropDraft = model.state?.picture.bounds }.editorTip("Reset crop")
+        Button("Cancel", action: model.cancelCrop).editorTip("Cancel crop", key: "Esc")
+        Button("Crop", action: model.applyCrop).buttonStyle(.borderedProminent).editorTip("Apply crop", key: "Return")
     }
 }

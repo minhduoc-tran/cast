@@ -1,4 +1,4 @@
-import AppKit
+import SwiftUI
 
 /// What a user can do, checked on real pictures and on the canvas with real mouse events.
 @main
@@ -30,7 +30,7 @@ struct Checks {
     static func near(_ a: [Int], _ b: [Int], _ slack: Int = 6) -> Bool { zip(a, b).allSatisfy { abs($0 - $1) <= slack } }
 
     @MainActor static func main() {
-        frame(); crop(); turning(); drawing(); resizing(); output(); history(); mouse(); sources()
+        frame(); crop(); turning(); drawing(); resizing(); output(); history(); mouse(); sources(); editorControls(); rotation()
         print("Image Editor checks passed")
     }
 
@@ -211,6 +211,185 @@ struct Checks {
         return EditorModel(defaults: defaults)
     }
 
+    @MainActor static func rotation() {
+        let model = newModel()
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 560), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let view = CanvasView(model: model)
+        window.contentView = view
+        let picture = sample()
+        model.load(picture)
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x, y: y) }
+        func close(_ a: CGPoint, _ b: CGPoint) -> Bool { hypot(a.x - b.x, a.y - b.y) < 0.001 }
+        func mouse(_ type: NSEvent.EventType, _ point: CGPoint, _ flags: NSEvent.ModifierFlags) {
+            let event = NSEvent.mouseEvent(with: type, location: view.convert(point, to: nil), modifierFlags: flags, timestamp: 0,
+                                           windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+            switch type {
+            case .leftMouseDown: view.mouseDown(with: event)
+            case .leftMouseDragged: view.mouseDragged(with: event)
+            default: view.mouseUp(with: event)
+            }
+        }
+        func turn(_ degrees: CGFloat, flags: NSEvent.ModifierFlags = []) {
+            let handle = view.rotationHandle()!
+            expect(view.hover(at: handle.knob) == .grab, "rotation grip is draggable")
+            mouse(.leftMouseDown, handle.knob, flags)
+            mouse(.leftMouseDragged, handle.turned(by: 0.25).knob, flags)
+            let spot = handle.turned(by: degrees * .pi / 180).knob
+            mouse(.leftMouseDragged, spot, flags)
+            mouse(.leftMouseUp, spot, flags)
+            expect(!model.isDragging, "rotation closes its history step")
+        }
+        let box = Annotation(kind: .rectangle, points: [p(230, 80), p(330, 120)], ink: Ink(0xff0000), size: 2, filled: true)
+        let target = Annotation(kind: .ellipse, points: [p(30, 70), p(110, 130)], ink: Ink(0x0000ff), size: 4)
+        let arrow = Annotation(kind: .arrow, points: [.zero, .zero], ink: Ink(0x222222), size: 2,
+                               links: [Link(target: target.id, side: 3), Link(target: box.id, side: 7)])
+        model.edit { $0.annotations = [box, target, arrow] }
+        let original = model.state!
+        model.selection = box.id
+        turn(87, flags: .shift)
+        let turned = model.selected!, state = model.state!
+        expect(abs(turned.angle - .pi / 2) < 0.00001 && state.picture === picture && state.annotations[1] == target, "Shift snaps a single drawing, not the picture")
+        expect(close(turned.bounds(unit: 1).center, p(280, 100)), "center remains fixed")
+        expect(close(state.annotations[2].points[1], p(280, 49)) && state.annotations[2].links == arrow.links, "linked ends follow rotated sides")
+        expect(state.link(near: p(295, 50), reach: 4)?.target == box.id, "a rotated edge accepts new links")
+        expect(model.hit(p(280, 140), slop: 1)?.id == box.id && model.hit(p(320, 100), slop: 1) == nil, "hit test follows the rotated drawing")
+        expect(state.enclosed(by: CGRect(x: 255, y: 45, width: 50, height: 110)) == [box.id], "marquee uses the rotated extent")
+        let exported = Renderer.export(state)!
+        expect(near(pixel(exported, 280, 140), [255, 0, 0, 255]) && pixel(exported, 320, 100) == pixel(picture.image, 320, 100), "export follows rotation")
+        let handles = turned.handles(unit: 1)
+        let larger = turned.resized(handle: 4, to: p(240, 170), even: false, unit: 1)
+        expect(close(larger.handles(unit: 1)[0], handles[0]) && close(larger.handles(unit: 1)[4], p(240, 170)), "rotated resize keeps the opposite corner fixed")
+        model.undo()
+        expect(model.state == original, "all rotation samples undo together")
+        model.redo()
+        expect(model.state == state, "redo restores angle and links")
+        model.undo()
+        model.selection = arrow.id
+        expect(view.rotationHandle() == nil, "a connector with both ends fixed keeps its anchors")
+        model.selectedIDs = [target.id, box.id]
+        turn(33)
+        let group = model.state!.annotations
+        expect(abs(group[0].angle - 33 * .pi / 180) < 0.0001 && group[1].angle == group[0].angle, "a group rotates freely")
+        expect(group[2].links == arrow.links && group[2].points == [group[1].anchor(3, unit: 1), group[0].anchor(7, unit: 1)], "internal connections survive group rotation")
+        model.undo()
+        expect(model.state == original, "group rotation is one undo")
+        var line = original.annotations[2]
+        line.links[1] = nil
+        line.bend = p(0, -15)
+        model.edit { $0.annotations[2] = line }
+        model.selection = line.id
+        turn(90)
+        expect(model.selected!.points[0] == line.points[0] && close(model.selected!.bend!, p(15, 0)), "one attached end is the pivot, with the bend following it")
+
+        var full = box
+        full.points = [.zero, p(400, 200)]
+        model.edit { $0.annotations = [full] }
+        model.selection = full.id
+        expect(view.bounds.insetBy(dx: 10, dy: 10).contains(view.rotationHandle()!.knob), "the handle fits even when the selection fills the canvas")
+        let pen = Annotation(kind: .pen, points: [p(240, 100), p(280, 100), p(320, 100)], ink: Ink(0xff0000), size: 5)
+        model.edit { $0.annotations = [pen] }
+        model.selection = pen.id
+        turn(90)
+        expect(model.selected!.points == pen.points && model.hit(p(280, 130), slop: 2)?.id == pen.id, "pen keeps its samples and rotates its hit area")
+        var label = Annotation(kind: .text, points: [p(100, 60)], ink: Ink(0x000000), size: 20, text: "Review")
+        label.angle = .pi / 6
+        model.edit { $0.annotations = [label] }
+        model.selection = label.id
+        view.startTyping(label)
+        expect(abs(view.field!.frameCenterRotation - 30) < 0.001, "text editing uses the same angle as rendering")
+        view.commitTyping()
+        expect(model.selected?.angle == label.angle, "text keeps its rotation on commit")
+        for kind in [Kind.spotlight, .pixelate] {
+            var mask = box
+            mask.kind = kind
+            mask.points = [p(50, 80), p(150, 120)]
+            mask.angle = .pi / 2
+            model.edit { $0.annotations = [mask] }
+            let output = Renderer.export(model.state!)!
+            let on = p(102, 140), off = p(142, 100)
+            func changed(_ point: CGPoint) -> Bool { pixel(output, Int(point.x), Int(point.y)) != pixel(picture.image, Int(point.x), Int(point.y)) }
+            expect(changed(on) == (kind == .pixelate) && changed(off) == (kind == .spotlight), "rotated mask matches its handles")
+        }
+    }
+
+    @MainActor static func editorControls() {
+        let model = newModel()
+        let keys = model.shortcuts
+        let app = ImageEditorApp(model: model)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1040, height: 620), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        func press(_ string: String, _ code: UInt16, _ flags: NSEvent.ModifierFlags = [], repeatKey: Bool = false) -> Bool {
+            let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0,
+                                         windowNumber: window.windowNumber, context: nil, characters: string,
+                                         charactersIgnoringModifiers: string, isARepeat: repeatKey, keyCode: code)!
+            return app.handle(event, in: window)
+        }
+        expect(press("?", 44, .shift) && keys.presented, "shortcut reference opens before a picture is loaded")
+        keys.presented = false
+        model.load(sample(240, 340))
+        expect(press("r", 15) && model.tool == .draw(.rectangle), "tool shortcut")
+        let rectangle = keys.match("R")!
+        keys.record(rectangle)
+        keys.assign("c")
+        expect(keys.error != nil && keys.match("c")?.tool == .crop, "a duplicate cannot steal another tool's shortcut")
+        keys.assign(" ")
+        expect(keys.error != nil && keys.recording != nil, "invalid key leaves recording active")
+        keys.assign("b")
+        expect(keys.recording == nil && keys.key(rectangle) == "B" && keys.match("r") == nil, "new key replaces the old one")
+        let loaded = ToolShortcuts(defaults: UserDefaults(suiteName: "cast.image-editor.checks")!)
+        expect(loaded.match("b")?.tool == .draw(.rectangle), "shortcut persists")
+        model.choose(.select)
+        expect(!press("b", 11, .command) && !press("r", 15) && model.tool == .select, "command modifiers and old keys are left alone")
+        expect(press("b", 11) && model.tool == .draw(.rectangle), "remapped tool receives the new key")
+        keys.record(.lock)
+        keys.assign("1")
+        expect(!press("q", 12) && press("1", 18) && model.toolLocked, "tool lock can be remapped too")
+        expect(press("1", 18, repeatKey: true) && model.toolLocked, "a held key cannot repeatedly toggle the lock")
+        keys.reset()
+        expect(keys.match("r")?.id == rectangle.id && keys.match("q")?.id == ToolShortcut.lock.id, "restore defaults")
+
+        let host = NSHostingView(rootView: EditorView(model: model, actions: EditorActions()))
+        window.contentView = host
+        func canvas(_ view: NSView) -> CanvasView? {
+            if let view = view as? CanvasView { return view }
+            for child in view.subviews { if let found = canvas(child) { return found } }
+            return nil
+        }
+        func layout() {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.03))
+            host.layoutSubtreeIfNeeded()
+        }
+        model.choose(.select)
+        layout()
+        let view = canvas(host)!
+        let frame = view.convert(view.bounds, to: nil)
+        let origin = view.viewPoint(.zero)
+        let item = model.make(.rectangle, at: CGPoint(x: 40, y: 40))
+        model.edit { $0.annotations = [item] }
+        for tool in [Tool.draw(.rectangle), .draw(.pixelate), .erase, .crop, .select] {
+            model.choose(tool)
+            layout()
+            expect(view.convert(view.bounds, to: nil) == frame && view.viewPoint(.zero) == origin, "changing tools keeps the image fixed")
+        }
+        model.selection = item.id
+        layout()
+        expect(view.convert(view.bounds, to: nil) == frame, "selection actions do not resize the canvas")
+        model.duplicateSelected()
+        model.toggleSelection(item.id)
+        layout()
+        expect(view.convert(view.bounds, to: nil) == frame, "group actions do not resize the canvas")
+        view.startTyping(model.make(.text, at: CGPoint(x: 80, y: 80)))
+        expect(!press("r", 15) && !press("?", 44, .shift) && !keys.presented, "typing a letter or question mark cannot trigger shortcuts")
+        view.commitTyping()
+
+        let bounds = CGRect(x: 0, y: 0, width: 1040, height: 620), size = CGSize(width: 178, height: 30)
+        for target in [CGRect(x: 12, y: 12, width: 30, height: 30), CGRect(x: 998, y: 580, width: 30, height: 30)] {
+            let tip = CGRect(origin: TipLayout.origin(target: target, size: size, in: bounds), size: size)
+            expect(bounds.contains(tip) && !target.intersects(tip), "tooltip stays visible without covering its button")
+        }
+    }
+
     @MainActor static func history() {
         let model = newModel()
         weak var original: Picture?
@@ -319,16 +498,34 @@ struct Checks {
         model.undo()
         model.choose(.erase)
         // One fast swipe across both, with nothing in between.
-        dragMouse([at(20, 100), at(390, 62)])
+        send(.leftMouseDown, at(20, 100))
+        send(.leftMouseDragged, at(390, 62))
+        if !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            let trail = view.eraserTrail!
+            expect(trail.hitTest(.zero) == nil, "the shadow never catches a mouse event")
+            let center = view.viewPoint(at(205, 81))
+            let stroke = trail.layer!.sublayers!.last!
+            expect(hypot(stroke.position.x - center.x, stroke.position.y - center.y) < 0.01, "shadow follows the swipe in view coordinates")
+            expect(stroke.opacity == 0 && stroke.animation(forKey: "fade") != nil, "the trail fades without another mouse event")
+        }
+        send(.leftMouseUp, at(390, 62))
         expect(items.isEmpty, "the eraser removes what it crosses")
+        let erased = Renderer.export(model.state!)!
+        expect(pixel(erased, 390, 62) == pixel(model.state!.picture.image, 390, 62), "the cursor shadow is absent from exports")
         model.undo()
         expect(items.count == 2, "in one step")
         dragMouse([at(20, 190), at(30, 190)])
         expect(items.count == 2 && !model.isDragging, "and nothing else")
+        if let trail = view.eraserTrail {
+            for n in 1...500 { trail.follow(to: CGPoint(x: n % 100 * 7, y: 5)) }
+            expect(trail.layer!.sublayers!.count <= 24, "a long swipe reuses a bounded number of shadow layers")
+        }
         model.eraseAll()
         expect(items.isEmpty, "erase all")
         model.undo()
         model.choose(.draw(.number))
+        view.refresh()
+        expect(view.eraserTrail == nil, "switching tools clears any remaining shadow")
         for x in [220, 260, 300] { send(.leftMouseDown, at(CGFloat(x), 150)); send(.leftMouseUp, at(CGFloat(x), 150)) }
         expect(items.suffix(3).map(\.number) == [1, 2, 3], "numbers count up")
         model.deleteSelected()

@@ -10,6 +10,7 @@ struct Canvas: NSViewRepresentable {
 final class CanvasView: NSView {
     let model: EditorModel
     var drag: CanvasDrag?
+    private(set) var eraserTrail: EraserTrail?
     var marquee: CGRect?
     /// The side the dragged end of a line is tied to right now.
     var snap: Link?
@@ -43,7 +44,23 @@ final class CanvasView: NSView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override var mouseDownCanMoveWindow: Bool { false }
 
+    func startEraserTrail(at spot: CGPoint) {
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return clearEraserTrail() }
+        if eraserTrail == nil {
+            let trail = EraserTrail(frame: bounds)
+            addSubview(trail)
+            eraserTrail = trail
+        }
+        eraserTrail?.start(at: spot)
+    }
+
+    private func clearEraserTrail() {
+        eraserTrail?.removeFromSuperview()
+        eraserTrail = nil
+    }
+
     func refresh() {
+        if model.tool != .erase { clearEraserTrail() }
         needsDisplay = true
         syncField()
         updateCursor()
@@ -57,11 +74,15 @@ final class CanvasView: NSView {
             center.addObserver(self, selector: #selector(windowResigned(_:)), name: NSWindow.didResignKeyNotification, object: window)
             window.makeFirstResponder(self)
         } else {
+            clearEraserTrail()
             finishInterruptedDrag()
         }
     }
 
-    @objc private func windowResigned(_ notification: Notification) { finishInterruptedDrag() }
+    @objc private func windowResigned(_ notification: Notification) {
+        clearEraserTrail()
+        finishInterruptedDrag()
+    }
 
     /// A shortcut, opening another image or switching windows can swallow
     /// mouse-up. Close the history step too, otherwise all keys stay blocked.
@@ -133,6 +154,7 @@ final class CanvasView: NSView {
         if let draft = model.cropDraft { drawCrop(viewRect(draft), over: area, context) }
         else if let selected = model.selected, typing == nil { drawHandles(selected, unit: state.picture.unit, context) }
         else if model.selectedIDs.count > 1 { drawSelection(state, context) }
+        if !cropping && typing == nil && !model.selectedIDs.isEmpty { drawRotationHandle(in: context) }
         if let marquee {
             let rect = viewRect(marquee)
             context.setFillColor(NSColor.controlAccentColor.withAlphaComponent(0.1).cgColor)
@@ -146,7 +168,10 @@ final class CanvasView: NSView {
             context.setStrokeColor(NSColor.controlAccentColor.cgColor)
             context.setLineWidth(1)
             context.setLineDash(phase: 0, lengths: [4, 3])
-            context.stroke(field.frame.insetBy(dx: -Self.typingFrame, dy: -Self.typingFrame))
+            let frame = field.bounds.insetBy(dx: -Self.typingFrame, dy: -Self.typingFrame)
+            context.addLines(between: [0, 2, 4, 6].map { field.convert(frame.at(boxHandles[$0]), to: self) })
+            context.closePath()
+            context.strokePath()
         }
         context.restoreGState()
     }
@@ -218,12 +243,24 @@ final class CanvasView: NSView {
         context.setStrokeColor(NSColor.controlAccentColor.withAlphaComponent(0.62).cgColor)
         for item in state.annotations where model.selectedIDs.contains(item.id) {
             let rect = viewRect(item.bounds(unit: state.picture.unit)).insetBy(dx: -3, dy: -3)
+            let turn = item.transform(in: rect)
+            context.saveGState()
+            context.concatenate(turn)
             context.stroke(rect)
-            group = group.union(rect)
+            context.restoreGState()
+            group = group.union(rect.applying(turn))
         }
         guard !group.isNull else { return }
         context.setStrokeColor(NSColor.controlAccentColor.cgColor)
         context.setLineDash(phase: 0, lengths: [5, 4])
+        if case .rotate(let rotation) = drag {
+            group = .null
+            for mark in rotation.originals.values where model.selectedIDs.contains(mark.id) {
+                group = group.union(viewRect(mark.pictureBounds(unit: state.picture.unit)))
+            }
+            context.concatenate(CGAffineTransform(rotating: rotation.delta, around: rotation.handle.pivot))
+            group = group.insetBy(dx: -3, dy: -3)
+        }
         context.stroke(group.insetBy(dx: -5, dy: -5))
     }
 
@@ -234,7 +271,11 @@ final class CanvasView: NSView {
             let grow = annotation.kind.isFreehand ? annotation.size * unit / 2 : 0
             context.setStrokeColor(accent)
             context.setLineWidth(1)
-            context.stroke(viewRect(annotation.bounds(unit: unit).insetBy(dx: -grow, dy: -grow)))
+            let rect = viewRect(annotation.bounds(unit: unit).insetBy(dx: -grow, dy: -grow))
+            context.saveGState()
+            context.concatenate(annotation.transform(in: rect))
+            context.stroke(rect)
+            context.restoreGState()
         }
         for point in annotation.handles(unit: unit).map(viewPoint) {
             let dot = CGRect(x: point.x - 4.5, y: point.y - 4.5, width: 9, height: 9)

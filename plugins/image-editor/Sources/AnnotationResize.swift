@@ -56,8 +56,9 @@ extension Annotation {
         if kind.isLine { return points + [middle] }
         let box = bounds(unit: unit)
         // Texts and numbers keep their shape: one corner is enough.
-        if kind == .text || kind == .number { return [box.at(boxHandles[4])] }
-        return boxHandles.map(box.at)
+        let turn = transform(in: box)
+        let handles = kind == .text || kind == .number ? [boxHandles[4]] : boxHandles
+        return handles.map { box.at($0).applying(turn) }
     }
 
     func moved(by delta: CGSize) -> Annotation {
@@ -75,6 +76,15 @@ extension Annotation {
 
     /// Shift (`even`) keeps boxes square and lines at multiples of 45 degrees.
     func resized(handle: Int, to point: CGPoint, even: Bool, unit: CGFloat) -> Annotation {
+        if angle != 0 {
+            // Resize along local axes. The new center moves in those same
+            // axes, so turn it back too to keep the opposite handle fixed.
+            let box = bounds(unit: unit), turn = transform(in: box)
+            var local = self
+            local.angle = 0
+            let result = local.resized(handle: handle, to: point.applying(turn.inverted()), even: even, unit: unit)
+            return result.rotated(by: angle, around: box.center, unit: unit)
+        }
         var copy = self
         if kind.isLine && handle == 2 {
             let half = points[0].toward(points[1], 0.5), bend = CGPoint(x: point.x - half.x, y: point.y - half.y)

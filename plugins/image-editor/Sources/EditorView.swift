@@ -24,6 +24,7 @@ struct EditorView: View {
         GeometryReader { area in content(width: area.size.width) }
             .onReceive(NotificationCenter.default.publisher(for: NSWindow.willEnterFullScreenNotification)) { _ in fullScreen = true }
             .onReceive(NotificationCenter.default.publisher(for: NSWindow.willExitFullScreenNotification)) { _ in fullScreen = false }
+            .editorTips()
             .withoutFocusRings()
             .ignoresSafeArea()
             .frame(minWidth: 1040, minHeight: 620)
@@ -35,6 +36,7 @@ struct EditorView: View {
             if model.state == nil {
                 StartView(actions: actions)
                 WindowDragArea().frame(height: 52).frame(maxHeight: .infinity, alignment: .top)
+                ShortcutButton(shortcuts: model.shortcuts).padding(12).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
             } else {
                 VStack(spacing: 0) {
                     topBar
@@ -73,14 +75,15 @@ struct EditorView: View {
             }
             .menuStyle(.borderlessButton).menuIndicator(.hidden).frame(width: 32, height: 30)
             .focusable(false)
-            .help("New picture")
-            BarButton(symbol: "arrow.uturn.backward", help: "Undo  ⌘Z", action: model.undo).disabled(!model.canUndo)
-            BarButton(symbol: "arrow.uturn.forward", help: "Redo  ⇧⌘Z", action: model.redo).disabled(!model.canRedo)
+            .editorTip("New picture")
+            BarButton(symbol: "arrow.uturn.backward", help: "Undo", key: "⌘Z", action: model.undo).disabled(!model.canUndo)
+            BarButton(symbol: "arrow.uturn.forward", help: "Redo", key: "⇧⌘Z", action: model.redo).disabled(!model.canRedo)
+            ShortcutButton(shortcuts: model.shortcuts)
             Spacer(minLength: 12)
-            ToolStrip(model: model)
+            ToolStrip(model: model, shortcuts: model.shortcuts)
             Spacer(minLength: 12)
-            ResultButton(title: "Copy", done: "Copied", notice: model.notice, action: actions.copy).help("Copy the result  ⌘C")
-            ResultButton(title: "Save", done: "Saved", notice: model.notice, main: true, action: actions.save).help("Save the result  ⌘S")
+            ResultButton(title: "Copy", done: "Copied", notice: model.notice, action: actions.copy).editorTip("Copy the result", key: "⌘C")
+            ResultButton(title: "Save", done: "Saved", notice: model.notice, main: true, action: actions.save).editorTip("Save the result", key: "⌘S")
                 .padding(.leading, 4)
         }
         // No traffic lights in full screen.
@@ -93,33 +96,37 @@ struct EditorView: View {
 struct ToolStrip: View {
     @ObservedObject var model: EditorModel
 
-    static let tools: [[(tool: Tool, symbol: String, name: String, key: String)]] = [
-        [(.select, "cursorarrow", "Select", "V"), (.crop, "crop", "Crop", "C"), (.erase, "eraser", "Erase", "X")],
-        [(.draw(.rectangle), "rectangle", "Rectangle", "R"), (.draw(.diamond), "diamond", "Diamond", "G"), (.draw(.ellipse), "circle", "Ellipse", "E"),
-         (.draw(.arrow), "arrow.up.right", "Arrow", "A"), (.draw(.line), "line.diagonal", "Line", "L"),
-         (.draw(.pen), "scribble.variable", "Draw", "D"), (.draw(.highlighter), "highlighter", "Highlight", "H"),
-         (.draw(.text), "character.cursor.ibeam", "Text", "T"), (.draw(.number), "1.circle", "Step number", "N")],
-        [(.draw(.pixelate), "checkerboard.rectangle", "Pixelate", "P"), (.draw(.spotlight), "rays", "Spotlight", "S")],
-    ]
+    @ObservedObject var shortcuts: ToolShortcuts
 
     var body: some View {
         HStack(spacing: 16) {
             BarButton(symbol: model.toolLocked ? "lock.fill" : "lock.open",
-                      help: model.toolLocked ? "Return to Select after drawing  Q" : "Keep drawing with this tool  Q",
-                      on: model.toolLocked, action: model.toggleToolLock)
-            ForEach(Self.tools.indices, id: \.self) { group in
+                      help: model.toolLocked ? "Return to Select after drawing" : "Keep drawing with this tool",
+                      key: shortcuts.key(.lock), on: model.toolLocked, action: model.toggleToolLock)
+            ForEach(ToolShortcut.groups.indices, id: \.self) { group in
                 HStack(spacing: 1) {
-                    ForEach(Self.tools[group], id: \.name) { item in
-                        BarButton(symbol: item.symbol, help: "\(item.name)  \(item.key)", on: model.tool == item.tool) { model.choose(item.tool) }
+                    ForEach(ToolShortcut.groups[group]) { item in
+                        if let tool = item.tool {
+                            BarButton(symbol: item.symbol, help: item.name, key: shortcuts.key(item), on: model.tool == tool) {
+                                model.choose(tool)
+                            }
+                        }
                     }
                 }
             }
         }
         .fixedSize()
     }
+}
 
-    static func tool(for key: String) -> Tool? {
-        tools.joined().first { $0.key.lowercased() == key }?.tool
+private struct ShortcutButton: View {
+    @ObservedObject var shortcuts: ToolShortcuts
+
+    var body: some View {
+        BarButton(symbol: "keyboard", help: "Keyboard shortcuts", key: "⌘/") {
+            shortcuts.presented = true
+        }
+        .sheet(isPresented: $shortcuts.presented) { ShortcutSheet(shortcuts: shortcuts) }
     }
 }
 

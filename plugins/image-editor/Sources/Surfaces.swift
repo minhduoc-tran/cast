@@ -21,6 +21,7 @@ extension View {
 struct BarButton: View {
     let symbol: String
     let help: String
+    var key: String? = nil
     var on = false
     /// Drawn instead of the symbol, for what has none.
     var art: Path?
@@ -42,7 +43,7 @@ struct BarButton: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .help(help)
+        .editorTip(help, key: key)
         .accessibilityLabel(help)
         .accessibilityAddTraits(on ? .isSelected : [])
     }

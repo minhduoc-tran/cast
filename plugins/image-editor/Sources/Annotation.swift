@@ -65,6 +65,8 @@ struct Annotation: Identifiable, Equatable {
     var ink: Ink
     /// In units of the picture, so the same size looks alike on a small and on a Retina screenshot.
     var size: CGFloat
+    /// Clockwise radians around the center of the unrotated bounds.
+    var angle: CGFloat = 0
     var filled = false
     /// Filled with slanted lines instead of a flat color.
     var hatched = false
@@ -202,6 +204,7 @@ struct Annotation: Identifiable, Equatable {
     /// With `loose`, hollow shapes have a draggable interior, bounded by their actual outline.
     func contains(_ point: CGPoint, unit: CGFloat, slop: CGFloat, loose: Bool) -> Bool {
         let box = bounds(unit: unit)
+        let point = angle == 0 ? point : point.applying(transform(in: box).inverted())
         switch kind {
         case .text, .number, .pixelate, .spotlight:
             return box.insetBy(dx: -slop, dy: -slop).contains(point)

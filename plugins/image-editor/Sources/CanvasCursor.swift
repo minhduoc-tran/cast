@@ -57,18 +57,26 @@ enum Hover: Equatable {
     }
 
     private static let eraser: NSCursor = {
-        let image = NSImage(size: NSSize(width: 24, height: 24), flipped: false) { area in
+        // Bake the halo into the cursor so it follows the pointer even
+        // when the canvas hasn't redrawn. The ring marks the erasing tip.
+        let image = NSImage(size: NSSize(width: 40, height: 40), flipped: false) { _ in
+            let tip = NSPoint(x: 16, y: 16)
+            let halo = NSGradient(starting: NSColor(white: 0.08, alpha: 0.30), ending: NSColor(white: 0.08, alpha: 0))
+            halo?.draw(fromCenter: tip, radius: 2, toCenter: tip, radius: 16, options: .drawsBeforeStartingLocation)
+            let ring = NSBezierPath(ovalIn: CGRect(x: 10, y: 10, width: 12, height: 12))
+            NSColor.white.withAlphaComponent(0.75).setStroke()
+            ring.stroke()
             func symbol(_ name: String, _ color: NSColor) {
                 let look = NSImage.SymbolConfiguration(pointSize: 16, weight: .medium).applying(.init(paletteColors: [color]))
                 guard let icon = NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(look) else { return }
-                icon.draw(in: NSRect(x: 12 - icon.size.width / 2, y: 12 - icon.size.height / 2, width: icon.size.width, height: icon.size.height))
+                icon.draw(in: NSRect(x: 22 - icon.size.width / 2, y: 22 - icon.size.height / 2, width: icon.size.width, height: icon.size.height))
             }
             symbol("eraser.fill", .white)
             symbol("eraser", .black)
             return true
         }
         // The lower left end is the one that rubs.
-        return NSCursor(image: image, hotSpot: NSPoint(x: 6, y: 18))
+        return NSCursor(image: image, hotSpot: NSPoint(x: 16, y: 24))
     }()
 
     private static var lastBrush: (ink: Ink, width: CGFloat, cursor: NSCursor)?
@@ -103,7 +111,7 @@ extension CanvasView {
         let point = picturePoint(spot), unit = state.picture.unit
         if let drag {
             switch drag {
-            case .move, .cropMove, .group: return .grabbed
+            case .move, .cropMove, .group, .rotate: return .grabbed
             case .marquee: return .cross
             case .resize(let old, let handle): return resizing(old, handle)
             case .cropResize(_, let handle): return .resize(handle)
@@ -116,8 +124,8 @@ extension CanvasView {
             return draft.contains(point) && draft != state.picture.bounds ? .grab : .cross
         }
         if let field {
-            if field.frame.contains(spot) { return .text }
-            if grip?.contains(spot) == true { return .grab }
+            if field.bounds.contains(field.convert(spot, from: self)) { return .text }
+            if onTypingGrip(spot) { return .grab }
         } else if let target = manipulation(at: spot, flags: flags) {
             if case .resize(let old, let handle) = target { return resizing(old, handle) }
             return .grab
@@ -134,7 +142,9 @@ extension CanvasView {
 
     private func resizing(_ annotation: Annotation, _ handle: Int) -> Hover {
         if annotation.kind.isLine { return drag == nil ? .grab : .grabbed }
-        return .resize(annotation.kind == .text || annotation.kind == .number ? 4 : handle)
+        let direction = annotation.kind == .text || annotation.kind == .number ? 4 : handle
+        let offset = Int((annotation.angle * 4 / .pi).rounded())
+        return .resize((direction + offset + 8) % 8)
     }
 
     /// Tracking instead of cursor rects: what is under the pointer changes with every drawing.

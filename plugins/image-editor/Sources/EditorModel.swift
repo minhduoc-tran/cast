@@ -8,6 +8,7 @@ enum Tool: Equatable {
 /// The open picture, its undo history and the current tool.
 @MainActor
 final class EditorModel: ObservableObject {
+    let shortcuts: ToolShortcuts
     @Published private(set) var state: EditState?
     @Published private(set) var tool = Tool.select
     @Published var selectedIDs = Set<UUID>()
@@ -56,6 +57,7 @@ final class EditorModel: ObservableObject {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        shortcuts = ToolShortcuts(defaults: defaults)
         toolLocked = defaults.bool(forKey: "toolLocked")
         ink = defaults.data(forKey: "ink").flatMap { try? JSONDecoder().decode(Ink.self, from: $0) } ?? Ink.presets[0]
         sketch = defaults.object(forKey: "sketch") as? Bool ?? true

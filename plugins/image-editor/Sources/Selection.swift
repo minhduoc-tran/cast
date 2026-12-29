@@ -4,7 +4,7 @@ extension EditState {
     func enclosed(by rect: CGRect) -> Set<UUID> {
         var ids = Set<UUID>()
         for item in annotations where !item.hidden {
-            let box = item.bounds(unit: picture.unit)
+            let box = item.pictureBounds(unit: picture.unit)
             // A horizontal or vertical line has a zero-sized dimension.
             if box.minX >= rect.minX && box.maxX <= rect.maxX && box.minY >= rect.minY && box.maxY <= rect.maxY {
                 ids.insert(item.id)

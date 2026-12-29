@@ -28,6 +28,7 @@ enum EditorMenu {
                      ("Zoom to Fit", #selector(App.menuZoomFit), "0", .command), nil,
                      ("Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control])])
         add("Window", [("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m", .command)])
+        add("Help", [("Keyboard Shortcuts", #selector(App.menuShortcuts), "/", .command)])
         return main
     }
 }
@@ -35,6 +36,7 @@ enum EditorMenu {
 extension ImageEditorApp: NSMenuItemValidation {
     private var typing: NSTextView? { window?.firstResponder as? NSTextView }
 
+    @objc func menuShortcuts() { model.shortcuts.presented = true }
     @objc func menuCapture() { capture() }
     @objc func menuOpen() { open() }
     @objc func menuLatest() { openLatest() }
@@ -54,23 +56,44 @@ extension ImageEditorApp: NSMenuItemValidation {
         if model.isDragging { return false }
         let free = window?.attachedSheet == nil
         switch item.action {
-        case #selector(menuCapture), #selector(menuOpen), #selector(menuLatest), #selector(paste(_:)): return free
+        case #selector(menuShortcuts), #selector(menuCapture), #selector(menuOpen), #selector(menuLatest), #selector(paste(_:)): return free
         case #selector(menuUndo): return free && (typing != nil || model.canUndo || model.tool == .crop)
         case #selector(menuRedo): return free && (typing != nil || model.canRedo)
-        case #selector(menuDuplicate): return typing == nil && !model.selectedIDs.isEmpty
+        case #selector(menuDuplicate): return free && typing == nil && !model.selectedIDs.isEmpty
         default: return model.state != nil && free
         }
     }
 
-    /// Whether `event` was one of the editor's keys without ⌘.
+    /// Keep drawing shortcuts out of text entry, file dialogs and shortcut recording.
     func handle(_ event: NSEvent) -> Bool {
-        guard let window, event.window === window, window.attachedSheet == nil, model.state != nil, typing == nil,
-              event.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return false }
+        guard let window else { return false }
+        return handle(event, in: window)
+    }
+
+    func handle(_ event: NSEvent, in window: NSWindow) -> Bool {
+        let keys = model.shortcuts
+        let modifiers = event.modifierFlags.intersection([.command, .control, .option])
+        let input = event.charactersIgnoringModifiers ?? ""
+        if keys.presented {
+            guard let sheet = window.attachedSheet, event.window === sheet else { return false }
+            if event.keyCode == 53 {
+                if keys.recording != nil { keys.record(nil) } else { keys.presented = false }
+            } else if input == "/" && modifiers == .command {
+                keys.presented = false
+            } else if keys.recording != nil {
+                if !event.isARepeat { keys.assign(modifiers.isEmpty ? input : "") }
+            } else { return false }
+            return true
+        }
+        guard event.window === window, window.attachedSheet == nil, !(window.firstResponder is NSTextView), modifiers.isEmpty else { return false }
         if model.isDragging { return true }
+        if event.characters == "?" {
+            if !event.isARepeat { menuShortcuts() }
+            return true
+        }
+        guard model.state != nil else { return false }
         let step: CGFloat = (event.modifierFlags.contains(.shift) ? 10 : 1) * (model.state?.picture.unit ?? 1)
         switch event.keyCode {
-        case 12:  // Q
-            if !event.isARepeat { model.toggleToolLock() }
         case 36, 76:
             guard model.tool == .crop else { return false }
             model.applyCrop()
@@ -84,8 +107,10 @@ extension ImageEditorApp: NSMenuItemValidation {
         case 125: nudge(0, step)
         case 126: nudge(0, -step)
         default:
-            guard !event.isARepeat, let tool = ToolStrip.tool(for: event.charactersIgnoringModifiers?.lowercased() ?? "") else { return false }
-            model.choose(tool)
+            guard let item = keys.match(input) else { return false }
+            if !event.isARepeat {
+                if let tool = item.tool { model.choose(tool) } else { model.toggleToolLock() }
+            }
         }
         return true
     }

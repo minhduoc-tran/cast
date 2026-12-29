@@ -29,7 +29,8 @@ extension Annotation {
         case .text: gap = filled ? 0 : 8 * unit
         default: gap = 0
         }
-        return bounds(unit: unit).insetBy(dx: -gap, dy: -gap).at(boxHandles[side])
+        let box = bounds(unit: unit)
+        return box.insetBy(dx: -gap, dy: -gap).at(boxHandles[side]).applying(transform(in: box))
     }
 }
 
@@ -63,7 +64,8 @@ extension EditState {
                 return (Link(target: shape.id, side: side), hypot(anchor.x - point.x, anchor.y - point.y))
             }.min { $0.distance < $1.distance }!
             let box = shape.bounds(unit: unit), rim = reach * 0.4
-            let onEdge = box.insetBy(dx: -rim, dy: -rim).contains(point) && !box.insetBy(dx: rim, dy: rim).contains(point)
+            let local = point.applying(shape.transform(in: box).inverted())
+            let onEdge = box.insetBy(dx: -rim, dy: -rim).contains(local) && !box.insetBy(dx: rim, dy: rim).contains(local)
             if near.distance <= reach || onEdge, near.distance < best?.distance ?? .infinity { best = near }
         }
         return best?.link

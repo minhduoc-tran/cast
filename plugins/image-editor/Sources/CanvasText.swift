@@ -6,7 +6,10 @@ extension CanvasView: NSTextViewDelegate {
     static let typingFrame: CGFloat = 7
 
     /// The frame around a text being typed is there to drag it.
-    var grip: CGRect? { field?.frame.insetBy(dx: -Self.typingFrame - 6, dy: -Self.typingFrame - 6) }
+    func onTypingGrip(_ point: CGPoint) -> Bool {
+        guard let field else { return false }
+        return field.bounds.insetBy(dx: -Self.typingFrame - 6, dy: -Self.typingFrame - 6).contains(field.convert(point, from: self))
+    }
 
     func startTyping(_ annotation: Annotation) {
         let view = NSTextView(frame: NSRect(x: 0, y: 0, width: 10, height: 10))
@@ -74,11 +77,20 @@ extension CanvasView: NSTextViewDelegate {
         view.layer?.cornerRadius = text.size * unit * scale * 0.3
         let inset = text.textInset(unit: unit)
         view.textContainerInset = NSSize(width: inset.width * scale, height: inset.height * scale)
-        var box = viewRect(text.bounds(unit: unit))
-        // Room for the caret and the next letter.
-        if !text.filled { box.size.width += text.size * unit * scale }
-        if view.frame != box {
+        let frame = viewRect(text.bounds(unit: unit))
+        var box = frame
+        // Extra caret space extends along the baseline, not the screen x-axis.
+        if !text.filled {
+            box.size.width += text.size * unit * scale
+            let center = box.center.applying(text.transform(in: frame))
+            box = box.offsetBy(dx: center.x - box.midX, dy: center.y - box.midY)
+        }
+        let center = view.convert(view.bounds.center, to: self)
+        let degrees = text.angle * 180 / .pi
+        if view.frame.size != box.size || hypot(center.x - box.midX, center.y - box.midY) > 0.001 || abs(view.frameCenterRotation - degrees) > 0.001 {
+            view.frameCenterRotation = 0
             view.frame = box
+            view.frameCenterRotation = degrees
             needsDisplay = true
         }
     }

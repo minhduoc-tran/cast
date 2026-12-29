@@ -21,6 +21,13 @@ again to open it. Update or uninstall it in Settings → Extensions.
 
 ## Edit
 
+Hover over a control for its name and current shortcut. Click the keyboard
+button, press `⌘/` or type `?` outside a text field to open Keyboard Shortcuts.
+Click a tool in the left column, then press a letter or digit to reassign it.
+The editor remembers your choices and warns if a key is taken. Esc cancels
+recording. Restore Defaults returns all tool keys to the bindings below.
+Menu commands and canvas gestures are shown for reference.
+
 | Key | Tool | Key | Tool |
 | --- | --- | --- | --- |
 | `V` | Select, move, resize | `H` | Highlight |
@@ -31,6 +38,10 @@ again to open it. Update or uninstall it in Settings → Extensions.
 | `L` | Line | `D` | Draw freely |
 | `X` | Erase whole drawings | `G` | Diamond |
 
+The eraser shows a shadow at its tip and a short trail as you drag. The trail
+fades on its own and is disabled when macOS Reduce Motion is on. Neither
+appears in the copied or saved image.
+
 After you draw a shape, connector, pixel mask or spotlight, the editor returns
 to Select. Press `Q` or click the lock to keep drawing with the same tool.
 The pen, highlighter, text and number tools stay active for repeated marks.
@@ -40,6 +51,12 @@ individual items. Use `⌘A` to select all visible drawings. Drag any selected
 item or use the arrow keys to move the group. `⌘D` duplicates the selection,
 including connectors between selected shapes, and `⌫` removes the selection.
 A group move takes one undo step.
+
+Drag the round rotation handle above a selection to rotate one drawing or
+a group. Hold Shift to snap to 15° increments. The handle moves to another
+edge if there is no room above the drawing. An arrow with one linked end
+pivots on that end. With both ends attached, rotate the connected shapes
+together. The Rotate buttons on the right still turn the whole picture.
 
 With the arrow or the line, shapes, texts and numbers show a dot in the middle
 of each side. An end dragged close to one is tied to it and follows when the

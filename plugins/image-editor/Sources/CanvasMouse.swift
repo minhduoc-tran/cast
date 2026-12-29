@@ -7,6 +7,7 @@ enum CanvasDrag {
     case group([UUID: Annotation], from: CGPoint)
     case marquee(from: CGPoint, adding: Set<UUID>)
     case resize(Annotation, handle: Int)
+    case rotate(RotationDrag)
     case erase(from: CGPoint)
     case cropMove(CGRect, from: CGPoint)
     case cropResize(CGRect, handle: Int)
@@ -28,11 +29,12 @@ extension CanvasView {
 
     private func press(_ event: NSEvent) {
         let wasTyping = typing != nil
-        let grip = grip
+        let spot = convert(event.locationInWindow, from: nil)
+        let onGrip = onTypingGrip(spot)
         commitTyping()
         window?.makeFirstResponder(self)
         guard let state = model.state, let scale = viewport?.scale else { return }
-        let spot = convert(event.locationInWindow, from: nil), point = picturePoint(spot)
+        let point = picturePoint(spot)
         let unit = state.picture.unit, slop = 6 / scale
 
         if let draft = model.cropDraft {
@@ -46,7 +48,7 @@ extension CanvasView {
             return
         }
         let target: CanvasDrag?
-        if let selected = model.selected, selected.kind == .text, grip?.contains(spot) == true {
+        if let selected = model.selected, selected.kind == .text, onGrip {
             target = .move(selected, from: point)
         } else {
             target = manipulation(at: spot, flags: event.modifierFlags)
@@ -73,6 +75,7 @@ extension CanvasView {
         switch model.tool {
         case .crop: break
         case .erase:
+            startEraserTrail(at: spot)
             model.begin()
             model.erase(at: point, slop: slop)
             drag = .erase(from: point)
@@ -122,6 +125,10 @@ extension CanvasView {
         if case .draw(let kind) = model.tool, kind.isShape || kind.isLine, flags.contains(.option) {
             return nil  // Start a nested shape even inside a selected one.
         }
+        if let handle = rotationHandle(), hypot(handle.knob.x - spot.x, handle.knob.y - spot.y) <= 12 {
+            let marks = state.group(model.selectedIDs)
+            return .rotate(RotationDrag(handle: handle, start: spot, originals: Dictionary(uniqueKeysWithValues: marks.map { ($0.id, $0) })))
+        }
         // With the arrow tool a shape's side dots start a connection, even
         // after the shape was moved. A selected line still owns its handles.
         let drawingLine = model.tool == .draw(.arrow) || model.tool == .draw(.line)
@@ -146,7 +153,8 @@ extension CanvasView {
 
     override func mouseDragged(with event: NSEvent) {
         guard let drag, let state = model.state, let scale = viewport?.scale else { return }
-        let point = picturePoint(convert(event.locationInWindow, from: nil))
+        let spot = convert(event.locationInWindow, from: nil)
+        let point = picturePoint(spot)
         let even = event.modifierFlags.contains(.shift), unit = state.picture.unit
         switch drag {
         case .draw(var new):
@@ -160,6 +168,7 @@ extension CanvasView {
             }
             put(new)
         case .erase(let from):
+            eraserTrail?.follow(to: spot)
             // Every few pixels on the way: a quick swipe must not jump over a thin line.
             let steps = max(1, Int(hypot(point.x - from.x, point.y - from.y) * scale / 5))
             for step in 1...steps {
@@ -175,6 +184,11 @@ extension CanvasView {
             needsDisplay = true
         case .group(let originals, let from):
             model.update { $0.moveGroup(originals, by: CGSize(width: point.x - from.x, height: point.y - from.y)) }
+        case .rotate(var rotation):
+            rotation.turn(to: spot, snap: even)
+            self.drag = .rotate(rotation)
+            let pivot = picturePoint(rotation.handle.pivot)
+            model.update { rotation.apply(to: &$0, around: pivot) }
         case .move(let old, let from):
             put(old.moved(by: CGSize(width: point.x - from.x, height: point.y - from.y)))
         case .resize(let old, let handle):

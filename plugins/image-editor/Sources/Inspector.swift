@@ -33,23 +33,25 @@ struct Inspector: View {
     private var content: some View {
         VStack(alignment: .leading, spacing: 24) {
             section("Background") { backdrops }
+            HStack(spacing: 2) {
+                Text("Rotate").font(.system(size: 12))
+                Spacer()
+                BarButton(symbol: "rotate.left", help: "Rotate picture left", key: "⌘[") { model.turn(.left) }
+                BarButton(symbol: "rotate.right", help: "Rotate picture right", key: "⌘]") { model.turn(.right) }
+                BarButton(symbol: "arrow.left.and.right", help: "Mirror") { model.turn(.mirror) }
+            }
+            .padding(.trailing, -6).padding(.vertical, -6)
             VStack(spacing: 4) {
-                if framed { slider("Padding", \.padding, 0...240) }
                 slider("Corners", \.corners, 0...80)
-                if framed { slider("Shadow", \.shadow, 0...100) }
+                if framed {
+                    slider("Padding", \.padding, 0...240)
+                    slider("Shadow", \.shadow, 0...100)
+                }
             }
             if framed {
                 section("Shape") { ratios }
                 section("Position") { positions }
             }
-            HStack(spacing: 2) {
-                Text("Rotate").font(.system(size: 12))
-                Spacer()
-                BarButton(symbol: "rotate.left", help: "Rotate left  ⌘[") { model.turn(.left) }
-                BarButton(symbol: "rotate.right", help: "Rotate right  ⌘]") { model.turn(.right) }
-                BarButton(symbol: "arrow.left.and.right", help: "Mirror") { model.turn(.mirror) }
-            }
-            .padding(.trailing, -6).padding(.vertical, -6)
         }
         // Room on the left for the ring around a chosen swatch.
         .padding(.leading, 4).padding(.trailing, 20).padding(.vertical, 10)
@@ -66,7 +68,7 @@ struct Inspector: View {
 
     private var backdrops: some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 6), spacing: 8) {
-            swatch(on: !framed, help: "None", action: { set(.none) }) { symbolTile("nosign") }
+            swatch(on: !framed, help: "Remove background", action: { set(.none) }) { symbolTile("nosign") }
             swatch(on: isImage, help: "Choose an image…", action: actions.pickBackdrop) {
                 if case .image(let image) = layout.backdrop {
                     Color.clear.overlay(Image(decorative: image, scale: 1).resizable().scaledToFill())
@@ -89,7 +91,7 @@ struct Inspector: View {
 
     private var colorSwatch: some View {
         let color: Ink? = { if case .color(let ink) = layout.backdrop { return ink } else { return nil } }()
-        return swatch(on: color != nil, help: "Color", action: {
+        return swatch(on: color != nil, help: "Choose background color", action: {
             set(.color(color ?? Ink(0xf2f2f4)))
             InkPanel.shared.show(color ?? Ink(0xf2f2f4)) { ink in
                 if case .color = model.state?.layout.backdrop { model.edit(gesture: "backdrop") { $0.layout.backdrop = .color(ink) } }
@@ -108,7 +110,7 @@ struct Inspector: View {
                 .overlay(RoundedRectangle(cornerRadius: 11.5, style: .continuous).strokeBorder(Color.accentColor, lineWidth: on ? 2 : 0).padding(-3))
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain).help(help).accessibilityLabel(help)
+        .buttonStyle(.plain).editorTip(help).accessibilityLabel(help)
     }
 
     private func set(_ backdrop: Backdrop) {
@@ -123,7 +125,7 @@ struct Inspector: View {
             Slider(value: Binding(get: { layout[keyPath: value] }, set: { new in model.update { $0.layout[keyPath: value] = new } }), in: range) { dragging in
                 if dragging { model.begin() } else { model.end() }
             }
-            .controlSize(.small)
+            .controlSize(.small).editorTip(title)
             // In pixels of the result.
             Text(verbatim: "\(Int((layout[keyPath: value] * (model.state?.picture.unit ?? 1)).rounded()))")
                 .foregroundStyle(.secondary).monospacedDigit().frame(width: 28, alignment: .trailing)
@@ -148,7 +150,7 @@ struct Inspector: View {
                     .frame(maxWidth: .infinity).frame(height: 40)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+                .buttonStyle(.plain).editorTip("Aspect ratio · \(ratio.rawValue)").accessibilityAddTraits(on ? .isSelected : [])
             }
         }
     }
@@ -162,12 +164,13 @@ struct Inspector: View {
                     HStack(spacing: 0) {
                         ForEach(0..<3, id: \.self) { column in
                             let at = CGPoint(x: Double(column) / 2, y: Double(row) / 2)
+                            let label = ["Top", "Middle", "Bottom"][row] + " " + ["left", "center", "right"][column]
                             Button { withAnimation(.easeOut(duration: 0.14)) { model.edit { $0.layout.align = at } } } label: {
                                 Circle().fill(.primary.opacity(0.2)).frame(width: 4, height: 4)
                                     .frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
-                            .accessibilityLabel(["Top", "Middle", "Bottom"][row] + " " + ["left", "center", "right"][column])
+                            .editorTip(label).accessibilityLabel(label)
                         }
                     }
                 }

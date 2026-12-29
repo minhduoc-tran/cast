@@ -57,7 +57,7 @@ struct EditState: Equatable {
         for i in annotations.indices {
             let reach = annotations[i].kind.hasStyle ? annotations[i].size * picture.unit / 2 : 0
             // Taller than nothing, or a straight line would never intersect.
-            let box = annotations[i].bounds(unit: picture.unit).insetBy(dx: -max(reach, 0.5), dy: -max(reach, 0.5))
+            let box = annotations[i].pictureBounds(unit: picture.unit).insetBy(dx: -max(reach, 0.5), dy: -max(reach, 0.5))
             // Something written beside the picture was never cropped away.
             annotations[i].hidden = box.intersects(picture.bounds) && !box.intersects(rect)
         }
@@ -74,6 +74,7 @@ struct EditState: Equatable {
             }
         }
         for i in annotations.indices {
+            if turn == .mirror { annotations[i].angle.negate() }
             annotations[i].links = annotations[i].links.map { $0?.turned(turn) }
             annotations[i].bend = annotations[i].bend.map { b in
                 turn == .left ? CGPoint(x: b.y, y: -b.x) : turn == .right ? CGPoint(x: -b.y, y: b.x) : CGPoint(x: -b.x, y: b.y)

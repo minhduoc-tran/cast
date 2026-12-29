@@ -31,7 +31,11 @@ enum Renderer {
         context.translateBy(x: scene.offset.width, y: scene.offset.height)
         let area = CGMutablePath()
         // Whole pixels: a soft edge would keep part of what is under it.
-        for box in boxes { area.addRect(box.bounds(unit: state.picture.unit).integral) }
+        for box in boxes {
+            let rect = box.bounds(unit: state.picture.unit)
+            area.addRect(rect.integral, transform: box.transform(in: rect))
+        }
+        context.setShouldAntialias(false)
         context.addPath(area)
         context.clip(using: .winding)
         context.interpolationQuality = .none
@@ -54,7 +58,8 @@ enum Renderer {
             context.setBlendMode(.clear)
             for box in lit {
                 let rect = box.bounds(unit: unit), corner = min(6 * unit, rect.width / 2, rect.height / 2)
-                context.addPath(CGPath(roundedRect: rect, cornerWidth: corner, cornerHeight: corner, transform: nil))
+                var turn = box.transform(in: rect)
+                context.addPath(CGPath(roundedRect: rect, cornerWidth: corner, cornerHeight: corner, transform: &turn))
                 context.fillPath()
             }
             context.endTransparencyLayer()
@@ -63,6 +68,11 @@ enum Renderer {
         context.saveGState()
         context.translateBy(x: scene.offset.width, y: scene.offset.height)
         for annotation in shown where annotation.kind.hasStyle {
+            if annotation.angle != 0 {
+                context.saveGState()
+                context.concatenate(annotation.transform(in: annotation.bounds(unit: unit)))
+            }
+            defer { if annotation.angle != 0 { context.restoreGState() } }
             if annotation.kind == .pen, let previews, previews.draw(annotation, unit: unit, in: context) { continue }
             draw(annotation, unit: unit, in: context)
         }
