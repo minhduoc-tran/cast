@@ -1,28 +1,28 @@
-// Render a red stop mark on the dark tile at each macOS icon resolution.
+// Render a white pulse that ends in a flat red line on a dark tile, at each macOS icon resolution.
 import AppKit
 
 let dir = URL(fileURLWithPath: CommandLine.arguments[1])
 
+func drawLine(_ points: [(CGFloat, CGFloat)], width: CGFloat, color: NSColor) {
+    let path = NSBezierPath()
+    path.move(to: NSPoint(x: points[0].0, y: points[0].1))
+    points.dropFirst().forEach { path.line(to: NSPoint(x: $0.0, y: $0.1)) }
+    path.lineWidth = width
+    path.lineCapStyle = .round
+    path.lineJoinStyle = .round
+    color.setStroke()
+    path.stroke()
+}
+
 func drawIcon(small: Bool) {
-    let bg = NSBezierPath(roundedRect: NSRect(x: 95, y: 95, width: 834, height: 834), xRadius: 189, yRadius: 189)
-    NSGradient(colors: [NSColor(white: 0.29, alpha: 1), NSColor(white: 0.08, alpha: 1)])!.draw(in: bg, angle: -70)
-    NSColor.white.withAlphaComponent(0.18).setStroke()
-    bg.lineWidth = 6
-    bg.stroke()
-    // A ring with a cross: end this one.
-    let ring = NSBezierPath(ovalIn: NSRect(x: 257, y: 257, width: 510, height: 510))
-    NSColor(srgbRed: 1, green: 0.33, blue: 0.31, alpha: 1).setStroke()
-    ring.lineWidth = small ? 92 : 68
-    ring.stroke()
-    let cross = NSBezierPath()
-    for (from, to) in [((422, 422), (602, 602)), ((422, 602), (602, 422))] {
-        cross.move(to: NSPoint(x: from.0, y: from.1))
-        cross.line(to: NSPoint(x: to.0, y: to.1))
-    }
-    NSColor.white.setStroke()
-    cross.lineWidth = small ? 92 : 68
-    cross.lineCapStyle = .round
-    cross.stroke()
+    NSColor(srgbRed: 0.11, green: 0.11, blue: 0.122, alpha: 1).setFill()
+    NSBezierPath(roundedRect: NSRect(x: 95, y: 95, width: 834, height: 834), xRadius: 189, yRadius: 189).fill()
+    // A running process, then nothing.
+    let width: CGFloat = small ? 80 : 58
+    drawLine([(215, 512), (300, 512), (372, 700), (470, 310), (540, 512)], width: width,
+             color: NSColor(srgbRed: 0.96, green: 0.96, blue: 0.97, alpha: 1))
+    drawLine([(small ? 680 : 655, 512), (810, 512)], width: width,
+             color: NSColor(srgbRed: 1, green: 0.27, blue: 0.227, alpha: 1))
 }
 
 for pt in [16, 32, 128, 256, 512] {
