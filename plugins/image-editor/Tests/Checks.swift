@@ -266,7 +266,7 @@ struct Checks {
         expect(model.state == state, "redo restores angle and links")
         model.undo()
         model.selection = arrow.id
-        expect(view.rotationHandle() == nil, "a connector with both ends fixed keeps its anchors")
+        expect(view.rotationHandle() == nil, "a connected arrow has no rotation grip")
         model.selectedIDs = [target.id, box.id]
         turn(33)
         let group = model.state!.annotations
@@ -276,11 +276,12 @@ struct Checks {
         expect(model.state == original, "group rotation is one undo")
         var line = original.annotations[2]
         line.links[1] = nil
-        line.bend = p(0, -15)
-        model.edit { $0.annotations[2] = line }
-        model.selection = line.id
-        turn(90)
-        expect(model.selected!.points[0] == line.points[0] && close(model.selected!.bend!, p(15, 0)), "one attached end is the pivot, with the bend following it")
+        for kind in [Kind.arrow, .line] {
+            line.kind = kind
+            model.edit { $0.annotations[2] = line }
+            model.selection = line.id
+            expect(view.rotationHandle() == nil, "a loose \(kind) turns by its ends, without a grip")
+        }
 
         var full = box
         full.points = [.zero, p(400, 200)]

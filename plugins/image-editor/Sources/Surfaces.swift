@@ -25,6 +25,8 @@ struct BarButton: View {
     var on = false
     /// Drawn instead of the symbol, for what has none.
     var art: Path?
+    /// Without the tinted box behind it when on: the color alone tells.
+    var bare = false
     let action: () -> Void
     @State private var hovering = false
     @Environment(\.isEnabled) private var enabled
@@ -38,7 +40,7 @@ struct BarButton: View {
                 .foregroundStyle(on ? Color.accentColor : .primary.opacity(enabled ? 0.75 : 0.25))
                 .frame(width: 32, height: 30)
                 .background(RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .fill(on ? Color.accentColor.opacity(0.14) : .primary.opacity(hovering && enabled ? 0.08 : 0)))
+                    .fill(on && !bare ? Color.accentColor.opacity(0.14) : .primary.opacity(hovering && enabled ? 0.08 : 0)))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

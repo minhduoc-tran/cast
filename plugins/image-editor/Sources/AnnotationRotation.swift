@@ -80,25 +80,12 @@ extension CanvasView {
         if case .rotate(let rotation) = drag { return rotation.handle.turned(by: rotation.delta) }
         guard !model.selectedIDs.isEmpty, let state = model.state, field == nil else { return nil }
         let unit = state.picture.unit
-        var box = CGRect.null, angle: CGFloat = 0, pinned: CGPoint?
+        var box = CGRect.null, angle: CGFloat = 0
         if let mark = model.selected {
-            if mark.kind.isLine {
-                // A fully connected line can bend but cannot spin off its targets.
-                guard mark.links.contains(nil) else { return nil }
-                if let end = mark.links.firstIndex(where: { $0 != nil }) { pinned = viewPoint(mark.points[end]) }
-                // Align the grip to the line so it stays put on mouse-up.
-                let a = viewPoint(mark.points[0]), b = viewPoint(mark.points[1])
-                let center = a.toward(b, 0.5)
-                angle = atan2(b.y - a.y, b.x - a.x)
-                let local = CGAffineTransform(rotating: -angle, around: center)
-                let middle = viewPoint(mark.middle).applying(local)
-                let halfWidth = max(hypot(b.x - a.x, b.y - a.y) / 2, abs(middle.x - center.x))
-                let halfHeight = abs(middle.y - center.y)
-                box = CGRect(x: center.x - halfWidth, y: center.y - halfHeight, width: halfWidth * 2, height: halfHeight * 2)
-            } else {
-                angle = mark.angle
-                box = viewRect(mark.bounds(unit: unit))
-            }
+            // Dragging an end of a line or an arrow already turns it.
+            if mark.kind.isLine { return nil }
+            angle = mark.angle
+            box = viewRect(mark.bounds(unit: unit))
         } else {
             for mark in state.annotations where model.selectedIDs.contains(mark.id) {
                 box = box.union(viewRect(mark.pictureBounds(unit: unit)))
@@ -115,7 +102,7 @@ extension CanvasView {
                 let knob = CGPoint(x: base.x + (2 * direction.x - 1) * distance,
                                    y: base.y + (2 * direction.y - 1) * distance).applying(turn)
                 if bounds.insetBy(dx: 11, dy: 11).contains(knob) {
-                    return RotationHandle(foot: foot, knob: knob, pivot: pinned ?? box.center, heading: angle)
+                    return RotationHandle(foot: foot, knob: knob, pivot: box.center, heading: angle)
                 }
             }
         }

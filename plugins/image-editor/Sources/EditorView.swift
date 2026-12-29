@@ -41,14 +41,12 @@ struct EditorView: View {
                 VStack(spacing: 0) {
                     topBar
                     HStack(spacing: 0) {
-                        VStack(spacing: 0) {
-                            Canvas(model: model).clipped()
-                            // Always there, so the picture doesn't jump when a tool is chosen.
-                            StyleBar(model: model).frame(maxWidth: .infinity).frame(height: 54)
-                        }
+                        Canvas(model: model).clipped()
                         // A little wider on a large screen.
                         Inspector(width: min(max(width * 0.19, 248), 330), model: model, actions: actions)
                     }
+                    // All tools share the same rail, independent of the inspector.
+                    StyleBar(model: model).frame(height: 54)
                 }
             }
             if dropping { Rectangle().strokeBorder(Color.accentColor, lineWidth: 3) }

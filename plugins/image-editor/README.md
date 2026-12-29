@@ -54,9 +54,8 @@ A group move takes one undo step.
 
 Drag the round rotation handle above a selection to rotate one drawing or
 a group. Hold Shift to snap to 15° increments. The handle moves to another
-edge if there is no room above the drawing. An arrow with one linked end
-pivots on that end. With both ends attached, rotate the connected shapes
-together. The Rotate buttons on the right still turn the whole picture.
+edge if there is no room above the drawing. A single line or arrow has no
+handle: drag one of its ends to turn it. The Rotate buttons on the right still turn the whole picture.
 
 With the arrow or the line, shapes, texts and numbers show a dot in the middle
 of each side. An end dragged close to one is tied to it and follows when the

@@ -16,16 +16,6 @@ struct Inspector: View {
                 ScrollView(showsIndicators: false) { content }
             }
             Spacer(minLength: 0)
-            if let state = model.state {
-                let canvas = Scene(state).canvas
-                HStack(spacing: 8) {
-                    Text(state.picture.name).lineLimit(1).truncationMode(.middle)
-                    Spacer(minLength: 0)
-                    Text(verbatim: "\(Int(canvas.width)) × \(Int(canvas.height))").monospacedDigit().fixedSize()
-                }
-                .font(.system(size: 11)).foregroundStyle(.tertiary)
-                .padding(.leading, 4).padding(.trailing, 20).frame(height: 54)
-            }
         }
         .frame(width: width)
     }

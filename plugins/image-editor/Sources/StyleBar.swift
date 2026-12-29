@@ -1,165 +1,127 @@
 import SwiftUI
 
-/// Below the picture: the style of what is drawn or selected, or the choices of the crop tool.
+/// File details and the viewport controls stay anchored as the selection changes.
 struct StyleBar: View {
     @ObservedObject var model: EditorModel
 
     var body: some View {
-        // An empty ViewBuilder disappears from the parent stack, even with
-        // a frame. Reserve the row and anchor selection actions independently.
-        HStack(spacing: 18) {
-            if model.cropDraft != nil {
-                crop
-            } else {
-                if model.selectedIDs.count > 1 {
-                    hint("\(model.selectedIDs.count) selected")
-                } else if model.tool == .erase {
-                    eraser
-                } else if let kind = model.styledKind {
-                    style(kind)
-                } else if let mark = model.selected {
-                    hint(mark.kind == .pixelate ? "Pixelated area" : "Spotlight")
-                } else if model.tool == .select {
-                    hint("Drag to select multiple drawings")
-                } else {
-                    hint(model.tool == .draw(.pixelate) ? "Drag to pixelate an area" : "Drag to highlight an area")
-                }
-                Spacer(minLength: 0)
-                HStack(spacing: 2) {
-                    BarButton(symbol: "plus.square.on.square", help: "Duplicate", key: "⌘D", action: model.duplicateSelected)
-                    BarButton(symbol: "trash", help: "Delete", key: "⌫", action: model.deleteSelected)
-                }
-                .disabled(model.selectedIDs.isEmpty)
+        HStack(spacing: 0) {
+            if let state = model.state { fileInfo(state) }
+            Spacer(minLength: 0)
+            if !model.selectedIDs.isEmpty && model.cropDraft == nil {
+                BarButton(symbol: "plus.square.on.square", help: "Duplicate", key: "⌘D", action: model.duplicateSelected)
+                BarButton(symbol: "trash", help: "Delete", key: "⌫", action: model.deleteSelected)
+                Rule().padding(.horizontal, 7)
             }
+            zoom
         }
-        .frame(maxWidth: 700)
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 20)
+        .overlay { controls.fixedSize() }
+        .padding(.bottom, 4)
     }
 
-    private func hint(_ text: String) -> some View {
-        Text(text).font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
+    private func fileInfo(_ state: EditState) -> some View {
+        let size = Scene(state).canvas
+        return VStack(alignment: .leading, spacing: 2) {
+            Text(state.picture.name).font(.system(size: 12, weight: .medium))
+                .lineLimit(1).truncationMode(.middle).foregroundStyle(.primary.opacity(0.82))
+            Text(verbatim: "\(Int(size.width)) × \(Int(size.height)) px")
+                .font(.system(size: 11).monospacedDigit()).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: 174, alignment: .leading)
+        .editorTip(state.picture.name)
     }
 
-    @ViewBuilder private func style(_ kind: Kind) -> some View {
-        HStack(spacing: 6) {
-            ForEach(Ink.presets.indices, id: \.self) { i in
-                let ink = Ink.presets[i]
-                Button { model.setInk(ink) } label: {
-                    Circle().fill(Color(cgColor: ink.cgColor))
-                        .overlay(Circle().strokeBorder(.primary.opacity(0.18), lineWidth: 0.5))
-                        .frame(width: 18, height: 18)
-                        .padding(3)
-                        .overlay(Circle().strokeBorder(Color.accentColor, lineWidth: model.shownInk == ink ? 2 : 0))
-                        .contentShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .editorTip(["Red", "Orange", "Yellow", "Green", "Blue", "Purple", "White", "Black"][i])
+    private var zoom: some View {
+        HStack(spacing: 0) {
+            zoomButton("minus", label: "Zoom out", key: "⌘−", factor: 1 / 1.5)
+                .disabled(model.zoom <= 1)
+            Button(action: model.resetZoom) {
+                Text(verbatim: model.zoom == 1 ? "Fit" : String(format: "%.3g×", model.zoom))
+                    .font(.system(size: 12, weight: .medium).monospacedDigit())
+                    .frame(width: 46, height: 28).contentShape(Rectangle())
             }
-            otherColor
-        }
-        HStack(spacing: 1) {
-            ForEach(0..<5, id: \.self) { level in
-                let on = model.shownLevel == level
-                Button { model.setLevel(level) } label: {
-                    Group {
-                        if kind == .text { Text("A").font(.system(size: 10 + CGFloat(level) * 2.5, weight: .semibold)) }
-                        else { Circle().frame(width: 4 + CGFloat(level) * 3, height: 4 + CGFloat(level) * 3) }
-                    }
-                    .foregroundStyle(on ? Color.accentColor : .primary.opacity(0.65))
-                    .frame(width: 26, height: 26)
-                    .background(RoundedRectangle(cornerRadius: 7).fill(on ? Color.accentColor.opacity(0.16) : .clear))
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .editorTip("Size \(Int(kind.sizes[level])) pt")
-            }
-        }
-        HStack(spacing: 1) {
-            if kind.canSketch {
-                BarButton(symbol: "hand.draw", help: "Drawn by hand", on: model.shownSketch) { model.setSketch(!model.shownSketch) }
-            }
-            if kind.canFill {
-                if kind.isShape {
-                    let on = model.shownFilled && model.shownHatched
-                    BarButton(symbol: "", help: "Hatched", on: on, art: Self.hatchArt) { model.setFill(!on, hatched: !on) }
-                }
-                let on = model.shownFilled && !model.shownHatched
-                BarButton(symbol: kind == .text ? "a.square.fill" : "square.fill", help: kind == .text ? "Background" : "Fill", on: on) { model.setFill(!on) }
-            }
-        }
-        if kind.canDash {
-            HStack(spacing: 1) {
-                ForEach(Dash.allCases, id: \.self) { dash in
-                    BarButton(symbol: "", help: "\(dash.rawValue.capitalized) line", on: model.shownDash == dash, art: Self.art(dash)) { model.setDash(dash) }
-                }
-            }
+            .buttonStyle(.plain).editorTip("Zoom to fit", key: "⌘0")
+            zoomButton("plus", label: "Zoom in", key: "⌘=", factor: 1.5)
+                .disabled(model.zoom >= 16)
         }
     }
 
-    @ViewBuilder private var eraser: some View {
-        let empty = model.state?.annotations.isEmpty != false
-        Text(empty ? "Nothing to erase" : "Click or drag over a drawing").font(.system(size: 12)).foregroundStyle(.secondary)
-        Button("Erase All", action: model.eraseAll).disabled(empty).editorTip("Erase all drawings")
+    private func zoomButton(_ symbol: String, label: String, key: String, factor: CGFloat) -> some View {
+        Button { model.scaleZoom(by: factor) } label: {
+            Image(systemName: symbol).font(.system(size: 12, weight: .medium))
+                .frame(width: 26, height: 28).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).accessibilityLabel(label).editorTip(label, key: key)
     }
 
-    private static let hatchArt = Path { path in
-        path.addRoundedRect(in: CGRect(x: 2, y: 0, width: 14, height: 14), cornerSize: CGSize(width: 3, height: 3))
-        for (a, b) in [((2.5, 6.0), (8.0, 0.5)), ((3.0, 13.0), (15.0, 1.0)), ((10.0, 13.5), (15.5, 8.0))] {
-            path.move(to: CGPoint(x: a.0, y: a.1))
-            path.addLine(to: CGPoint(x: b.0, y: b.1))
-        }
-    }
-
-    private static func art(_ dash: Dash) -> Path {
-        let parts: [(CGFloat, CGFloat)]
-        switch dash {
-        case .solid: parts = [(1, 17)]
-        case .dashed: parts = [(1, 4), (8, 11), (15, 17)]
-        case .dotted: parts = [(1, 1), (6, 6), (11, 11), (16, 16)]
-        }
-        return Path { path in
-            for (from, to) in parts {
-                path.move(to: CGPoint(x: from, y: 7))
-                path.addLine(to: CGPoint(x: to + 0.01, y: 7))
+    @ViewBuilder private var controls: some View {
+        if let draft = model.cropDraft {
+            HStack(spacing: 8) { crop(draft) }.font(.system(size: 12, weight: .medium))
+        } else if model.selectedIDs.count > 1 {
+            hint("\(model.selectedIDs.count) selected   ·   ⇧ click to add or remove")
+        } else if model.tool == .erase {
+            let empty = model.state?.annotations.isEmpty != false
+            HStack(spacing: 8) {
+                hint(empty ? "Nothing to erase" : "Drag over drawings to erase")
+                Rule()
+                Button("Erase All", action: model.eraseAll)
+                    .buttonStyle(.plain).foregroundStyle(.red).padding(.horizontal, 6)
+                    .disabled(empty).opacity(empty ? 0.4 : 1).editorTip("Erase all drawings")
             }
+            .font(.system(size: 12, weight: .medium))
+        } else if let kind = model.styledKind {
+            StyleControls(model: model, kind: kind)
+        } else if let mark = model.selected {
+            let pixelate = mark.kind == .pixelate
+            hint(pixelate ? "Pixelated area" : "Spotlight")
+        } else if model.tool == .select {
+            hint("Drag to select   ·   ⇧ click to add   ·   ⌘A select all")
+        } else {
+            let pixelate = model.tool == .draw(.pixelate)
+            hint(pixelate ? "Drag to pixelate an area" : "Drag to highlight an area")
         }
     }
 
-    private var otherColor: some View {
-        let own = Ink.presets.contains(model.shownInk) ? nil : model.shownInk
-        return Button { InkPanel.shared.show(model.shownInk, changed: model.setInk) } label: {
-            Circle().fill(AngularGradient(colors: [.red, .yellow, .green, .cyan, .blue, .purple, .red], center: .center))
-                .overlay { if let own { Circle().fill(Color(cgColor: own.cgColor)).padding(3) } }
-                .frame(width: 18, height: 18)
-                .padding(3)
-                .overlay(Circle().strokeBorder(Color.accentColor, lineWidth: own != nil ? 2 : 0))
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain).editorTip("Other color")
+    private func hint(_ title: String) -> some View {
+        Text(title).font(.system(size: 12)).foregroundStyle(.secondary)
     }
 
     private static let ratios: [(String, CGFloat?)] = [
         ("Free", nil), ("1:1", 1), ("4:3", 4 / 3), ("16:9", 16 / 9), ("3:4", 3 / 4), ("9:16", 9 / 16),
     ]
 
-    @ViewBuilder private var crop: some View {
-        HStack(spacing: 2) {
+    @ViewBuilder private func crop(_ draft: CGRect) -> some View {
+        HStack(spacing: 0) {
             ForEach(Self.ratios, id: \.0) { name, value in
                 let on = model.cropRatio == value
                 Button { model.setCropRatio(value) } label: {
-                    Text(name).font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(on ? Color.accentColor : .primary.opacity(0.75))
-                        .frame(width: 48, height: 28).contentShape(Rectangle())
+                    Text(name).foregroundStyle(on ? Color.accentColor : .primary.opacity(0.8))
+                        .frame(width: 44, height: 28)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).editorTip(value == nil ? "Free crop" : "Crop to \(name)")
+                .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
-        if let draft = model.cropDraft {
-            Text(verbatim: "\(Int(draft.width.rounded())) × \(Int(draft.height.rounded()))")
-                .font(.system(size: 11).monospacedDigit()).foregroundStyle(.secondary).frame(width: 94)
+        Rule()
+        Text(verbatim: "\(Int(draft.width.rounded())) × \(Int(draft.height.rounded()))")
+            .font(.system(size: 11).monospacedDigit()).foregroundStyle(.secondary).frame(width: 94)
+        BarButton(symbol: "arrow.counterclockwise", help: "Reset crop") {
+            model.setCropRatio(nil)
+            model.cropDraft = model.state?.picture.bounds
         }
-        Button("Reset") { model.setCropRatio(nil); model.cropDraft = model.state?.picture.bounds }.editorTip("Reset crop")
-        Button("Cancel", action: model.cancelCrop).editorTip("Cancel crop", key: "Esc")
-        Button("Crop", action: model.applyCrop).buttonStyle(.borderedProminent).editorTip("Apply crop", key: "Return")
+        Rule()
+        Button("Cancel", action: model.cancelCrop).buttonStyle(.plain).padding(.horizontal, 6).editorTip("Cancel crop", key: "Esc")
+        Button(action: model.applyCrop) {
+            Text("Crop").foregroundStyle(.white).frame(width: 58, height: 28)
+                .background(RoundedRectangle(cornerRadius: 8).fill(Color.accentColor))
+        }
+        .buttonStyle(.plain).editorTip("Apply crop", key: "Return")
     }
+}
+
+/// Sets groups of controls apart on the bare surface.
+struct Rule: View {
+    var body: some View { Rectangle().fill(.primary.opacity(0.14)).frame(width: 1, height: 18) }
 }
