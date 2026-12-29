@@ -57,7 +57,7 @@ extension ImageEditorApp: NSMenuItemValidation {
         case #selector(menuCapture), #selector(menuOpen), #selector(menuLatest), #selector(paste(_:)): return free
         case #selector(menuUndo): return free && (typing != nil || model.canUndo || model.tool == .crop)
         case #selector(menuRedo): return free && (typing != nil || model.canRedo)
-        case #selector(menuDuplicate): return typing == nil && model.selection != nil
+        case #selector(menuDuplicate): return typing == nil && !model.selectedIDs.isEmpty
         default: return model.state != nil && free
         }
     }
@@ -69,12 +69,14 @@ extension ImageEditorApp: NSMenuItemValidation {
         if model.isDragging { return true }
         let step: CGFloat = (event.modifierFlags.contains(.shift) ? 10 : 1) * (model.state?.picture.unit ?? 1)
         switch event.keyCode {
+        case 12:  // Q
+            if !event.isARepeat { model.toggleToolLock() }
         case 36, 76:
             guard model.tool == .crop else { return false }
             model.applyCrop()
         case 53:
             if model.tool == .crop { model.cancelCrop() }
-            else if model.selection != nil { model.selection = nil }
+            else if !model.selectedIDs.isEmpty { model.selection = nil }
             else { model.choose(.select) }
         case 51, 117: model.deleteSelected()
         case 123: nudge(-step, 0)
@@ -88,5 +90,5 @@ extension ImageEditorApp: NSMenuItemValidation {
         return true
     }
 
-    private func nudge(_ x: CGFloat, _ y: CGFloat) { model.editSelected(gesture: "nudge") { $0 = $0.moved(by: CGSize(width: x, height: y)) } }
+    private func nudge(_ x: CGFloat, _ y: CGFloat) { model.nudgeSelection(by: CGSize(width: x, height: y)) }
 }

@@ -18,6 +18,7 @@ struct Link: Equatable {
 }
 
 extension Annotation {
+    var isConnector: Bool { kind.isLine && links.contains { $0 != nil } }
     var canBeLinked: Bool { !kind.isLine && !kind.isFreehand }
 
     /// The middle of a side, at the outer edge of the stroke.
@@ -35,11 +36,15 @@ extension Annotation {
 extension EditState {
     /// Brings linked ends back to their sides, after anything moved. An end whose target is gone stays where it was.
     mutating func followLinks() {
+        guard annotations.contains(where: { $0.isConnector }) else { return }
+        var targets: [UUID: Int] = [:]
+        for i in annotations.indices where annotations[i].canBeLinked { targets[annotations[i].id] = i }
         for i in annotations.indices where annotations[i].kind.isLine {
             for end in 0...1 {
                 guard let link = annotations[i].links[end] else { continue }
-                if let target = annotations.first(where: { $0.id == link.target }) {
-                    annotations[i].points[end] = target.anchor(link.side, unit: picture.unit)
+                if let target = targets[link.target] {
+                    let anchor = annotations[target].anchor(link.side, unit: picture.unit)
+                    if annotations[i].points[end] != anchor { annotations[i].points[end] = anchor }
                 } else {
                     annotations[i].links[end] = nil
                 }
@@ -48,11 +53,11 @@ extension EditState {
     }
 
     /// The side to link to from `point`: close to its middle, or on the edge anywhere along it.
-    func link(near point: CGPoint, for line: Annotation, end: Int, reach: CGFloat) -> Link? {
+    func link(near point: CGPoint, excluding otherTarget: UUID? = nil, reach: CGFloat) -> Link? {
         let unit = picture.unit
         var best: (link: Link, distance: CGFloat)?
         // Not both ends on one shape.
-        for shape in annotations where shape.canBeLinked && !shape.hidden && shape.id != line.links[1 - end]?.target {
+        for shape in annotations where shape.canBeLinked && !shape.hidden && shape.id != otherTarget {
             let near = Link.sides.map { side -> (link: Link, distance: CGFloat) in
                 let anchor = shape.anchor(side, unit: unit)
                 return (Link(target: shape.id, side: side), hypot(anchor.x - point.x, anchor.y - point.y))

@@ -10,11 +10,13 @@ struct Canvas: NSViewRepresentable {
 final class CanvasView: NSView {
     let model: EditorModel
     var drag: CanvasDrag?
+    var marquee: CGRect?
     /// The side the dragged end of a line is tied to right now.
     var snap: Link?
     /// The text being typed and its field, see CanvasText.swift.
     var typing: Annotation?
     var field: NSTextView?
+    private let penPreviews = Renderer.PenPreviews()
     /// The backdrop and picture as last drawn: only annotations change during most drags.
     private var base: (key: BaseKey, image: CGImage)?
 
@@ -30,8 +32,8 @@ final class CanvasView: NSView {
         self.model = model
         super.init(frame: .zero)
         model.commitText = { [weak self] in
+            self?.finishInterruptedDrag()
             self?.commitTyping()
-            self?.drag = nil
         }
     }
     required init?(coder: NSCoder) { fatalError() }
@@ -49,7 +51,27 @@ final class CanvasView: NSView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        window?.makeFirstResponder(self)
+        let center = NotificationCenter.default
+        center.removeObserver(self, name: NSWindow.didResignKeyNotification, object: nil)
+        if let window {
+            center.addObserver(self, selector: #selector(windowResigned(_:)), name: NSWindow.didResignKeyNotification, object: window)
+            window.makeFirstResponder(self)
+        } else {
+            finishInterruptedDrag()
+        }
+    }
+
+    @objc private func windowResigned(_ notification: Notification) { finishInterruptedDrag() }
+
+    /// A shortcut, opening another image or switching windows can swallow
+    /// mouse-up. Close the history step too, otherwise all keys stay blocked.
+    func finishInterruptedDrag() {
+        guard drag != nil else { return }
+        drag = nil
+        marquee = nil
+        snap = nil
+        model.end()
+        needsDisplay = true
     }
 
     override func layout() {
@@ -105,10 +127,20 @@ final class CanvasView: NSView {
         context.clip(to: area)
         context.translateBy(x: origin.x, y: origin.y)
         context.scaleBy(x: scale, y: scale)
-        Renderer.drawAnnotations(state, scene, framed: !cropping, except: typing?.id, in: context)
+        if case .draw(let mark) = drag { penPreviews.drawing = mark.id } else { penPreviews.drawing = nil }
+        Renderer.drawAnnotations(state, scene, framed: !cropping, except: typing?.id, previews: penPreviews, in: context)
         context.restoreGState()
         if let draft = model.cropDraft { drawCrop(viewRect(draft), over: area, context) }
         else if let selected = model.selected, typing == nil { drawHandles(selected, unit: state.picture.unit, context) }
+        else if model.selectedIDs.count > 1 { drawSelection(state, context) }
+        if let marquee {
+            let rect = viewRect(marquee)
+            context.setFillColor(NSColor.controlAccentColor.withAlphaComponent(0.1).cgColor)
+            context.fill(rect)
+            context.setStrokeColor(NSColor.controlAccentColor.cgColor)
+            context.setLineWidth(1)
+            context.stroke(rect)
+        }
         if linking { drawAnchors(state, context) }
         if let field {
             context.setStrokeColor(NSColor.controlAccentColor.cgColor)
@@ -122,7 +154,7 @@ final class CanvasView: NSView {
     private func baseImage(_ state: EditState, _ scene: Scene, _ scale: CGFloat, _ origin: CGPoint) -> CGImage? {
         let backing = window?.backingScaleFactor ?? 2
         var key = BaseKey(state: state, scene: scene, origin: origin, scale: scale, backing: backing, size: bounds.size)
-        key.state.annotations.removeAll { $0.kind != .pixelate }
+        key.state.annotations = state.annotations.filter { $0.kind == .pixelate }
         if let base, base.key == key { return base.image }
         guard let context = Picture.context(size: CGSize(width: bounds.width * backing, height: bounds.height * backing),
                                             like: state.picture.image) else { return nil }
@@ -176,6 +208,23 @@ final class CanvasView: NSView {
                 context.strokeEllipse(in: dot)
             }
         }
+    }
+
+    private func drawSelection(_ state: EditState, _ context: CGContext) {
+        context.saveGState()
+        defer { context.restoreGState() }
+        var group = CGRect.null
+        context.setLineWidth(1)
+        context.setStrokeColor(NSColor.controlAccentColor.withAlphaComponent(0.62).cgColor)
+        for item in state.annotations where model.selectedIDs.contains(item.id) {
+            let rect = viewRect(item.bounds(unit: state.picture.unit)).insetBy(dx: -3, dy: -3)
+            context.stroke(rect)
+            group = group.union(rect)
+        }
+        guard !group.isNull else { return }
+        context.setStrokeColor(NSColor.controlAccentColor.cgColor)
+        context.setLineDash(phase: 0, lengths: [5, 4])
+        context.stroke(group.insetBy(dx: -5, dy: -5))
     }
 
     private func drawHandles(_ annotation: Annotation, unit: CGFloat, _ context: CGContext) {

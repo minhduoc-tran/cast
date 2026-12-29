@@ -104,6 +104,9 @@ struct ToolStrip: View {
 
     var body: some View {
         HStack(spacing: 16) {
+            BarButton(symbol: model.toolLocked ? "lock.fill" : "lock.open",
+                      help: model.toolLocked ? "Return to Select after drawing  Q" : "Keep drawing with this tool  Q",
+                      on: model.toolLocked, action: model.toggleToolLock)
             ForEach(Self.tools.indices, id: \.self) { group in
                 HStack(spacing: 1) {
                     ForEach(Self.tools[group], id: \.name) { item in

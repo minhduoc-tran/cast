@@ -33,6 +33,10 @@ final class Picture {
     }()
 
     static func context(size: CGSize, like image: CGImage? = nil) -> CGContext? {
+        // Avoid trapping in CGFloat → Int or asking Core Graphics for a
+        // multi-gigabyte bitmap after framing a very wide panorama.
+        guard size.width.isFinite, size.height.isFinite, size.width > 0, size.height > 0,
+              size.width <= 65_536, size.height <= 65_536, size.width * size.height <= 100_000_000 else { return nil }
         let own = image?.colorSpace.flatMap { $0.model == .rgb && $0.supportsOutput ? $0 : nil }
         return [own, CGColorSpace(name: CGColorSpace.sRGB)].lazy.compactMap { $0 }.compactMap {
             CGContext(data: nil, width: max(1, Int(size.width)), height: max(1, Int(size.height)), bitsPerComponent: 8,
@@ -70,7 +74,9 @@ final class Picture {
               let width = info[kCGImagePropertyPixelWidth] as? Int, let height = info[kCGImagePropertyPixelHeight] as? Int
         else { return nil }
         let turned = (info[kCGImagePropertyOrientation] as? Int ?? 1) != 1
-        let largest = 16_000
+        guard width > 0, height > 0 else { return nil }
+        let pixels = Double(width) * Double(height)
+        let largest = Int(min(16_000, Double(max(width, height)) * sqrt(100_000_000 / pixels)))
         let image: CGImage?
         if turned || max(width, height) > largest {
             // The only call that also applies the orientation a camera wrote into the file.

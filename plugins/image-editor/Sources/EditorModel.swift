@@ -10,7 +10,21 @@ enum Tool: Equatable {
 final class EditorModel: ObservableObject {
     @Published private(set) var state: EditState?
     @Published private(set) var tool = Tool.select
-    @Published var selection: UUID?
+    @Published var selectedIDs = Set<UUID>()
+    var selection: UUID? {
+        get { selectedIDs.count == 1 ? selectedIDs.first : nil }
+        set { selectedIDs = newValue.map { [$0] } ?? [] }
+    }
+    @Published private(set) var toolLocked: Bool
+    func toggleToolLock() {
+        toolLocked.toggle()
+        defaults.set(toolLocked, forKey: "toolLocked")
+    }
+    func didDraw(_ kind: Kind) {
+        if !toolLocked && (kind.isShape || kind.isLine || kind == .pixelate || kind == .spotlight) {
+            tool = .select
+        }
+    }
     /// The crop being chosen, while the crop tool is on.
     @Published var cropDraft: CGRect?
     @Published private(set) var cropRatio: CGFloat?
@@ -42,6 +56,7 @@ final class EditorModel: ObservableObject {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        toolLocked = defaults.bool(forKey: "toolLocked")
         ink = defaults.data(forKey: "ink").flatMap { try? JSONDecoder().decode(Ink.self, from: $0) } ?? Ink.presets[0]
         sketch = defaults.object(forKey: "sketch") as? Bool ?? true
         level = min(max(defaults.object(forKey: "level") as? Int ?? 1, 0), 4)
@@ -67,11 +82,12 @@ final class EditorModel: ObservableObject {
         if let state {
             next.layout = state.layout
             leaveDocument()
-            remember(state)
+            undoStack.append(state)
         }
         kept[next.document] = next
         redoStack = []
         state = next
+        pruneHistory()
         leave()
         resetZoom()
     }
@@ -103,21 +119,40 @@ final class EditorModel: ObservableObject {
     func end() {
         defer { before = nil }
         guard let before, before != state else { return }
-        remember(before)
+        undoStack.append(before)
         redoStack = []
+        pruneHistory()
     }
 
-    private func remember(_ old: EditState) {
-        undoStack.append(old)
-        if undoStack.count > 100 { undoStack.removeFirst() }
-        // Turning makes a new bitmap each time: large pictures get fewer steps instead of all the memory.
-        while undoStack.count > 1, historyBytes > 500_000_000 { undoStack.removeFirst() }
-    }
-
-    private var historyBytes: Int {
-        zip(undoStack, undoStack.dropFirst()).reduce(0) { sum, pair in
-            pair.0.picture === pair.1.picture ? sum : sum + pair.0.picture.image.bytesPerRow * pair.0.picture.image.height
+    /// Keep only reachable documents. Count shared images once, including
+    /// backdrops and the versions retained to detect unsaved changes.
+    private func pruneHistory() {
+        guard let state else { return }
+        var seen = Set<ObjectIdentifier>(), documents = Set<UUID>(), bytes = 0
+        func count(_ image: CGImage) {
+            guard seen.insert(ObjectIdentifier(image)).inserted else { return }
+            bytes += image.bytesPerRow * image.height
         }
+        func include(_ entry: EditState) {
+            count(entry.picture.image)
+            if case .image(let backdrop) = entry.layout.backdrop { count(backdrop) }
+            if documents.insert(entry.document).inserted, let original = kept[entry.document] {
+                count(original.picture.image)
+                if case .image(let backdrop) = original.layout.backdrop { count(backdrop) }
+            }
+        }
+        include(state)
+        var retained = 0
+        for entry in undoStack.reversed().prefix(100) {
+            include(entry)
+            if retained > 0 && bytes > 500_000_000 { break }
+            retained += 1
+        }
+        if retained < undoStack.count { undoStack.removeFirst(undoStack.count - retained) }
+        let reachable = Set(undoStack.map(\.document)).union([state.document])
+        kept = kept.filter { reachable.contains($0.key) }
+        left.formIntersection(reachable)
+        if let lastGesture, !reachable.contains(lastGesture.result.document) { self.lastGesture = nil }
     }
 
     private func leaveDocument() {
@@ -142,7 +177,7 @@ final class EditorModel: ObservableObject {
         if next.document != state.document { leaveDocument() }
         self.state = next
         if next.picture !== state.picture { resetZoom() }
-        if selected == nil || selected?.hidden == true { selection = nil }
+        selectedIDs.formIntersection(next.annotations.lazy.filter { !$0.hidden }.map(\.id))
     }
 
     func markKept(_ state: EditState) {
@@ -292,8 +327,9 @@ final class EditorModel: ObservableObject {
     func deleteSelected() {
         // An open text field would bring its text back.
         commitText()
-        guard let id = selection else { return }
-        edit { $0.annotations.removeAll { $0.id == id } }
+        let ids = selectedIDs
+        guard !ids.isEmpty else { return }
+        edit { $0.annotations.removeAll { ids.contains($0.id) } }
         selection = nil
     }
 
@@ -309,21 +345,16 @@ final class EditorModel: ObservableObject {
         selection = nil
     }
 
-    func duplicateSelected() {
-        guard var copy = selected, let state else { return }
-        copy.id = UUID()
-        copy = copy.moved(by: CGSize(width: 16 * state.picture.unit, height: 16 * state.picture.unit))
-        edit { $0.annotations.append(copy) }
-        selection = copy.id
-    }
-
-    /// The top annotation at a point in picture pixels, on its drawing or, unless `strict`, inside its box.
+    /// The top annotation at a point in picture pixels, on its drawing or, unless `strict`, inside its outline.
     func hit(_ point: CGPoint, slop: CGFloat, strict: Bool = false) -> Annotation? {
         guard let state else { return nil }
-        let shown = state.annotations.filter { !$0.hidden }.reversed()
-        for loose in strict ? [false] : [false, true] {
-            if let found = shown.first(where: { $0.contains(point, unit: state.picture.unit, slop: slop, loose: loose) }) { return found }
+        var interior: Annotation?
+        for mark in state.annotations.reversed() where !mark.hidden {
+            if mark.contains(point, unit: state.picture.unit, slop: slop, loose: false) { return mark }
+            if !strict && interior == nil && mark.kind.isShape && mark.contains(point, unit: state.picture.unit, slop: slop, loose: true) {
+                interior = mark
+            }
         }
-        return nil
+        return interior
     }
 }

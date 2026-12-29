@@ -62,9 +62,14 @@ extension Annotation {
 
     func moved(by delta: CGSize) -> Annotation {
         var copy = self
-        // Dragged away as a whole, a line lets go of what it was tied to.
-        copy.links = [nil, nil]
-        copy.points = points.map { CGPoint(x: $0.x + delta.width, y: $0.y + delta.height) }
+        // Grabbing the shaft of a connector bends it by the drag delta. Only
+        // an explicit endpoint drag can detach it, even if it wasn't selected.
+        if isConnector {
+            let offset = CGPoint(x: (bend?.x ?? 0) + delta.width, y: (bend?.y ?? 0) + delta.height)
+            copy.bend = offset == .zero ? nil : offset
+        } else {
+            copy.points = points.map { CGPoint(x: $0.x + delta.width, y: $0.y + delta.height) }
+        }
         return copy
     }
 

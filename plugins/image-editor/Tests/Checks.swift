@@ -130,6 +130,22 @@ struct Checks {
         let ring = render([Annotation(kind: .pen, points: loop, ink: red, size: 6)])
         for i in stride(from: 6, to: 54, by: 1) { expect(pixel(ring, Int(loop[i].x), Int(loop[i].y))[1] < 120, "a stroke over itself stays full") }
 
+        // The pen preview keeps the same orientation as the exported stroke,
+        // even when a group translates it, and recoloring invalidates the cache.
+        let previews = Renderer.PenPreviews()
+        var pen = Annotation(kind: .pen, points: [CGPoint(x: 245, y: 40), CGPoint(x: 325, y: 120)], ink: red, size: 6)
+        for n in 0...2 {
+            let context = Picture.context(size: CGSize(width: 400, height: 200))!
+            context.translateBy(x: 0, y: 200)
+            context.scaleBy(x: 1, y: -1)
+            if n == 1 { pen = pen.moved(by: CGSize(width: 12, height: 20)) }
+            if n == 2 { pen.ink = Ink(0x0000ff) }
+            expect(previews.draw(pen, unit: 1, in: context), "pen preview draws")
+            let out = context.makeImage()!
+            let point = pen.points[0].toward(pen.points[1], 0.25)
+            expect(pixel(out, Int(point.x), Int(point.y))[n == 2 ? 2 : 0] > 235, "cached pen tracks position and color")
+        }
+
         // Stripes under two overlapping boxes: gray blocks, also where they overlap.
         let p1 = Annotation(kind: .pixelate, points: [CGPoint(x: 20, y: 20), CGPoint(x: 120, y: 120)], ink: red, size: 2)
         let p2 = Annotation(kind: .pixelate, points: [CGPoint(x: 160, y: 160), CGPoint(x: 80, y: 80)], ink: red, size: 2)
@@ -197,6 +213,23 @@ struct Checks {
 
     @MainActor static func history() {
         let model = newModel()
+        weak var original: Picture?
+        do {
+            let history = newModel()
+            history.load(sample(16, 16))
+            original = history.state?.picture
+            for _ in 0..<100 { history.load(sample(16, 16)) }
+            expect(original != nil, "retained while reachable through undo")
+            history.load(sample(16, 16))
+            expect(original == nil, "discarding an old history entry releases the saved bitmap too")
+            weak var discarded: Picture?
+            discarded = history.state?.picture
+            history.undo()
+            history.edit { $0.layout.padding = 1 }
+            expect(discarded == nil && !history.canRedo, "a new edit releases the abandoned redo branch")
+        }
+        expect(Picture.context(size: CGSize(width: CGFloat.infinity, height: 1)) == nil, "non-finite dimensions cannot trap")
+        expect(Picture.context(size: CGSize(width: 30000, height: 30000)) == nil, "oversize frame is rejected before allocating")
         model.load(sample())
         expect(!model.hasUnkeptWork && !model.canUndo, "opening is not work")
         model.edit { $0.setBackdrop(.gradient(2)) }
@@ -260,6 +293,7 @@ struct Checks {
         dragMouse([at(50, 50), at(80, 70), at(150, 120)])
         expect(items.count == 1 && model.selection == items[0].id, "a drag draws one shape and selects it")
         expect(abs(items[0].bounds(unit: 1).width - 100) < 0.01, "exactly under the mouse")
+        expect(model.tool == .select, "an unlocked shape tool returns to Select")
         dragMouse([at(300, 50), at(301, 51)])
         expect(items.count == 1, "a slip draws nothing")
         model.undo()
@@ -357,6 +391,34 @@ struct Checks {
         view.commitTyping()
         expect(view.field == nil && !items.contains { $0.kind == .text }, "a text deleted while typing stays deleted")
 
+        model.toggleToolLock()
+        // Shape tools can grab the inside of a hollow shape, even after drawing another.
+        for kind in [Kind.rectangle, .ellipse, .diamond] {
+            model.edit { $0.annotations = [] }
+            model.choose(.draw(kind))
+            dragMouse([at(30, 30), at(170, 150)])
+            let original = items[0]
+            expect(model.tool == .draw(kind), "lock keeps the shape tool active")
+            expect(view.hover(at: view.viewPoint(at(100, 90))) == .grab, "a hand inside a hollow \(kind)")
+            dragMouse([at(100, 90), at(110, 95), at(120, 100)])
+            expect(items.count == 1 && items[0].id == original.id && items[0].bounds(unit: 1).center == at(120, 100),
+                   "dragging the inside moves the selected \(kind)")
+            model.undo()
+            expect(items == [original], "moving a shape takes one undo")
+            model.selection = nil
+            expect(view.hover(at: view.viewPoint(at(100, 90))) == .grab, "an unselected shape can be grabbed")
+            dragMouse([at(100, 90), at(120, 100)])
+            expect(items.count == 1 && items[0].bounds(unit: 1).center == at(120, 100), "grab an unselected shape directly")
+            if kind != .rectangle {
+                expect(view.hover(at: view.viewPoint(at(60, 50))) == .cross, "empty corners outside the shape still draw")
+            }
+            dragMouse([at(100, 90), at(140, 110)], flags: .option)
+            expect(items.count == 2 && items[1].id != items[0].id, "option draws inside another shape")
+            model.choose(.erase)
+            dragMouse([at(80, 100), at(85, 100)])
+            expect(items.count == 2, "the eraser ignores empty interiors")
+        }
+
         // An arrow inside a selected frame.
         model.edit { $0.annotations = [] }
         let frame = Annotation(kind: .rectangle, points: [at(50, 20), at(350, 180)], ink: Ink(0), size: 2)
@@ -406,6 +468,29 @@ struct Checks {
         expect(pointer(at(150, 100)) == .grab, "a smaller one has")
         model.cancelCrop()
 
+        // Drawing from a side still connects, even with the shape selected.
+        model.edit { $0.annotations = [frame] }
+        model.choose(.draw(.line))
+        dragMouse([at(150, 100), at(160, 100)])
+        expect(model.selection == frame.id && items.count == 1, "a shape can move with the line tool")
+        let anchor = items[0].anchor(3, unit: 1)
+        expect(pointer(anchor) == .cross, "a side starts a link instead of resizing the shape")
+        dragMouse([anchor, at(396, 100)])
+        let halfLinked = items.last!
+        expect(halfLinked.links == [Link(target: frame.id, side: 3), nil], "one linked end")
+        model.choose(.select)
+        dragMouse([halfLinked.middle, at(halfLinked.middle.x, 135)])
+        expect(items.last?.links == halfLinked.links && items.last?.points == halfLinked.points && items.last?.bend == at(0, 35),
+               "the fixed and free ends stay put when a line bends")
+        let bentLine = items.last!
+        model.duplicateSelected()
+        expect(items.count == 3 && items[1] == bentLine && !items[2].isConnector && items[2].bend == bentLine.bend,
+               "only the copy is detached")
+        model.edit { $0.annotations = [arrow] }
+        model.choose(.select)
+        dragMouse([at(130, 100), at(140, 120)])
+        expect(items[0].points == [at(110, 120), at(210, 120)] && items[0].bend == nil, "an unconnected arrow still moves normally")
+
         // An arrow tied from one box to another.
         let one = Annotation(kind: .rectangle, points: [at(40, 40), at(100, 80)], ink: Ink(0), size: 2)
         let two = Annotation(kind: .ellipse, points: [at(250, 100), at(330, 160)], ink: Ink(0), size: 2)
@@ -415,6 +500,28 @@ struct Checks {
         var tied: Annotation { items.first { $0.kind == .arrow }! }
         expect(tied.links == [Link(target: one.id, side: 3), Link(target: two.id, side: 7)], "both ends find the nearest side")
         expect(tied.points == [at(101, 60), at(249, 130)], "at its middle")
+        let straight = tied
+        // A press on the shaft just outside the middle handle must not detach either end.
+        dragMouse([at(160, 88), at(160, 108), at(160, 128)])
+        expect(tied.links == straight.links && tied.points == straight.points && tied.middle == at(175, 135), "the shaft bends a linked arrow")
+        let curved = tied
+        model.choose(.select)
+        dragMouse([curved.middle, at(175, 145)])
+        expect(tied.links == straight.links && tied.points == straight.points && tied.middle == at(175, 145),
+               "dragging an unselected curved connector keeps both links")
+        dragMouse([tied.middle, at(175, 155)])
+        expect(tied.middle == at(175, 155) && tied.links == straight.links, "repeated bends keep both links")
+        dragMouse([at(290, 130), at(310, 150)])
+        expect(tied.points == [at(101, 60), at(269, 150)] && tied.bend == at(0, 60), "a shape still pulls its bent connector")
+        model.undo()
+        model.undo()
+        model.undo()
+        expect(tied == curved, "undo restores the previous curve and its links")
+        model.undo()
+        expect(tied == straight, "undo restores the original connection")
+        model.redo()
+        expect(tied == curved, "redo keeps both links")
+        model.undo()
         model.choose(.select)
         dragMouse([at(290, 130), at(310, 150)])
         expect(tied.points == [at(101, 60), at(269, 150)], "the arrow follows a moved shape")
@@ -442,6 +549,37 @@ struct Checks {
             model.turn(back)
             expect(tied.links == before.annotations.last!.links && tied.points == before.annotations.last!.points, "and back")
         }
+        // Sweeping in either direction, toggling and moving are selection operations.
+        model.choose(.select)
+        let snapshot = items
+        dragMouse([at(380, 190), at(15, 15)])
+        expect(model.selectedIDs == Set(items.map(\.id)) && view.marquee == nil, "reverse drag selects enclosed items")
+        dragMouse([tied.middle], flags: .shift)
+        expect(model.selectedIDs == [one.id, two.id], "shift-click removes a member")
+        dragMouse([at(70, 70)], flags: .shift)
+        expect(model.selection == two.id, "back to one shape")
+        dragMouse([at(70, 70)], flags: .shift)
+        expect(model.selectedIDs == [one.id, two.id], "shift-click adds another shape")
+        let originalPoints = tied.points
+        dragMouse([at(70, 70), at(75, 75), at(90, 80)])
+        let expected = originalPoints.map { at($0.x + 20, $0.y + 10) }
+        let follows = zip(tied.points, expected).allSatisfy { hypot($0.x - $1.x, $0.y - $1.y) < 0.001 }
+        expect(follows && tied.links == snapshot.last!.links, "internal connectors move exactly once")
+        model.undo()
+        expect(items == snapshot, "one group drag is one undo")
+        model.duplicateSelected()
+        expect(items.count == 6 && model.selectedIDs.count == 3, "duplicates include the internal connector")
+        let copy = items[5]
+        expect(copy.links[0]?.target == items[3].id && copy.links[1]?.target == items[4].id, "copied links have independent targets")
+        model.nudgeSelection(by: CGSize(width: 3, height: 0))
+        expect(items[5].points[0].x == copy.points[0].x + 3 && Array(items.prefix(3)) == snapshot, "copies move independently")
+        model.deleteSelected()
+        expect(items == snapshot && model.selectedIDs.isEmpty, "delete only the selected group")
+        view.selectAll(nil)
+        expect(model.selectedIDs.count == 3, "select all from the canvas")
+        dragMouse([at(25, 30), at(135, 110)])
+        expect(model.selection == one.id, "box selection excludes partially covered marks")
+
         let end = tied.points[1]
         model.selection = two.id
         model.deleteSelected()
@@ -451,6 +589,15 @@ struct Checks {
         model.selection = arrow.id
         send(.leftMouseDown, at(150, 100)); send(.leftMouseDragged, at(160, 110))
         expect(model.isDragging, "a drag holds keys back")
+        model.finish()
+        expect(!model.isDragging && view.drag == nil, "copy or save during a drag releases keyboard shortcuts")
+        model.undo()
+        expect(items[0] == arrow, "an interrupted drag is undoable")
+        send(.leftMouseDown, at(150, 100)); send(.leftMouseDragged, at(160, 110))
+        NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: window)
+        expect(!model.isDragging && view.drag == nil, "switching windows releases a missed mouse-up")
+        model.undo()
+        send(.leftMouseDown, at(150, 100)); send(.leftMouseDragged, at(160, 110))
         let other = sample(300, 300)
         model.load(other)
         send(.leftMouseDragged, at(170, 120)); send(.leftMouseUp, at(170, 120))

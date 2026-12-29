@@ -31,11 +31,27 @@ again to open it. Update or uninstall it in Settings → Extensions.
 | `L` | Line | `D` | Draw freely |
 | `X` | Erase whole drawings | `G` | Diamond |
 
+After you draw a shape, connector, pixel mask or spotlight, the editor returns
+to Select. Press `Q` or click the lock to keep drawing with the same tool.
+The pen, highlighter, text and number tools stay active for repeated marks.
+
+In Select, drag a box around several drawings or Shift-click to add and remove
+individual items. Use `⌘A` to select all visible drawings. Drag any selected
+item or use the arrow keys to move the group. `⌘D` duplicates the selection,
+including connectors between selected shapes, and `⌫` removes the selection.
+A group move takes one undo step.
+
 With the arrow or the line, shapes, texts and numbers show a dot in the middle
 of each side. An end dragged close to one is tied to it and follows when the
 shape moves or changes size. Hold `⌘` to leave it free, or drag the end away.
 
-Drag the dot in the middle of an arrow or line to bend it.
+Drag anywhere inside a rectangle, ellipse or diamond to move it, even if
+it has no fill. This works with Select and the shape tools. Hold Option
+(`⌥`) while drawing to start another shape inside it.
+
+Drag the middle dot of an arrow or line to bend it. If either end is linked,
+dragging the shaft also bends it and keeps both endpoints in place. To
+disconnect an end, select the line and drag that endpoint away.
 
 Shapes, lines and texts look hand-drawn, as in
 [Excalidraw](https://excalidraw.com); the hand button below the picture makes
@@ -55,7 +71,9 @@ For passwords and the like, cover them with a filled rectangle: it leaves
 nothing to guess from, unlike pixels.
 
 `⌘C` copies the result. `⌘S` saves it as PNG or JPEG, in full or half size,
-under a new name. The original file is never changed.
+under a new name. The original file is never changed. Large inputs are scaled to fit 16,000 pixels
+on the longest edge and 100 megapixels in total. If the framed result exceeds
+100 megapixels, reduce the padding or export at half size.
 
 The plugin is in the Dock while its window is open, and quits when it closes.
 
@@ -63,5 +81,6 @@ The plugin is in the Dock while its window is open, and quits when it closes.
 
 ```sh
 ./test.sh
+./test.sh --performance  # offscreen timings for a dense drawing
 ../build.sh image-editor
 ```

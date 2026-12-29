@@ -4,6 +4,8 @@ enum CanvasDrag {
     /// A new annotation, not in the state until it has a size.
     case draw(Annotation)
     case move(Annotation, from: CGPoint)
+    case group([UUID: Annotation], from: CGPoint)
+    case marquee(from: CGPoint, adding: Set<UUID>)
     case resize(Annotation, handle: Int)
     case erase(from: CGPoint)
     case cropMove(CGRect, from: CGPoint)
@@ -12,7 +14,14 @@ enum CanvasDrag {
 
 /// Dragging draws, moves, resizes and crops. All points are in picture pixels.
 extension CanvasView {
+    override func selectAll(_ sender: Any?) {
+        guard let state = model.state, drag == nil else { return }
+        model.choose(.select)
+        model.selectedIDs = Set(state.annotations.lazy.filter { !$0.hidden }.map(\.id))
+    }
+
     override func mouseDown(with event: NSEvent) {
+        finishInterruptedDrag()
         press(event)
         updateCursor()
     }
@@ -36,21 +45,30 @@ extension CanvasView {
             }
             return
         }
-        if let selected = model.selected {
-            if let handle = nearest(selected.handles(unit: unit), to: spot, within: 9) {
-                model.begin()
-                drag = .resize(selected, handle: handle)
-                return
+        let target: CanvasDrag?
+        if let selected = model.selected, selected.kind == .text, grip?.contains(spot) == true {
+            target = .move(selected, from: point)
+        } else {
+            target = manipulation(at: spot, flags: event.modifierFlags)
+        }
+        if let target {
+            if case .move(let found, _) = target {
+                if model.tool == .select && event.modifierFlags.contains(.shift) {
+                    model.toggleSelection(found.id)
+                    return
+                }
+                if model.selectedIDs.count > 1 && model.selectedIDs.contains(found.id) {
+                    let group = state.group(model.selectedIDs)
+                    model.begin()
+                    drag = .group(Dictionary(uniqueKeysWithValues: group.map { ($0.id, $0) }), from: point)
+                    return
+                }
+                model.selection = found.id
+                if found.kind == .text && event.clickCount == 2 { return startTyping(found) }
             }
-            let editsText = selected.kind == .text && event.clickCount == 2
-            let gripped = selected.kind == .text && grip?.contains(spot) == true
-            // What lies inside a selected frame can still be clicked.
-            let other = model.tool == .select ? model.hit(point, slop: slop, strict: true) : nil
-            if !editsText && (other == nil || other?.id == selected.id) && (gripped || selected.contains(point, unit: unit, slop: slop, loose: model.tool == .select)) {
-                model.begin()
-                drag = .move(selected, from: point)
-                return
-            }
+            model.begin()
+            drag = target
+            return
         }
         switch model.tool {
         case .crop: break
@@ -59,12 +77,9 @@ extension CanvasView {
             model.erase(at: point, slop: slop)
             drag = .erase(from: point)
         case .select:
-            let found = model.hit(point, slop: slop)
-            model.selection = found?.id
-            guard let found else { return }
-            if found.kind == .text && event.clickCount == 2 { return startTyping(found) }
+            if !event.modifierFlags.contains(.shift) { model.selection = nil }
             model.begin()
-            drag = .move(found, from: point)
+            drag = .marquee(from: point, adding: model.selectedIDs)
         case .draw(.text):
             if let found = model.hit(point, slop: 0), found.kind == .text {
                 model.selection = found.id
@@ -100,6 +115,35 @@ extension CanvasView {
         }
     }
 
+    /// The cursor and mouse-down must agree, including before a shape is selected.
+    func manipulation(at spot: CGPoint, flags: NSEvent.ModifierFlags) -> CanvasDrag? {
+        guard let state = model.state, let scale = viewport?.scale else { return nil }
+        let point = picturePoint(spot), unit = state.picture.unit, slop = 6 / scale
+        if case .draw(let kind) = model.tool, kind.isShape || kind.isLine, flags.contains(.option) {
+            return nil  // Start a nested shape even inside a selected one.
+        }
+        // With the arrow tool a shape's side dots start a connection, even
+        // after the shape was moved. A selected line still owns its handles.
+        let drawingLine = model.tool == .draw(.arrow) || model.tool == .draw(.line)
+        if let selected = model.selected, !drawingLine || selected.kind.isLine,
+           let handle = nearest(selected.handles(unit: unit), to: spot, within: 9) {
+            return .resize(selected, handle: handle)
+        }
+        switch model.tool {
+        case .select:
+            return model.hit(point, slop: slop).map { .move($0, from: point) }
+        case .draw(let kind) where kind.isShape || kind.isLine:
+            guard let hit = model.hit(point, slop: slop),
+                  hit.kind.isShape || hit.id == model.selection || hit.isConnector else { return nil }
+            if drawingLine && !hit.kind.isLine && state.link(near: point, reach: 20 / scale) != nil { return nil }
+            return .move(hit, from: point)
+        default:
+            guard let selected = model.selected,
+                  selected.contains(point, unit: unit, slop: slop, loose: false) else { return nil }
+            return .move(selected, from: point)
+        }
+    }
+
     override func mouseDragged(with event: NSEvent) {
         guard let drag, let state = model.state, let scale = viewport?.scale else { return }
         let point = picturePoint(convert(event.locationInWindow, from: nil))
@@ -123,6 +167,14 @@ extension CanvasView {
                 model.erase(at: CGPoint(x: from.x + (point.x - from.x) * part, y: from.y + (point.y - from.y) * part), slop: 6 / scale)
             }
             self.drag = .erase(from: point)
+        case .marquee(let from, let initial):
+            let rect = CGRect(x: from.x, y: from.y, width: point.x - from.x, height: point.y - from.y).standardized
+            marquee = rect
+            let ids = initial.union(state.enclosed(by: rect))
+            if ids != model.selectedIDs { model.selectedIDs = ids }
+            needsDisplay = true
+        case .group(let originals, let from):
+            model.update { $0.moveGroup(originals, by: CGSize(width: point.x - from.x, height: point.y - from.y)) }
         case .move(let old, let from):
             put(old.moved(by: CGSize(width: point.x - from.x, height: point.y - from.y)))
         case .resize(let old, let handle):
@@ -143,6 +195,7 @@ extension CanvasView {
     override func mouseUp(with event: NSEvent) {
         guard let drag else { return }
         self.drag = nil
+        marquee = nil
         snap = nil
         needsDisplay = true
         if case .move(let old, _) = drag, old.kind == .text, model.tool == .draw(.text), let scale = viewport?.scale,
@@ -161,7 +214,10 @@ extension CanvasView {
                 }
                 if below != nil || !new.kind.isFreehand { model.update { $0.annotations.removeAll { $0.id == new.id } } }
                 model.selection = below?.id
-            } else if !new.kind.isFreehand { model.selection = new.id }
+            } else if !new.kind.isFreehand {
+                model.selection = new.id
+                model.didDraw(new.kind)
+            }
         }
         model.end()
         updateCursor()
@@ -170,7 +226,7 @@ extension CanvasView {
     /// Ties an end of a line to the side it is dragged to. ⌘ leaves it free.
     private func attach(_ line: inout Annotation, end: Int, near point: CGPoint, _ event: NSEvent) {
         guard let state = model.state, let scale = viewport?.scale else { return }
-        snap = event.modifierFlags.contains(.command) ? nil : state.link(near: point, for: line, end: end, reach: 20 / scale)
+        snap = event.modifierFlags.contains(.command) ? nil : state.link(near: point, excluding: line.links[1 - end]?.target, reach: 20 / scale)
         line.links[end] = snap
         if let snap, let target = state.annotations.first(where: { $0.id == snap.target }) {
             line.points[end] = target.anchor(snap.side, unit: state.picture.unit)

@@ -98,12 +98,13 @@ enum Hover: Equatable {
 
 extension CanvasView {
     /// Follows the same order as `mouseDown`, so the pointer never promises something else.
-    func hover(at spot: CGPoint) -> Hover {
+    func hover(at spot: CGPoint, flags: NSEvent.ModifierFlags = []) -> Hover {
         guard let state = model.state, let scale = viewport?.scale else { return .arrow }
-        let point = picturePoint(spot), unit = state.picture.unit, slop = 6 / scale
+        let point = picturePoint(spot), unit = state.picture.unit
         if let drag {
             switch drag {
-            case .move, .cropMove: return .grabbed
+            case .move, .cropMove, .group: return .grabbed
+            case .marquee: return .cross
             case .resize(let old, let handle): return resizing(old, handle)
             case .cropResize(_, let handle): return .resize(handle)
             case .erase: return .erase
@@ -117,13 +118,13 @@ extension CanvasView {
         if let field {
             if field.frame.contains(spot) { return .text }
             if grip?.contains(spot) == true { return .grab }
-        } else if let selected = model.selected {
-            if let handle = nearest(selected.handles(unit: unit), to: spot, within: 9) { return resizing(selected, handle) }
-            if selected.contains(point, unit: unit, slop: slop, loose: model.tool == .select) { return .grab }
+        } else if let target = manipulation(at: spot, flags: flags) {
+            if case .resize(let old, let handle) = target { return resizing(old, handle) }
+            return .grab
         }
         switch model.tool {
         case .crop: return .cross
-        case .select: return model.hit(point, slop: slop) == nil ? .arrow : .grab
+        case .select: return .arrow
         case .erase: return .erase
         case .draw(.text): return model.hit(point, slop: 0)?.kind == .text ? .grab : .text
         case .draw(let kind) where kind.isFreehand: return .brush(model.ink, kind.sizes[model.level] * unit * scale)
@@ -152,14 +153,21 @@ extension CanvasView {
         showSnap(nil)
     }
 
-    private func point(at event: NSEvent) { point(at: convert(event.locationInWindow, from: nil)) }
+    override func flagsChanged(with event: NSEvent) {
+        super.flagsChanged(with: event)
+        updateCursor()
+    }
 
-    func point(at spot: CGPoint) {
-        hover(at: spot).cursor.set()
+    private func point(at event: NSEvent) { point(at: convert(event.locationInWindow, from: nil), flags: event.modifierFlags) }
+
+    func point(at spot: CGPoint, flags: NSEvent.ModifierFlags = NSEvent.modifierFlags) {
+        let action = hover(at: spot, flags: flags)
+        action.cursor.set()
         guard drag == nil else { return }
         // The dot a new line would start from lights up before the press.
-        guard case .draw(let kind) = model.tool, kind.isLine, let state = model.state, let scale = viewport?.scale else { return showSnap(nil) }
-        showSnap(state.link(near: picturePoint(spot), for: model.make(kind, at: .zero), end: 0, reach: 20 / scale))
+        guard action == .cross, !flags.contains(.command), case .draw(let kind) = model.tool, kind.isLine,
+              let state = model.state, let scale = viewport?.scale else { return showSnap(nil) }
+        showSnap(state.link(near: picturePoint(spot), reach: 20 / scale))
     }
 
     private func showSnap(_ next: Link?) {

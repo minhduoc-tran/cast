@@ -39,7 +39,8 @@ enum Renderer {
         draw(mosaic, in: state.picture.bounds, context)
     }
 
-    static func drawAnnotations(_ state: EditState, _ scene: Scene, framed: Bool, except: UUID? = nil, in context: CGContext) {
+    static func drawAnnotations(_ state: EditState, _ scene: Scene, framed: Bool, except: UUID? = nil,
+                                previews: PenPreviews? = nil, in context: CGContext) {
         let shown = state.annotations.filter { ($0.hidden && framed) == false && $0.id != except }
         let picture = state.picture, unit = picture.unit
         let lit = shown.filter { $0.kind == .spotlight }
@@ -61,7 +62,10 @@ enum Renderer {
         }
         context.saveGState()
         context.translateBy(x: scene.offset.width, y: scene.offset.height)
-        for annotation in shown where annotation.kind.hasStyle { draw(annotation, unit: unit, in: context) }
+        for annotation in shown where annotation.kind.hasStyle {
+            if annotation.kind == .pen, let previews, previews.draw(annotation, unit: unit, in: context) { continue }
+            draw(annotation, unit: unit, in: context)
+        }
         context.restoreGState()
     }
 
@@ -204,6 +208,65 @@ enum Renderer {
         }
     }
 
+    /// One tight transparent bitmap per completed pen stroke. Repeatedly filling
+    /// thousands of overlapping pressure samples is costly. Export stays vector.
+    final class PenPreviews {
+        private final class Entry {
+            let mark: Annotation
+            let scale, unit: CGFloat
+            let image: CGImage
+            init(_ mark: Annotation, _ scale: CGFloat, _ unit: CGFloat, _ image: CGImage) {
+                self.mark = mark; self.scale = scale; self.unit = unit; self.image = image
+            }
+
+            // Panning or moving a selection can reuse the original stroke.
+            func matches(_ other: Annotation) -> Bool {
+                if mark == other { return true }
+                guard mark.ink == other.ink, mark.size == other.size, mark.points.count == other.points.count else { return false }
+                let dx = other.points[0].x - mark.points[0].x, dy = other.points[0].y - mark.points[0].y
+                return zip(mark.points, other.points).allSatisfy { a, b in
+                    abs(b.x - a.x - dx) < 0.0001 && abs(b.y - a.y - dy) < 0.0001
+                }
+            }
+        }
+        private let images = NSCache<NSUUID, Entry>()
+        var drawing: UUID?
+        init() { images.totalCostLimit = 48 * 1024 * 1024 }
+
+        func draw(_ mark: Annotation, unit: CGFloat, in context: CGContext) -> Bool {
+            guard mark.points.count > 1 else { return false }
+            if drawing == mark.id {
+                context.saveGState()
+                context.setLineWidth(mark.size * unit * 1.5)
+                context.setStrokeColor(mark.ink.cgColor)
+                context.setLineCap(.round)
+                context.setLineJoin(.round)
+                context.addPath(mark.path(unit: unit))
+                context.strokePath()
+                context.restoreGState()
+                return true
+            }
+            let pad = mark.size * unit + 1
+            let rect = mark.bounds(unit: unit).insetBy(dx: -pad, dy: -pad)
+            let scale = min(hypot(context.ctm.a, context.ctm.b), sqrt(4_000_000 / (rect.width * rect.height)))
+            let key = mark.id as NSUUID
+            if let known = images.object(forKey: key), known.scale == scale, known.unit == unit, known.matches(mark) {
+                Renderer.draw(known.image, in: rect, context)
+                return true
+            }
+            let size = CGSize(width: ceil(rect.width * scale), height: ceil(rect.height * scale))
+            guard let layer = Picture.context(size: size) else { return false }
+            layer.translateBy(x: 0, y: size.height)
+            layer.scaleBy(x: size.width / rect.width, y: -size.height / rect.height)
+            layer.translateBy(x: -rect.minX, y: -rect.minY)
+            Renderer.draw(mark, unit: unit, in: layer)
+            guard let image = layer.makeImage() else { return false }
+            images.setObject(Entry(mark, scale, unit, image), forKey: key, cost: image.bytesPerRow * image.height)
+            Renderer.draw(image, in: rect, context)
+            return true
+        }
+    }
+
     // MARK: By hand
 
     /// Hand-drawn outlines take some work: kept until the annotation changes.
@@ -213,7 +276,9 @@ enum Renderer {
         if let known = outlines[annotation.id], known.annotation == annotation, known.unit == unit { return known.path }
         let path: CGPath
         if annotation.kind == .pen {
-            path = penStroke(annotation.points, width: annotation.size * unit * 1.5)
+            // The preview already caches the raster. Don't retain the much
+            // larger pen geometry in the shared shape cache as well.
+            return penStroke(annotation.points, width: annotation.size * unit * 1.5)
         } else {
             var sketch = Sketch(seed: annotation.id, twice: annotation.dash == .solid)
             let small = scaled(annotation, by: 1 / unit)

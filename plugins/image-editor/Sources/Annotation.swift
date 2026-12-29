@@ -88,9 +88,15 @@ struct Annotation: Identifiable, Equatable {
             let side = size * unit
             return CGRect(x: points[0].x - side / 2, y: points[0].y - side / 2, width: side, height: side)
         default:
-            let points = bend == nil ? points : points + [middle]
-            let xs = points.map(\.x), ys = points.map(\.y)
-            return CGRect(x: xs.min()!, y: ys.min()!, width: xs.max()! - xs.min()!, height: ys.max()! - ys.min()!)
+            guard let first = points.first else { return .zero }
+            var x0 = first.x, x1 = first.x, y0 = first.y, y1 = first.y
+            func include(_ p: CGPoint) {
+                x0 = min(x0, p.x); x1 = max(x1, p.x)
+                y0 = min(y0, p.y); y1 = max(y1, p.y)
+            }
+            for point in points.dropFirst() { include(point) }
+            if bend != nil { include(middle) }
+            return CGRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0)
         }
     }
 
@@ -193,18 +199,22 @@ struct Annotation: Identifiable, Equatable {
         path.closeSubpath()
     }
 
-    /// Whether `point` is on the drawing itself, or anywhere inside its box when `loose`.
+    /// With `loose`, hollow shapes have a draggable interior, bounded by their actual outline.
     func contains(_ point: CGPoint, unit: CGFloat, slop: CGFloat, loose: Bool) -> Bool {
         let box = bounds(unit: unit)
         switch kind {
         case .text, .number, .pixelate, .spotlight:
             return box.insetBy(dx: -slop, dy: -slop).contains(point)
-        case .rectangle, .diamond, .ellipse:
-            if (filled || loose) && box.contains(point) { return true }
         default: break
         }
+        // Reject distant marks before constructing and stroking a CGPath.
+        // The control point bounds the entire curve, including an off-centre bend.
+        var extent = box
+        if bend != nil { extent = extent.union(CGRect(origin: control, size: .zero)) }
+        let reach = max(slop, kind == .arrow ? (8 + size * 4.2) * unit : size * unit)
+        guard extent.insetBy(dx: -reach, dy: -reach).contains(point) else { return false }
         let outline = path(unit: unit)
-        if isSolidArrow && outline.contains(point) { return true }
+        if (isSolidArrow || (kind.isShape && (filled || loose))) && outline.contains(point) { return true }
         let width = max(isSolidArrow ? 0 : size * unit, slop * 2)
         return outline.copy(strokingWithWidth: width, lineCap: .round, lineJoin: .round, miterLimit: 1).contains(point)
     }

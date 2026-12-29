@@ -6,6 +6,13 @@ struct StyleBar: View {
 
     var body: some View {
         if model.cropDraft != nil { bar { crop } }
+        else if model.selectedIDs.count > 1 {
+            bar {
+                Text("\(model.selectedIDs.count) selected").font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
+                BarButton(symbol: "plus.square.on.square", help: "Duplicate  ⌘D", action: model.duplicateSelected)
+                BarButton(symbol: "trash", help: "Delete  ⌫", action: model.deleteSelected)
+            }
+        }
         else if model.tool == .erase { bar { eraser } }
         // Pixels and spotlights have no style, but can be deleted too.
         else if model.styledKind != nil || model.selection != nil {
