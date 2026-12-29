@@ -1,15 +1,58 @@
-//! Cast ships a signed, optional Color Picker archive. Never install a path or
+//! Cast ships its optional extensions as signed archives. Never install a path or
 //! a URL supplied by search input or by a third-party command manifest.
 use cast_config::Language;
 use cast_engine::{PluginOffer, SearchHit};
 use cast_indexing::AppEntry;
 use std::{io, path::Path};
 
-#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-pub const CATALOG: &[PluginOffer] =
-    &[PluginOffer { name: env!("PICKER_CFBundleName"), bundle_id: env!("PICKER_CFBundleIdentifier") }];
-#[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
-pub const CATALOG: &[PluginOffer] = &[];
+/// An extension inside this build of Cast.
+pub struct ShippedExtension {
+    pub offer: PluginOffer,
+    pub version: &'static str,
+    /// The zipped app.
+    archive: &'static [u8],
+    /// PNG, for the search result before it is installed.
+    pub icon: &'static [u8],
+}
+
+// `SHIPPED`, written by build.rs; empty on other platforms.
+include!(concat!(env!("OUT_DIR"), "/shipped_extensions.rs"));
+
+pub const CATALOG: &[PluginOffer] = &{
+    let mut offers = [PluginOffer { name: "", bundle_id: "" }; SHIPPED.len()];
+    let mut index = 0;
+    while index < offers.len() {
+        offers[index] = SHIPPED[index].offer;
+        index += 1;
+    }
+    offers
+};
+
+pub fn shipped(offer: PluginOffer) -> Option<&'static ShippedExtension> {
+    SHIPPED.iter().find(|extension| extension.offer == offer)
+}
+
+/// What is being done, and to which extension: one at a time.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub struct InstallProgress {
+    offer: Option<PluginOffer>,
+    state: InstallState,
+}
+
+impl InstallProgress {
+    pub fn new(offer: PluginOffer, state: InstallState) -> Self {
+        Self { offer: Some(offer), state }
+    }
+
+    /// Another install, update or uninstall must wait.
+    pub fn is_busy(self) -> bool {
+        matches!(self.state, InstallState::Installing | InstallState::Updating | InstallState::Removing)
+    }
+
+    pub fn of(self, offer: PluginOffer) -> InstallState {
+        if self.offer == Some(offer) { self.state } else { InstallState::Ready }
+    }
+}
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub enum InstallState {
@@ -22,11 +65,6 @@ pub enum InstallState {
 }
 
 impl InstallState {
-    /// Another install, update or uninstall must wait.
-    pub fn is_busy(self) -> bool {
-        matches!(self, Self::Installing | Self::Updating | Self::Removing)
-    }
-
     pub fn label(self, language: Language) -> &'static str {
         match (self, language) {
             (Self::Ready, Language::En) => "Install",
@@ -51,10 +89,10 @@ pub fn installed_offer(hit: &SearchHit) -> Option<PluginOffer> {
 
 /// The version Cast ships, if it is newer than the installed `app`.
 pub fn available_update(app: &AppEntry) -> Option<&'static str> {
-    let shipped = option_env!("PICKER_CFBundleShortVersionString")?;
+    let offer = CATALOG.iter().find(|offer| app.bundle_id.as_deref() == Some(offer.bundle_id))?;
+    let shipped = shipped(*offer)?.version;
     let parts = |version: &str| version.split('.').map(|part| part.parse().ok()).collect::<Option<Vec<u32>>>();
-    let is_extension = CATALOG.iter().any(|offer| app.bundle_id.as_deref() == Some(offer.bundle_id));
-    (is_extension && parts(app.version.as_deref()?)? < parts(shipped)?).then_some(shipped)
+    (parts(app.version.as_deref()?)? < parts(shipped)?).then_some(shipped)
 }
 
 /// `hit` (a file, or an extension's app) waits for its confirming second ⌃X.
@@ -132,17 +170,17 @@ fn unpack(plugin: PluginOffer, root: &Path) -> io::Result<(tempfile::TempDir, st
     // A private directory on the destination volume lets us publish the
     // verified bundle atomically. Dropping it cleans up even on failure.
     let stage = tempfile::Builder::new().prefix(".cast-install-").tempdir_in(root)?;
-    let archive = stage.path().join("picker.zip");
-    fs::write(&archive, include_bytes!(concat!(env!("OUT_DIR"), "/color-picker.zip")))?;
+    let archive = stage.path().join("extension.zip");
+    fs::write(&archive, shipped(plugin).ok_or(io::ErrorKind::NotFound)?.archive)?;
     let unpack = Command::new("/usr/bin/ditto").args(["-x", "-k"]).arg(&archive).arg(stage.path()).status()?;
     let app = stage.path().join(format!("{}.app", plugin.name));
     if !unpack.success()
         || !is_bundle_of(plugin, &app)
     {
-        return Err(io::Error::other("invalid Color Picker archive"));
+        return Err(io::Error::other(format!("invalid {} archive", plugin.name)));
     }
     if !Command::new("/usr/bin/codesign").args(["--verify", "--strict", "--deep"]).arg(&app).status()?.success() {
-        return Err(io::Error::other("Color Picker signature verification failed"));
+        return Err(io::Error::other(format!("{} signature verification failed", plugin.name)));
     }
     Ok((stage, app))
 }
@@ -193,7 +231,7 @@ mod tests {
         assert_eq!(engine.app_count(), 1);
         let apps = cast_indexing::scan_applications(&[dir.clone()]);
         assert_eq!(cast_indexing::plugin_commands(&apps, &dir).len(), 6);
-        assert_eq!(apps[0].version.as_deref(), Some(env!("PICKER_CFBundleShortVersionString")));
+        assert_eq!(apps[0].version.as_deref(), Some(SHIPPED[0].version));
         assert!(matches!(&engine.search("color wheel", 1, En)[..], [SearchHit::Plugin(cmd)] if cmd.id == "wheel"));
         assert_eq!(install(picker, &dir).unwrap_err().kind(), io::ErrorKind::AlreadyExists);
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
@@ -205,7 +243,7 @@ mod tests {
 
     #[test]
     fn only_an_older_extension_has_an_update() {
-        let shipped = env!("PICKER_CFBundleShortVersionString");
+        let shipped = SHIPPED[0].version;
         let app = |version: Option<&str>, bundle_id: &str| AppEntry {
             id: "/A.app".into(),
             name: "A".into(),
@@ -276,5 +314,27 @@ mod tests {
         std::fs::create_dir(&existing).unwrap();
         assert_eq!(install(CATALOG[0], dir.path()).unwrap_err().kind(), io::ErrorKind::AlreadyExists);
         assert_eq!(std::fs::read_dir(existing).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn every_shipped_extension_unpacks_with_commands() {
+        assert_eq!(CATALOG.len(), SHIPPED.len());
+        for extension in SHIPPED {
+            let dir = tempfile::tempdir().unwrap();
+            install(extension.offer, dir.path()).unwrap();
+            let apps = cast_indexing::scan_applications(&[dir.path().to_path_buf()]);
+            assert_eq!(apps[0].version.as_deref(), Some(extension.version));
+            assert_eq!(installed_offer(&SearchHit::App(apps[0].clone())), Some(extension.offer));
+            assert!(!cast_indexing::plugin_commands(&apps, dir.path()).is_empty());
+            assert!(extension.icon.starts_with(b"\x89PNG"));
+        }
+    }
+
+    #[test]
+    fn progress_is_shown_on_its_own_extension_only() {
+        let [first, second, ..] = CATALOG else { panic!("two extensions") };
+        let progress = InstallProgress::new(*first, InstallState::Installing);
+        assert!(progress.is_busy());
+        assert!(progress.of(*first) == InstallState::Installing && progress.of(*second) == InstallState::Ready);
     }
 }

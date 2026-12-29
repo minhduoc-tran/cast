@@ -17,12 +17,13 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use cast_engine::SearchHit;
+use cast_engine::{PluginOffer, SearchHit};
 use gpui::RenderImage;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum IconKey {
-    ColorPicker,
+    /// An extension that is not installed.
+    Offer(PluginOffer),
     App(PathBuf),
     /// Lowercase extension; empty for none.
     FileType(String),
@@ -39,7 +40,7 @@ fn icon_key(hit: &SearchHit) -> Option<IconKey> {
             let extension = file.path.extension().and_then(|ext| ext.to_str()).unwrap_or_default();
             Some(IconKey::FileType(extension.to_lowercase()))
         }
-        SearchHit::InstallPlugin(_) => Some(IconKey::ColorPicker),
+        SearchHit::InstallPlugin(offer) => Some(IconKey::Offer(*offer)),
         SearchHit::Command(_)
         | SearchHit::Calculation(_)
         | SearchHit::Scope(_)
@@ -163,10 +164,7 @@ impl AppIconCache {
 pub fn load_icon(key: &IconKey, sizes: IconSizes) -> Option<IconImages> {
     use crate::macos_app_icon::{load_app_icon_png, load_type_icon_png};
     let load = |pixels| match key {
-        #[cfg(target_arch = "aarch64")]
-        IconKey::ColorPicker => Some(include_bytes!(concat!(env!("OUT_DIR"), "/color-picker.png")).to_vec()),
-        #[cfg(not(target_arch = "aarch64"))]
-        IconKey::ColorPicker => None,
+        IconKey::Offer(offer) => Some(crate::plugin_install::shipped(*offer)?.icon.to_vec()),
         IconKey::App(path) => load_app_icon_png(path, pixels),
         IconKey::Folder => load_type_icon_png("public.folder", pixels),
         IconKey::FileType(extension) if extension.is_empty() => load_type_icon_png("public.data", pixels),

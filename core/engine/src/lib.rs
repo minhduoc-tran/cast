@@ -41,7 +41,7 @@ const ROOT_FILE_LIMIT: usize = 5;
 const ROOT_FILE_MIN_QUERY: usize = 2;
 
 /// Metadata only. The desktop client supplies the plugins it can actually install.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct PluginOffer {
     pub name: &'static str,
     pub bundle_id: &'static str,

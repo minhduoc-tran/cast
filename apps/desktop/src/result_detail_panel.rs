@@ -70,9 +70,9 @@ pub fn render_result_detail_panel(props: ResultDetailProps<'_>) -> gpui::Div {
             (app.name.clone().into(), badge, properties.into_any_element())
         }
         SearchHit::InstallPlugin(offer) => {
-            let version = option_env!("PICKER_CFBundleShortVersionString").unwrap_or(MISSING_VALUE);
+            let version = crate::plugin_install::shipped(*offer).map_or(MISSING_VALUE, |extension| extension.version);
             let properties = div().flex().flex_col().gap_4()
-                .child(extension_strings.color_picker_description)
+                .child(extension_strings.description(*offer))
                 .child(render_property_row(strings.detail_version, version.into(), theme));
             (offer.name.into(), extension_strings.badge, properties.into_any_element())
         }

@@ -1,14 +1,13 @@
 //! Installing, updating, opening and uninstalling extensions, from the search results
 //! or Settings → Extensions.
 
-use cast_config::Language;
 use cast_engine::{PluginOffer, SearchHit};
 use gpui::{Context, Window};
 
 use super::{LauncherMode, LauncherView};
 use crate::app_launcher::open_path;
 use crate::extension_strings::ExtensionStrings;
-use crate::plugin_install::{self, CATALOG, InstallState, installed_offer};
+use crate::plugin_install::{self, CATALOG, InstallProgress, InstallState, installed_offer};
 use crate::settings_extensions_tab::ExtensionRow;
 use crate::settings_panel::SettingsTab;
 
@@ -26,7 +25,7 @@ impl LauncherView {
             return;
         }
         let Some(root) = cast_indexing::plugin_directory() else { return };
-        self.plugin_install = InstallState::Installing;
+        self.plugin_install = InstallProgress::new(plugin, InstallState::Installing);
         cx.notify();
         let task = cx.background_executor().spawn(async move { (plugin_install::install(plugin, &root), root) });
         cx.spawn_in(window, async move |this, cx| {
@@ -34,23 +33,18 @@ impl LauncherView {
             let _ = this.update_in(cx, |this, window, cx| {
                 this.engine.refresh_plugin(&root, plugin);
                 this.plugin_install = match result {
-                    Ok(()) => InstallState::Ready,
+                    Ok(()) => InstallProgress::default(),
                     Err(error) => {
                         eprintln!("cast: install {}: {error}", plugin.name);
                         if this.is_visible {
-                            let message = match (error.kind(), this.settings.language) {
-                                (std::io::ErrorKind::AlreadyExists, Language::Vi) => {
-                                    "Color Picker.app đã tồn tại trong Cast Plugins"
-                                }
-                                (std::io::ErrorKind::AlreadyExists, Language::En) => {
-                                    "Color Picker.app already exists in Cast Plugins"
-                                }
-                                (_, Language::Vi) => "Không thể cài Color Picker",
-                                (_, Language::En) => "Could not install Color Picker",
+                            let strings = ExtensionStrings::for_language(this.settings.language);
+                            let message = match error.kind() {
+                                std::io::ErrorKind::AlreadyExists => strings.install_exists,
+                                _ => strings.install_failed,
                             };
                             this.show_hud(message, cx);
                         }
-                        InstallState::Failed
+                        InstallProgress::new(plugin, InstallState::Failed)
                     }
                 };
                 this.refresh_extension_results(plugin, window, cx);
@@ -84,7 +78,7 @@ impl LauncherView {
             return;
         }
         self.close_file_action_menu(cx);
-        self.plugin_install = InstallState::Removing;
+        self.plugin_install = InstallProgress::new(offer, InstallState::Removing);
         cx.notify();
         // In the background: a running extension gets a moment to quit.
         let task = cx.background_executor().spawn(async move { (plugin_install::uninstall(offer, &path), path) });
@@ -92,7 +86,7 @@ impl LauncherView {
             let (result, path) = task.await;
             let _ = this.update_in(cx, |this, window, cx| {
                 let strings = ExtensionStrings::for_language(this.settings.language);
-                this.plugin_install = InstallState::Ready;
+                this.plugin_install = InstallProgress::default();
                 match result {
                     Ok(()) => {
                         this.engine.forget_app(&path);
@@ -115,14 +109,14 @@ impl LauncherView {
             return;
         }
         let Some(path) = self.engine.installed_plugin(offer).map(|app| app.path.clone()) else { return };
-        self.plugin_install = InstallState::Updating;
+        self.plugin_install = InstallProgress::new(offer, InstallState::Updating);
         cx.notify();
         let task = cx.background_executor().spawn(async move { (plugin_install::update(offer, &path), path) });
         cx.spawn_in(window, async move |this, cx| {
             let (result, path) = task.await;
             let _ = this.update_in(cx, |this, window, cx| {
                 let strings = ExtensionStrings::for_language(this.settings.language);
-                this.plugin_install = InstallState::Ready;
+                this.plugin_install = InstallProgress::default();
                 if let Some(root) = path.parent() {
                     this.engine.refresh_plugin(root, offer);
                 }

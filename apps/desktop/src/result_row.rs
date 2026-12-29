@@ -9,7 +9,7 @@ use gpui::{FontWeight, SharedString, div, prelude::*, px};
 use crate::app_icon_cache::AppIconCache;
 use crate::clipboard_strings::ClipboardStrings;
 use crate::extension_strings::ExtensionStrings;
-use crate::plugin_install::{InstallState, installed_offer};
+use crate::plugin_install::{InstallProgress, InstallState, installed_offer};
 use crate::file_actions::FileActionStrings;
 use crate::file_search_strings::{FileSearchStrings, parent_folder};
 use crate::launcher_theme::LauncherTheme;
@@ -24,7 +24,7 @@ pub fn row_icon_size(font_size: f32) -> f32 {
 }
 
 pub struct ResultRowProps<'a> {
-    pub plugin_install: InstallState,
+    pub plugin_install: InstallProgress,
     pub hit: &'a SearchHit,
     /// The command waiting for its confirming second Enter, if any.
     pub armed_command: Option<CommandId>,
@@ -59,13 +59,14 @@ pub fn render_result_row(props: ResultRowProps<'_>) -> impl IntoElement {
         strings,
     } = props;
     let extension_strings = ExtensionStrings::for_language(strings.language);
-    let is_extension = installed_offer(hit).is_some();
+    let extension = installed_offer(hit);
+    let is_extension = extension.is_some();
     let (name, kind): (SharedString, _) = match hit {
-        SearchHit::InstallPlugin(offer) => (offer.name.into(), plugin_install.label(strings.language)),
+        SearchHit::InstallPlugin(offer) => (offer.name.into(), plugin_install.of(*offer).label(strings.language)),
         SearchHit::Plugin(cmd) => (cmd.name.clone().into(), extension_strings.row_kind),
         SearchHit::App(app) if is_extension => {
-            let is_removing = plugin_install == InstallState::Removing;
-            (app.name.clone().into(), if is_removing { plugin_install.label(strings.language) } else { extension_strings.row_kind })
+            let state = extension.map_or(InstallState::Ready, |offer| plugin_install.of(offer));
+            (app.name.clone().into(), if state == InstallState::Removing { state.label(strings.language) } else { extension_strings.row_kind })
         }
         SearchHit::App(app) => (app.name.clone().into(), strings.row_kind_app),
         SearchHit::Command(command) => (strings.command_text(*command).name.into(), strings.row_kind_command),

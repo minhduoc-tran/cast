@@ -218,7 +218,7 @@ impl Render for LauncherView {
                 file_scan: self.file_scan_status(),
                 extensions: ExtensionsStatus {
                     rows: extension_rows,
-                    state: self.plugin_install,
+                    progress: self.plugin_install,
                     armed: self.armed_trash.as_deref(),
                 },
                 notice: self.settings_notice,

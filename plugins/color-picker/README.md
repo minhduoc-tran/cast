@@ -68,7 +68,7 @@ From this directory on an Apple Silicon Mac with Xcode command line tools:
 
 ```sh
 ./test.sh
-./build.sh
+../build.sh color-picker
 ```
 
 Builds an ad hoc signed app, a ZIP and a current-user installer in the

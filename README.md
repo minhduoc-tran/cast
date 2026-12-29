@@ -38,6 +38,10 @@ again to pick a color. The six plugin commands are searchable immediately.
 Extensions add no icons to the menu bar: each one is a submenu, with its
 commands, in the menu of Cast's icon.
 
+[Kill Process](plugins/kill-process/README.md) lists what is running, heaviest
+CPU or memory use first, and quits or force quits it. Search for **Kill
+Process** and install it the same way.
+
 Type `@extensions` to list extensions, or manage them in Settings →
 Extensions. When Cast ships a newer version of an installed extension, click
 **Update** there: Cast quits the extension and replaces it, keeping its saved

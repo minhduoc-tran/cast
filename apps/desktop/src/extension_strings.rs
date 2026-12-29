@@ -1,12 +1,14 @@
 //! Texts around extensions (the optional plugins Cast can install).
 
 use cast_config::Language;
+use cast_engine::PluginOffer;
 
 pub struct ExtensionStrings {
     pub settings_tab: &'static str,
     pub row_kind: &'static str,
     pub badge: &'static str,
     pub color_picker_description: &'static str,
+    pub kill_process_description: &'static str,
     pub not_installed: &'static str,
     pub installed: &'static str,
     pub open: &'static str,
@@ -19,6 +21,9 @@ pub struct ExtensionStrings {
     pub none_available: &'static str,
     pub hud_updated: &'static str,
     pub hud_update_failed: &'static str,
+    pub install_failed: &'static str,
+    /// Something else has the extension's name in the Cast Plugins folder.
+    pub install_exists: &'static str,
     pub hud_uninstalled: &'static str,
     pub hud_uninstall_failed: &'static str,
 }
@@ -30,6 +35,14 @@ impl ExtensionStrings {
             Language::En => &ENGLISH,
         }
     }
+
+    pub fn description(&self, extension: PluginOffer) -> &'static str {
+        match extension.bundle_id.rsplit('.').next() {
+            Some("color-picker") => self.color_picker_description,
+            Some("kill-process") => self.kill_process_description,
+            _ => "",
+        }
+    }
 }
 
 const VIETNAMESE: ExtensionStrings = ExtensionStrings {
@@ -37,6 +50,7 @@ const VIETNAMESE: ExtensionStrings = ExtensionStrings {
     row_kind: "Tiện ích",
     badge: "TIỆN ÍCH",
     color_picker_description: "Lấy màu ở bất kỳ đâu trên màn hình, sao chép mã HEX, RGB hoặc HSL và lưu vào bảng màu.",
+    kill_process_description: "Tìm ứng dụng hoặc tiến trình đang ngốn CPU, RAM rồi thoát hoặc buộc thoát nó.",
     not_installed: "Chưa cài",
     installed: "Đã cài",
     open: "Mở",
@@ -48,6 +62,8 @@ const VIETNAMESE: ExtensionStrings = ExtensionStrings {
     none_available: "Chưa có tiện ích nào cho máy này",
     hud_updated: "Đã cập nhật tiện ích",
     hud_update_failed: "Không cập nhật được tiện ích",
+    install_failed: "Không cài được tiện ích",
+    install_exists: "Đã có ứng dụng trùng tên trong Cast Plugins",
     hud_uninstalled: "Đã gỡ tiện ích",
     hud_uninstall_failed: "Không gỡ được tiện ích",
 };
@@ -57,6 +73,7 @@ const ENGLISH: ExtensionStrings = ExtensionStrings {
     row_kind: "Extension",
     badge: "EXTENSION",
     color_picker_description: "Pick a color anywhere on screen, copy its HEX, RGB or HSL value, and save it to a palette.",
+    kill_process_description: "Find the app or background process using the most CPU or memory, then quit or force quit it.",
     not_installed: "Not installed",
     installed: "Installed",
     open: "Open",
@@ -68,6 +85,8 @@ const ENGLISH: ExtensionStrings = ExtensionStrings {
     none_available: "No extensions are available for this Mac",
     hud_updated: "Extension updated",
     hud_update_failed: "Couldn't update the extension",
+    install_failed: "Couldn't install the extension",
+    install_exists: "An app with this name is already in Cast Plugins",
     hud_uninstalled: "Extension uninstalled",
     hud_uninstall_failed: "Couldn't uninstall the extension",
 };

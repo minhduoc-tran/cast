@@ -126,7 +126,7 @@ enum LauncherMode {
 pub struct LauncherView {
     query_input: Entity<EditableTextState>,
     engine: SearchEngine,
-    plugin_install: crate::plugin_install::InstallState,
+    plugin_install: crate::plugin_install::InstallProgress,
     /// While a name is typed in the bar: ⌘⇧A's alias, ⌘⇧D's bookmark name
     /// (see `alias_actions`).
     name_edit: Option<alias_actions::NameEdit>,
