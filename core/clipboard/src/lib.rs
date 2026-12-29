@@ -4,6 +4,8 @@
 
 mod clip_entry;
 mod clipboard_history;
+mod color_code;
 
 pub use clip_entry::{ClipContent, ClipEntry, ClipId, ClipImage};
+pub use color_code::parse_color_code;
 pub use clipboard_history::{ClipboardHistory, HistoryLimits, MAX_TEXT_BYTES};

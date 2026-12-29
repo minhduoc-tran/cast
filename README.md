@@ -79,6 +79,7 @@ or hides the launcher. Vietnamese marks are optional.
 
 `⌥⌘V` lists the text and images you copied recently. `Enter` pastes the
 selected one into the app you were in; `⌘K` copies or deletes it instead.
+A copied color code (HEX, RGB, HSL or OKLCH) shows its color as the icon.
 
 ## Emoji
 

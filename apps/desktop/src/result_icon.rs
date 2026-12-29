@@ -6,7 +6,7 @@
 use cast_commands::CommandId;
 use cast_engine::SearchHit;
 use cast_indexing::AppEntry;
-use gpui::{AnyElement, FontWeight, div, img, prelude::*, px, rgb, svg};
+use gpui::{AnyElement, FontWeight, div, img, prelude::*, px, rgb, rgba, svg};
 
 use crate::app_icon_cache::AppIconCache;
 use crate::command_icons::{
@@ -30,7 +30,7 @@ pub fn render_hit_icon(hit: &SearchHit, icons: &AppIconCache, size: f32) -> AnyE
         SearchHit::Command(command) => render_command_icon(*command, size).into_any_element(),
         SearchHit::Calculation(_) => render_glyph_icon(CALCULATOR, CALCULATOR_COLOR, size).into_any_element(),
         SearchHit::OpenUrl(_) | SearchHit::WebSearch(_) => render_glyph_icon(GLOBE, WEB_COLOR, size).into_any_element(),
-        SearchHit::Text(_) => render_glyph_icon(CLIPBOARD, TEXT_COLOR, size).into_any_element(),
+        SearchHit::Text(text) => render_text_icon(text, TEXT_COLOR, size),
         SearchHit::Scope(scope) => {
             let (glyph, color) = scope_icon(*scope);
             render_glyph_icon(glyph, color, size).into_any_element()
@@ -60,6 +60,31 @@ pub fn render_glyph_icon(glyph: &'static [u8], color: u32, size: f32) -> impl In
         .rounded(px(size * ICON_CORNER_RATIO))
         .bg(rgb(color))
         .child(svg().data(glyph).size(px(glyph_size)).text_color(rgb(0xffffff)))
+}
+
+/// A copied text's icon: the color itself for a color code, else the clipboard glyph on `glyph_color`.
+pub fn render_text_icon(text: &str, glyph_color: u32, size: f32) -> AnyElement {
+    match cast_clipboard::parse_color_code(text) {
+        Some(color) => render_color_icon(color, size).into_any_element(),
+        None => render_glyph_icon(CLIPBOARD, glyph_color, size).into_any_element(),
+    }
+}
+
+/// `color` on a rounded square; a see-through one over a light and a dark half.
+fn render_color_icon(color: [u8; 4], size: f32) -> impl IntoElement {
+    let radius = px(size * ICON_CORNER_RATIO);
+    let layer = || div().absolute().top_0().left_0().size_full().rounded(radius);
+    div()
+        .relative()
+        .flex_none()
+        .size(px(size))
+        .rounded(radius)
+        .when(color[3] < 255, |icon| {
+            let dark_half = div().absolute().top_0().right_0().h_full().w(px(size / 2.)).rounded_r(radius).bg(rgb(0x9a9aa2));
+            icon.bg(rgb(0xffffff)).child(dark_half)
+        })
+        // The hairline keeps a color close to the card's own visible.
+        .child(layer().bg(rgba(u32::from_be_bytes(color))).border_1().border_color(rgba(0x80808066)))
 }
 
 /// An image thumbnail with the same rounded corners as the drawn icons.

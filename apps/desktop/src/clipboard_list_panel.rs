@@ -1,5 +1,5 @@
-//! Left panel in clipboard mode: one row per clip (a thumbnail or text
-//! glyph, the first line, how long ago, and a trash button while the
+//! Left panel in clipboard mode: one row per clip (a thumbnail, a copied
+//! color or a text glyph, the first line, how long ago, and a trash button while the
 //! pointer is over it), newest first, plus the shortcuts.
 
 use std::rc::Rc;
@@ -14,7 +14,7 @@ use crate::command_icons::{CLIPBOARD, TRASH};
 use crate::alias_strings::AliasStrings;
 use crate::keycap_hint::{KEY_ENTER, KEY_ESCAPE, render_key_hint};
 use crate::launcher_theme::LauncherTheme;
-use crate::result_icon::{render_glyph_icon, render_thumbnail_icon};
+use crate::result_icon::{render_glyph_icon, render_text_icon, render_thumbnail_icon};
 use crate::list_wheel_scroll::OnListScroll;
 use crate::result_list_panel::{OnRowClick, clickable_row, list_card, render_shortcut_footer, scrollable_rows};
 use crate::result_row::row_icon_size;
@@ -125,10 +125,11 @@ pub fn clip_title(entry: &ClipEntry, clip_strings: &ClipboardStrings) -> SharedS
     }
 }
 
-/// An image clip's own thumbnail (once decoded), else the clipboard glyph.
+/// An image clip's own thumbnail (once decoded), a color code's color, else the clipboard glyph.
 pub fn render_clip_icon(entry: &ClipEntry, thumbnails: &ClipThumbnailCache, size: f32) -> AnyElement {
-    match thumbnails.get(entry.id) {
-        Some(preview) => render_thumbnail_icon(preview, size).into_any_element(),
-        None => render_glyph_icon(CLIPBOARD, TEXT_CLIP_COLOR, size).into_any_element(),
+    match (thumbnails.get(entry.id), &entry.content) {
+        (Some(preview), _) => render_thumbnail_icon(preview, size).into_any_element(),
+        (None, ClipContent::Text(text)) => render_text_icon(text, TEXT_CLIP_COLOR, size),
+        (None, ClipContent::Image(_)) => render_glyph_icon(CLIPBOARD, TEXT_CLIP_COLOR, size).into_any_element(),
     }
 }
