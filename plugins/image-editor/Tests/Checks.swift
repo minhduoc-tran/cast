@@ -1,0 +1,511 @@
+import AppKit
+
+/// What a user can do, checked on real pictures and on the canvas with real mouse events.
+@main
+struct Checks {
+    static func expect(_ ok: Bool, _ what: String, line: Int = #line) {
+        guard !ok else { return }
+        print("FAILED line \(line): \(what)")
+        exit(1)
+    }
+
+    /// White, with black vertical stripes in the left half.
+    static func sample(_ w: Int = 400, _ h: Int = 200) -> Picture {
+        let c = Picture.context(size: CGSize(width: w, height: h))!
+        c.setFillColor(.white)
+        c.fill(CGRect(x: 0, y: 0, width: w, height: h))
+        c.setFillColor(.black)
+        for x in stride(from: 0, to: w / 2, by: 4) { c.fill(CGRect(x: x, y: 0, width: 2, height: h)) }
+        return Picture(image: c.makeImage()!, name: "sample")
+    }
+
+    static func pixel(_ image: CGImage, _ x: Int, _ y: Int) -> [Int] {
+        let c = Picture.context(size: CGSize(width: 1, height: 1))!
+        c.interpolationQuality = .none
+        c.draw(image, in: CGRect(x: -x, y: y - image.height + 1, width: image.width, height: image.height))
+        let p = c.data!.assumingMemoryBound(to: UInt8.self)
+        return (0..<4).map { Int(p[$0]) }
+    }
+
+    static func near(_ a: [Int], _ b: [Int], _ slack: Int = 6) -> Bool { zip(a, b).allSatisfy { abs($0 - $1) <= slack } }
+
+    @MainActor static func main() {
+        frame(); crop(); turning(); drawing(); resizing(); output(); history(); mouse(); sources()
+        print("Image Editor checks passed")
+    }
+
+    static func frame() {
+        let picture = sample()
+        var state = EditState(picture: picture)
+        let same = Renderer.export(state)!
+        expect(same.width == 400 && same.height == 200, "an untouched picture keeps its size")
+        for (x, y) in [(0, 0), (2, 0), (101, 199), (399, 100)] { expect(pixel(same, x, y) == pixel(picture.image, x, y), "and its pixels") }
+        state.setBackdrop(.color(Ink(0x0000ff)))
+        state.layout.padding = 50
+        state.layout.shadow = 0
+        expect(Scene(state).canvas == CGSize(width: 500, height: 300), "padding on every side")
+        var out = Renderer.export(state)!
+        expect(near(pixel(out, 5, 5), [0, 0, 255, 255]) && near(pixel(out, 440, 150), [255, 255, 255, 255]), "backdrop around, picture inside")
+        expect(near(pixel(out, 449, 50), [0, 0, 255, 255]), "round corners show the backdrop")
+        state.layout.ratio = .square
+        expect(Scene(state).canvas == CGSize(width: 500, height: 500) && Scene(state).card.minY == 150, "ratio adds room, never cuts")
+        state.layout.align = CGPoint(x: 0.5, y: 1)
+        out = Renderer.export(state)!
+        expect(near(pixel(out, 350, 499), [255, 255, 255, 255]), "bottom position touches the edge")
+        for ratio in Ratio.allCases {
+            state.layout.ratio = ratio
+            let scene = Scene(state)
+            if let value = ratio.value { expect(abs(scene.canvas.width / scene.canvas.height - value) < 0.01, ratio.rawValue) }
+            expect(CGRect(origin: .zero, size: scene.canvas).contains(scene.card), "the picture stays inside for \(ratio.rawValue)")
+        }
+        state.setBackdrop(.none)
+        expect(Scene(state).canvas == picture.size && state.layout.corners == 0, "no backdrop, no frame")
+    }
+
+    static func crop() {
+        var state = EditState(picture: sample())
+        let inside = Annotation(kind: .line, points: [CGPoint(x: 210, y: 50), CGPoint(x: 290, y: 50)], ink: Ink(0xff0000), size: 6)
+        let outside = Annotation(kind: .rectangle, points: [CGPoint(x: 5, y: 5), CGPoint(x: 40, y: 40)], ink: Ink(0xff0000), size: 2)
+        let beside = Annotation(kind: .number, points: [CGPoint(x: -60, y: -60)], ink: Ink(0xff0000), size: 28)
+        state.annotations = [inside, outside, beside]
+        state.applyCrop(CGRect(x: 200, y: 0, width: 100, height: 100))
+        expect(state.annotations.map(\.hidden) == [false, true, false], "only what was cut off is hidden")
+        let out = Renderer.export(state)!
+        expect(out.width == 100 && near(pixel(out, 50, 50), [255, 0, 0, 255]), "drawings keep their place in a crop")
+        state.applyCrop(state.picture.bounds)
+        expect(state.crop == nil && !state.annotations[1].hidden, "a full crop brings everything back")
+        state.applyCrop(CGRect(x: -50, y: -50, width: 100, height: 100))
+        expect(state.crop == CGRect(x: 0, y: 0, width: 50, height: 50), "a crop stays inside the picture")
+    }
+
+    static func turning() {
+        let picture = sample()
+        let mark = Annotation(kind: .pen, points: [CGPoint(x: 300, y: 20)], ink: Ink(0xff0000), size: 10)
+        for (turn, back) in [(Picture.Turn.left, Picture.Turn.right), (.right, .left), (.mirror, .mirror)] {
+            var state = EditState(picture: picture, annotations: [mark], crop: CGRect(x: 250, y: 10, width: 100, height: 50))
+            state.turn(turn)
+            let p = state.annotations[0].points[0]
+            expect(state.crop!.contains(p), "\(turn): crop and drawings turn together")
+            // The striped half goes where the drawing's far side is.
+            let far = turn == .left ? (100, 350) : turn == .right ? (100, 50) : (350, 100)
+            expect((0..<4).contains { pixel(state.picture.image, far.0 + ($0 % 4), far.1 + ($0 % 4))[0] < 40 }, "\(turn): the picture turns the same way")
+            state.turn(back)
+            expect(state.annotations[0].points[0] == mark.points[0] && state.crop == CGRect(x: 250, y: 10, width: 100, height: 50), "\(turn): and back")
+        }
+    }
+
+    static func drawing() {
+        let red = Ink(0xff0000), a = CGPoint(x: 220, y: 40), b = CGPoint(x: 380, y: 160)
+        func render(_ items: [Annotation]) -> CGImage { Renderer.export(EditState(picture: sample(), annotations: items))! }
+        for kind in Kind.allCases {
+            var item = Annotation(kind: kind, points: kind == .text || kind == .number ? [a] : [a, b], ink: red, size: kind.sizes[2])
+            item.text = "Tiếng Việt"
+            item.number = 7
+            let out = render([item]), plain = render([])
+            let changed = stride(from: 0, to: 400, by: 2).contains { x in stride(from: 0, to: 200, by: 2).contains { pixel(out, x, $0) != pixel(plain, x, $0) } }
+            // The right half is plain white: pixelating it changes nothing.
+            expect(changed == (kind != .pixelate), "\(kind) draws")
+        }
+        // Every look of every shape draws, the same each time, and only near its outline.
+        for kind in Kind.allCases where kind.canDash {
+            for sketch in [false, true] {
+                for dash in Dash.allCases {
+                    for bend in [nil, CGPoint(x: 0, y: 30)] where bend == nil || kind.isLine {
+                        var item = Annotation(kind: kind, points: [a, b], ink: red, size: 4, filled: kind.isShape, hatched: true, sketch: sketch, dash: dash)
+                        item.bend = bend
+                        let one = render([item]), two = render([item])
+                        expect(one.dataProvider!.data! as Data == two.dataProvider!.data! as Data, "\(kind) \(dash) wobbles the same way every time")
+                        expect(pixel(one, 205, 100) == [255, 255, 255, 255] && pixel(one, 395, 190) == [255, 255, 255, 255], "and stays in place")
+                        let marks = stride(from: 210, to: 395, by: 3).reduce(0) { n, x in n + stride(from: 30, to: 175, by: 3).filter { pixel(one, x, $0)[1] < 100 }.count }
+                        expect(marks > 10, "\(kind) \(dash) draws")
+                    }
+                }
+            }
+        }
+        // A pen crossing itself has no holes.
+        let loop = (0...60).map { i -> CGPoint in
+            let angle = CGFloat(i) / 15 * CGFloat.pi
+            return CGPoint(x: 300 + 50 * cos(angle), y: 100 + 50 * sin(angle))
+        }
+        let ring = render([Annotation(kind: .pen, points: loop, ink: red, size: 6)])
+        for i in stride(from: 6, to: 54, by: 1) { expect(pixel(ring, Int(loop[i].x), Int(loop[i].y))[1] < 120, "a stroke over itself stays full") }
+
+        // Stripes under two overlapping boxes: gray blocks, also where they overlap.
+        let p1 = Annotation(kind: .pixelate, points: [CGPoint(x: 20, y: 20), CGPoint(x: 120, y: 120)], ink: red, size: 2)
+        let p2 = Annotation(kind: .pixelate, points: [CGPoint(x: 160, y: 160), CGPoint(x: 80, y: 80)], ink: red, size: 2)
+        let hidden = render([p1, p2])
+        for x in 85..<115 { expect((60...200).contains(pixel(hidden, x, 100)[0]), "pixelated stripes can't be told apart") }
+        expect(pixel(hidden, 180, 180) == pixel(sample().image, 180, 180), "outside stays sharp")
+        // The same stripes on a see-through picture: nothing of them may remain, in the picture or its frame.
+        let clear = Picture.context(size: CGSize(width: 400, height: 200))!
+        clear.setFillColor(.black)
+        for x in stride(from: 0, to: 400, by: 4) { clear.fill(CGRect(x: x, y: 0, width: 2, height: 200)) }
+        var glass = EditState(picture: Picture(image: clear.makeImage()!, name: "glass"), annotations: [p1])
+        for backdrop in [Backdrop.none, .color(Ink(0xffffff))] {
+            glass.setBackdrop(backdrop)
+            glass.layout.shadow = 0
+            let out = Renderer.export(glass)!, offset = Scene(glass).offset
+            let row = (40..<60).map { pixel(out, $0 + Int(offset.width), 60 + Int(offset.height)) }
+            expect(zip(row, row.dropFirst()).allSatisfy { near($0, $1, 40) }, "pixelated stripes don't show through")
+            expect(row[0][3] > 60, "and are not just cut out")
+        }
+        let spot = render([Annotation(kind: .spotlight, points: [a, b], ink: red, size: 2)])
+        expect(pixel(spot, 300, 100) == [255, 255, 255, 255] && pixel(spot, 395, 5)[0] < 130, "a spotlight dims the rest")
+    }
+
+    static func resizing() {
+        let box = CGRect(x: 10, y: 10, width: 100, height: 50), limits = CGRect(x: 0, y: 0, width: 200, height: 100)
+        expect(box.resized(handle: 4, to: CGPoint(x: 60, y: 90)) == CGRect(x: 10, y: 10, width: 50, height: 80), "corner")
+        expect(box.resized(handle: 4, to: CGPoint(x: 0, y: 0)) == CGRect(x: 0, y: 0, width: 10, height: 10), "past the opposite corner")
+        expect(box.resized(handle: 3, to: CGPoint(x: 150, y: 0)) == CGRect(x: 10, y: 10, width: 140, height: 50), "side")
+        for handle in 0..<8 {
+            for ratio in [1, 16.0 / 9, 9.0 / 16] {
+                for to in [CGPoint(x: -50, y: -50), CGPoint(x: 500, y: 20), CGPoint(x: 90, y: 400)] {
+                    let new = box.resized(handle: handle, to: to, ratio: ratio, within: limits)
+                    expect(limits.insetBy(dx: -0.01, dy: -0.01).contains(new), "a crop of fixed shape stays inside")
+                    expect(new.height < 0.01 || abs(new.width / new.height - ratio) < 0.01, "and keeps its shape")
+                }
+            }
+        }
+        let line = Annotation(kind: .arrow, points: [.zero, CGPoint(x: 10, y: 0)], ink: Ink(0), size: 4)
+        let even = line.resized(handle: 1, to: CGPoint(x: 100, y: 8), even: true, unit: 1)
+        expect(abs(even.points[1].y) < 0.01, "shift keeps a line straight")
+        var text = Annotation(kind: .text, points: [.zero], ink: Ink(0), size: 20)
+        text.text = "Hello"
+        let corner = text.handles(unit: 1)[0]
+        let grown = text.resized(handle: 0, to: CGPoint(x: corner.x * 2, y: corner.y * 2), even: false, unit: 1)
+        expect(abs(grown.size - 40) < 0.5, "a text grows with its corner")
+    }
+
+    static func output() {
+        var state = EditState(picture: sample())
+        state.layout.corners = 40
+        let out = Renderer.export(state)!
+        expect(pixel(out, 0, 0)[3] == 0, "round corners are see-through")
+        let jpeg = Picture.read(ImageOutput.encode(out, as: .jpeg, dpi: 144)!, name: "j")!
+        expect(near(pixel(jpeg.image, 399, 0), [255, 255, 255, 255], 12) && jpeg.dpi == 144, "white in a JPEG")
+        let png = Picture.read(ImageOutput.encode(out, as: .png, dpi: 144)!, name: "p")!
+        expect(png.size == state.picture.size && abs(png.dpi - 144) < 1 && !png.isOpaque, "PNG keeps size, density and transparency")
+        expect(Renderer.export(state, scale: 0.5)!.width == 200, "half size")
+    }
+
+    @MainActor static func newModel() -> EditorModel {
+        let defaults = UserDefaults(suiteName: "cast.image-editor.checks")!
+        defaults.removePersistentDomain(forName: "cast.image-editor.checks")
+        return EditorModel(defaults: defaults)
+    }
+
+    @MainActor static func history() {
+        let model = newModel()
+        model.load(sample())
+        expect(!model.hasUnkeptWork && !model.canUndo, "opening is not work")
+        model.edit { $0.setBackdrop(.gradient(2)) }
+        model.edit { $0.setBackdrop(.gradient(2)) }
+        expect(model.hasUnkeptWork, "a frame is work")
+        model.undo()
+        expect(!model.canUndo && model.canRedo && model.state?.layout.backdrop == Backdrop.none, "no step for no change")
+        model.redo()
+        let first = model.state!.picture
+        model.load(sample(100, 100))
+        expect(model.hasUnkeptWork && model.state?.layout.backdrop == .gradient(2), "the frame carries over, the lost work is remembered")
+        model.markKept(model.state!)
+        expect(model.hasUnkeptWork && !model.hasUnkeptChanges, "copying the second picture does not save the first")
+        model.undo()
+        expect(model.state?.picture === first, "undo returns to the picture before")
+        model.markKept(model.state!)
+        expect(!model.hasUnkeptWork, "copied or saved")
+        let saved = model.state!
+        model.edit { $0.layout.padding = 10 }
+        model.markKept(saved)
+        expect(model.hasUnkeptWork, "a change made while saving is not saved")
+        model.undo()
+        model.turn(.right)
+        model.markKept(model.state!)
+        expect(!model.hasUnkeptWork, "a turned picture is still the same one")
+    }
+
+    @MainActor static func mouse() {
+        let model = newModel()
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 560), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let view = CanvasView(model: model)
+        window.contentView = view
+        model.load(sample())
+        func send(_ type: NSEvent.EventType, _ p: CGPoint, clicks: Int = 1, flags: NSEvent.ModifierFlags = []) {
+            let event = NSEvent.mouseEvent(with: type, location: view.convert(view.viewPoint(p), to: nil), modifierFlags: flags, timestamp: 0,
+                                           windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: clicks, pressure: 1)!
+            switch type {
+            case .leftMouseDown: view.mouseDown(with: event)
+            case .leftMouseDragged: view.mouseDragged(with: event)
+            default: view.mouseUp(with: event)
+            }
+        }
+        func dragMouse(_ points: [CGPoint], flags: NSEvent.ModifierFlags = []) {
+            send(.leftMouseDown, points[0], flags: flags)
+            for p in points.dropFirst() { send(.leftMouseDragged, p, flags: flags) }
+            send(.leftMouseUp, points.last!, flags: flags)
+        }
+        func at(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x, y: y) }
+        var items: [Annotation] { model.state!.annotations }
+
+        let normal = view.viewport!.scale
+        window.setContentSize(NSSize(width: 1600, height: 900))
+        view.layoutSubtreeIfNeeded()
+        expect(view.viewport!.scale > normal * 1.5, "the picture grows with the window")
+        expect(view.bounds.contains(view.viewRect(CGRect(x: 0, y: 0, width: 400, height: 200))), "and stays inside")
+        window.setContentSize(NSSize(width: 1000, height: 560))
+        view.layoutSubtreeIfNeeded()
+
+        model.choose(.draw(.rectangle))
+        dragMouse([at(50, 50), at(80, 70), at(150, 120)])
+        expect(items.count == 1 && model.selection == items[0].id, "a drag draws one shape and selects it")
+        expect(abs(items[0].bounds(unit: 1).width - 100) < 0.01, "exactly under the mouse")
+        dragMouse([at(300, 50), at(301, 51)])
+        expect(items.count == 1, "a slip draws nothing")
+        model.undo()
+        expect(items.isEmpty && !model.canUndo, "a shape is one step, a slip none")
+        model.redo()
+        model.choose(.select)
+        dragMouse([at(100, 85), at(110, 95)])
+        expect(abs(items[0].bounds(unit: 1).minX - 60) < 0.01, "moves from inside")
+        dragMouse([at(160, 130), at(200, 150)])
+        expect(abs(items[0].bounds(unit: 1).maxX - 200) < 0.01 && abs(items[0].bounds(unit: 1).minX - 60) < 0.01, "a corner resizes")
+        send(.leftMouseDown, at(390, 190)); send(.leftMouseUp, at(390, 190))
+        expect(model.selection == nil, "empty space deselects")
+        model.choose(.draw(.pen))
+        dragMouse((0...20).map { at(210 + CGFloat($0) * 5, 60 + CGFloat($0 % 5) * 4) })
+        expect(items.count == 2 && items[1].points.count > 10 && model.selection == nil, "freehand")
+        send(.leftMouseDown, items[1].points[0]); send(.leftMouseUp, items[1].points[0])
+        expect(items.count == 2 && model.selection == items[1].id, "a click with the pen selects a stroke instead of dotting it")
+        model.deleteSelected()
+        expect(items.count == 1, "and it can be deleted")
+        model.undo()
+        send(.leftMouseDown, at(390, 10)); send(.leftMouseUp, at(390, 10))
+        expect(items.count == 3 && model.selection == nil, "on an empty spot it leaves a dot")
+        model.undo()
+        model.choose(.erase)
+        // One fast swipe across both, with nothing in between.
+        dragMouse([at(20, 100), at(390, 62)])
+        expect(items.isEmpty, "the eraser removes what it crosses")
+        model.undo()
+        expect(items.count == 2, "in one step")
+        dragMouse([at(20, 190), at(30, 190)])
+        expect(items.count == 2 && !model.isDragging, "and nothing else")
+        model.eraseAll()
+        expect(items.isEmpty, "erase all")
+        model.undo()
+        model.choose(.draw(.number))
+        for x in [220, 260, 300] { send(.leftMouseDown, at(CGFloat(x), 150)); send(.leftMouseUp, at(CGFloat(x), 150)) }
+        expect(items.suffix(3).map(\.number) == [1, 2, 3], "numbers count up")
+        model.deleteSelected()
+        expect(items.count == 4, "delete")
+
+        model.choose(.draw(.text))
+        send(.leftMouseDown, at(230, 100)); send(.leftMouseUp, at(230, 100))
+        expect(view.field != nil, "a click starts a text")
+        view.field!.insertText("Xin chào", replacementRange: NSRange(location: NSNotFound, length: 0))
+        model.setInk(Ink(0x007aff))
+        model.choose(.select)
+        expect(view.field == nil && items.last?.text == "Xin chào" && model.canUndo, "choosing a tool keeps the text")
+        view.refresh()
+        // With the text tool still on: a drag moves the text, a click edits it, a click elsewhere only finishes.
+        model.choose(.draw(.text))
+        let count = items.count, start = items.last!.points[0], middle = items.last!.bounds(unit: 1).center
+        dragMouse([middle, at(middle.x + 10, middle.y + 5), at(middle.x + 40, middle.y + 20)])
+        expect(view.field == nil && abs(items.last!.points[0].x - start.x - 40) < 0.01 && abs(items.last!.points[0].y - start.y - 20) < 0.01,
+               "a text moves with the text tool")
+        model.undo()
+        expect(items.last!.points[0] == start, "in one step")
+        send(.leftMouseDown, middle); send(.leftMouseUp, middle)
+        expect(view.field?.string == "Xin chào", "a click edits it")
+        for side in [boxHandles[1], boxHandles[3], boxHandles[5], boxHandles[7]] {
+            if view.field == nil { send(.leftMouseDown, middle); send(.leftMouseUp, middle) }
+            let grip = view.picturePoint(view.field!.frame.insetBy(dx: -7, dy: -7).at(side))
+            dragMouse([grip, at(grip.x + 30, grip.y)])
+            expect(view.field == nil && abs(items.last!.points[0].x - start.x - 30) < 0.01, "every side of its frame moves it while typing")
+            model.undo()
+        }
+        send(.leftMouseDown, middle); send(.leftMouseUp, middle)
+        send(.leftMouseDown, at(20, 190)); send(.leftMouseUp, at(20, 190))
+        expect(view.field == nil && items.count == count && model.selection == items.last!.id, "a click elsewhere finishes, without a second text")
+        send(.leftMouseDown, at(20, 190)); send(.leftMouseUp, at(20, 190))
+        expect(view.field != nil, "the next one starts a new text")
+        view.commitTyping()
+        model.choose(.select)
+        let label = items.last!
+        send(.leftMouseDown, label.bounds(unit: 1).center, clicks: 1); send(.leftMouseUp, label.bounds(unit: 1).center)
+        send(.leftMouseDown, label.bounds(unit: 1).center, clicks: 2)
+        expect(view.field?.string == "Xin chào", "a double click edits it")
+        view.field!.string = ""
+        view.commitTyping()
+        expect(!items.contains { $0.kind == .text }, "an emptied text goes away")
+
+        model.choose(.draw(.text))
+        send(.leftMouseDown, at(230, 100)); send(.leftMouseUp, at(230, 100))
+        // What Telex does: compose, change the composition, then finish it.
+        let none = NSRange(location: NSNotFound, length: 0)
+        view.field!.setMarkedText("tie", selectedRange: NSRange(location: 3, length: 0), replacementRange: none)
+        view.refresh()
+        view.field!.setMarkedText("tiế", selectedRange: NSRange(location: 3, length: 0), replacementRange: none)
+        view.refresh()
+        expect(view.field!.hasMarkedText(), "drawing does not interrupt an input method")
+        view.field!.insertText("tiếng", replacementRange: none)
+        view.commitTyping()
+        expect(items.last?.text == "tiếng", "a composed word")
+        view.startTyping(items.last!)
+        model.deleteSelected()
+        view.commitTyping()
+        expect(view.field == nil && !items.contains { $0.kind == .text }, "a text deleted while typing stays deleted")
+
+        // An arrow inside a selected frame.
+        model.edit { $0.annotations = [] }
+        let frame = Annotation(kind: .rectangle, points: [at(50, 20), at(350, 180)], ink: Ink(0), size: 2)
+        let arrow = Annotation(kind: .arrow, points: [at(100, 100), at(200, 100)], ink: Ink(0), size: 6)
+        model.edit { $0.annotations = [arrow, frame] }
+        model.choose(.select)
+        model.selection = frame.id
+        send(.leftMouseDown, at(150, 100)); send(.leftMouseUp, at(150, 100))
+        expect(model.selection == arrow.id, "what is inside a selected frame can be clicked")
+
+        // Bending an arrow by its middle.
+        model.edit { $0.annotations = [arrow] }
+        model.choose(.select)
+        model.selection = arrow.id
+        dragMouse([at(150, 100), at(150, 140)])
+        expect(items[0].middle == at(150, 140) && items[0].points == arrow.points, "the middle bends it, the ends stay")
+        expect(model.hit(at(150, 141), slop: 3, strict: true) != nil && model.hit(at(150, 101), slop: 3, strict: true) == nil, "and it is taken by its curve")
+        dragMouse([at(150, 140), at(151, 101)])
+        expect(items[0].bend == nil, "nearly straight is straight")
+
+        // The pointer tells what a press would do.
+        func pointer(_ p: CGPoint) -> Hover { view.hover(at: view.viewPoint(p)) }
+        model.edit { $0.annotations = [arrow, frame] }
+        model.choose(.select)
+        expect(pointer(at(390, 190)) == .arrow && pointer(at(150, 100)) == .grab, "a hand over what can be moved")
+        model.selection = frame.id
+        expect(pointer(at(50, 20)) == .resize(0) && pointer(at(350, 100)) == .resize(3) && pointer(at(200, 20)) == .resize(1), "arrows over handles")
+        send(.leftMouseDown, at(50, 100 - 50)); send(.leftMouseDragged, at(60, 60))
+        expect(pointer(at(60, 60)) == .grabbed, "a closed hand while moving")
+        send(.leftMouseUp, at(60, 60))
+        model.undo()
+        model.selection = arrow.id
+        expect(pointer(at(200, 100)) == .grab, "the end of an arrow can be taken")
+        model.choose(.draw(.pen))
+        if case .brush(let ink, let width) = pointer(at(10, 10)) {
+            expect(ink == model.ink && abs(width - Kind.pen.sizes[model.level] * view.viewport!.scale) < 0.01, "the pen shows its color and size")
+        } else { expect(false, "a pen has its own pointer") }
+        model.choose(.erase)
+        expect(pointer(at(10, 10)) == .erase, "an eraser")
+        model.choose(.draw(.text))
+        expect(pointer(at(10, 190)) == .text, "a text cursor")
+        model.choose(.draw(.rectangle))
+        expect(pointer(at(10, 190)) == .cross, "a cross to draw")
+        model.choose(.crop)
+        expect(pointer(at(0, 0)) == .resize(0) && pointer(at(200, 100)) == .cross, "a whole crop has nothing to move")
+        model.cropDraft = CGRect(x: 100, y: 50, width: 100, height: 100)
+        expect(pointer(at(150, 100)) == .grab, "a smaller one has")
+        model.cancelCrop()
+
+        // An arrow tied from one box to another.
+        let one = Annotation(kind: .rectangle, points: [at(40, 40), at(100, 80)], ink: Ink(0), size: 2)
+        let two = Annotation(kind: .ellipse, points: [at(250, 100), at(330, 160)], ink: Ink(0), size: 2)
+        model.edit { $0.annotations = [one, two] }
+        model.choose(.draw(.arrow))
+        dragMouse([at(104, 57), at(200, 100), at(246, 133)])
+        var tied: Annotation { items.first { $0.kind == .arrow }! }
+        expect(tied.links == [Link(target: one.id, side: 3), Link(target: two.id, side: 7)], "both ends find the nearest side")
+        expect(tied.points == [at(101, 60), at(249, 130)], "at its middle")
+        model.choose(.select)
+        dragMouse([at(290, 130), at(310, 150)])
+        expect(tied.points == [at(101, 60), at(269, 150)], "the arrow follows a moved shape")
+        model.undo()
+        expect(tied.points[1] == at(249, 130), "as one step with it")
+        model.selection = one.id
+        dragMouse([at(100, 80), at(120, 100)])
+        expect(tied.points[0] == at(121, 70), "and a resized one")
+        model.selection = tied.id
+        dragMouse([tied.points[1], at(200, 180)])
+        expect(tied.links[1] == nil && tied.points[1] == at(200, 180) && tied.links[0] != nil, "an end can be pulled off")
+        dragMouse([at(200, 180), at(290, 98)], flags: .command)
+        expect(tied.links[1] == nil && tied.points[1] == at(290, 98), "command keeps it free")
+        dragMouse([at(290, 98), at(292, 95)])
+        expect(tied.links[1] == Link(target: two.id, side: 1), "without it, it is tied again")
+        dragMouse([tied.points[1], at(110, 45)])
+        expect(tied.links[1] == nil, "not both ends on one shape")
+        model.undo()
+        let before = model.state!
+        for (turn, back) in [(Picture.Turn.left, Picture.Turn.right), (.right, .left), (.mirror, .mirror)] {
+            model.turn(turn)
+            let target = items.first { $0.id == two.id }!, box = target.bounds(unit: 1)
+            let gap = tied.points[1]
+            expect(abs(hypot(gap.x - box.midX, gap.y - box.midY) - 31) < 0.01, "a tied arrow turns with its shape")
+            model.turn(back)
+            expect(tied.links == before.annotations.last!.links && tied.points == before.annotations.last!.points, "and back")
+        }
+        let end = tied.points[1]
+        model.selection = two.id
+        model.deleteSelected()
+        expect(tied.links[1] == nil && tied.points[1] == end, "without its shape the arrow stays")
+        model.edit { $0.annotations = [arrow] }
+        model.choose(.select)
+        model.selection = arrow.id
+        send(.leftMouseDown, at(150, 100)); send(.leftMouseDragged, at(160, 110))
+        expect(model.isDragging, "a drag holds keys back")
+        let other = sample(300, 300)
+        model.load(other)
+        send(.leftMouseDragged, at(170, 120)); send(.leftMouseUp, at(170, 120))
+        expect(items.isEmpty && !model.isDragging, "a picture opened during a drag stays clean")
+        model.undo()
+
+        model.setZoom(16)
+        model.pan = CGSize(width: 3000, height: 0)
+        for _ in 0..<4 { model.scaleZoom(by: 1 / 1.5) }
+        expect(abs(model.pan.width / model.zoom - 3000 / 16) < 0.01, "zooming out keeps the picture in view")
+        model.resetZoom()
+
+        model.choose(.crop)
+        dragMouse([at(100, 20), at(200, 100)])
+        model.cancelCrop()
+        expect(model.state?.crop == nil && model.tool == .select, "cancel keeps the picture whole")
+        model.choose(.crop)
+        dragMouse([at(100, 20), at(200, 100)])
+        model.finish()
+        expect(model.state?.crop == CGRect(x: 100, y: 20, width: 100, height: 80), "copying takes over a crop in progress")
+        model.undo()
+
+        model.choose(.crop)
+        dragMouse([at(100, 20), at(300, 180)])
+        model.applyCrop()
+        expect(model.state?.crop == CGRect(x: 100, y: 20, width: 200, height: 160) && model.tool == .select, "crop by dragging")
+        model.choose(.crop)
+        model.setCropRatio(1)
+        model.applyCrop()
+        expect(model.state?.crop == CGRect(x: 100, y: 0, width: 200, height: 200), "crop by ratio")
+        window.close()
+    }
+
+    static func sources() {
+        let board = NSPasteboard(name: .init("cast.image-editor.checks"))
+        board.clearContents()
+        expect(ImageSources.clipboard(board) == nil, "an empty clipboard")
+        board.setData(ImageOutput.encode(sample().image, as: .png)!, forType: .png)
+        expect(ImageSources.clipboard(board)?.size == CGSize(width: 400, height: 200), "a copied image")
+        board.releaseGlobally()
+
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try! FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let data = ImageOutput.encode(sample().image, as: .png)!
+        for (name, marked, age) in [("photo.png", false, 0.0), ("old shot.png", true, 100), ("new shot.png", true, 50)] {
+            let file = folder.appendingPathComponent(name)
+            try! data.write(to: file)
+            if marked { setxattr(file.path, "com.apple.metadata:kMDItemIsScreenCapture", "x", 1, 0, 0) }
+            try! FileManager.default.setAttributes([.creationDate: Date(timeIntervalSinceNow: -age)], ofItemAtPath: file.path)
+        }
+        expect(try! ImageSources.latestScreenshot(in: folder)?.lastPathComponent == "new shot.png", "the newest real screenshot")
+        expect(ImageOutput.freeName(for: "photo", type: .png, in: folder) == "photo edited.png", "a free name")
+        try! data.write(to: folder.appendingPathComponent("photo edited.png"))
+        expect(ImageOutput.freeName(for: "photo", type: .png, in: folder) == "photo edited 2.png", "never the name of an earlier result")
+        expect(Picture.read(folder.appendingPathComponent("none.png")) == nil, "a missing file")
+    }
+}

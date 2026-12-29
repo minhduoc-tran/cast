@@ -3,7 +3,7 @@ use std::path::Path;
 use std::{env, fmt::Write, fs, process::Command};
 
 /// Folders under `plugins/`, in the order Settings lists them.
-const EXTENSIONS: [&str; 2] = ["color-picker", "kill-process"];
+const EXTENSIONS: [&str; 3] = ["color-picker", "kill-process", "image-editor"];
 
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");

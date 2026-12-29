@@ -9,6 +9,7 @@ pub struct ExtensionStrings {
     pub badge: &'static str,
     pub color_picker_description: &'static str,
     pub kill_process_description: &'static str,
+    pub image_editor_description: &'static str,
     pub not_installed: &'static str,
     pub installed: &'static str,
     pub open: &'static str,
@@ -40,6 +41,7 @@ impl ExtensionStrings {
         match extension.bundle_id.rsplit('.').next() {
             Some("color-picker") => self.color_picker_description,
             Some("kill-process") => self.kill_process_description,
+            Some("image-editor") => self.image_editor_description,
             _ => "",
         }
     }
@@ -51,6 +53,7 @@ const VIETNAMESE: ExtensionStrings = ExtensionStrings {
     badge: "TIỆN ÍCH",
     color_picker_description: "Lấy màu ở bất kỳ đâu trên màn hình, sao chép mã HEX, RGB hoặc HSL và lưu vào bảng màu.",
     kill_process_description: "Tìm ứng dụng hoặc tiến trình đang ngốn CPU, RAM rồi thoát hoặc buộc thoát nó.",
+    image_editor_description: "Vẽ, ghi chú, che thông tin, cắt và thêm nền cho ảnh chụp màn hình hoặc ảnh có sẵn.",
     not_installed: "Chưa cài",
     installed: "Đã cài",
     open: "Mở",
@@ -74,6 +77,7 @@ const ENGLISH: ExtensionStrings = ExtensionStrings {
     badge: "EXTENSION",
     color_picker_description: "Pick a color anywhere on screen, copy its HEX, RGB or HSL value, and save it to a palette.",
     kill_process_description: "Find the app or background process using the most CPU or memory, then quit or force quit it.",
+    image_editor_description: "Draw on, annotate, redact and crop a screenshot or image, and put it on a background.",
     not_installed: "Not installed",
     installed: "Installed",
     open: "Open",

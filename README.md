@@ -42,6 +42,11 @@ commands, in the menu of Cast's icon.
 CPU or memory use first, and quits or force quits it. Search for **Kill
 Process** and install it the same way.
 
+[Image Editor](plugins/image-editor/README.md) draws on, redacts and crops a
+screenshot or image, then puts it on a background with the spacing and shape
+you choose. Search for **Image Editor**, or for **Edit Latest Screenshot** once
+it is installed.
+
 Type `@extensions` to list extensions, or manage them in Settings →
 Extensions. When Cast ships a newer version of an installed extension, click
 **Update** there: Cast quits the extension and replaces it, keeping its saved
