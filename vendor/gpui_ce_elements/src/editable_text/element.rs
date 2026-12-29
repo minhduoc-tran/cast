@@ -537,6 +537,7 @@ impl Element for EditableTextElement {
                         Bounds::new(-scroll_offset, inner_bounds.size);
                     state.layout_data.text_origin = inner_bounds.origin;
                     state.flag_stale_wrap(text_width, cx);
+                    state.finish_caret_scroll(window);
                 });
                 let document_offset = request_layout.state.read(cx).layout_data.document_offset;
                 InteractivityPrepaint {

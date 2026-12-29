@@ -82,6 +82,8 @@ pub struct EditableTextState {
     accessibility_text_metrics: AccessibilityTextMetrics,
 
     pub(super) layout_data: EditableTextLayoutResult,
+    /// An edit moved the caret before the new text was laid out (cast).
+    scroll_after_layout: bool,
 
     pub(super) typing_motion: Option<super::typing_motion::TypingMotion>,
     /// Opt-in syntax highlighter and its cached spans (cast).
@@ -184,6 +186,7 @@ impl EditableTextState {
             accessibility_text_metrics,
 
             layout_data: EditableTextLayoutResult::default(),
+            scroll_after_layout: false,
             typing_motion: None,
             highlights: Default::default(),
         }
@@ -553,10 +556,6 @@ impl EditableTextState {
         document.caret_movement(endpoint, target_edge, None).result
     }
 
-    fn find_point_for_caret(&self, caret: CaretPosition) -> Point<Pixels> {
-        self.point_for_caret(caret).unwrap_or_default()
-    }
-
     fn line_range_for_cut(&self) -> Range<usize> {
         let caret = self.caret_selection().caret;
         let mut range = match self.current_document() {
@@ -603,24 +602,39 @@ impl EditableTextState {
 
 // Internal user action / logical processors
 impl EditableTextState {
+    /// Resolve the final selection once, after measuring the edited text at its display width.
+    pub(super) fn finish_caret_scroll(&mut self, window: &Window) {
+        if self.scroll_after_layout && !self.layout_data.state.stale && !self.layout_is_stale() {
+            self.scroll_after_layout = false;
+            self.scroll_to_caret();
+            if self.layout_data.next_scroll_offset.is_some() {
+                window.request_animation_frame();
+            }
+        }
+    }
+
     fn scroll_to_caret(&mut self) {
         if self.layout_data.scroll_bounds.is_empty() {
+            return;
+        }
+        // A missing caret position is not the document origin. In particular, Tab
+        // edits the text and sets the selection before the next layout pass.
+        if self.layout_is_stale() {
+            self.layout_data.next_scroll_offset = None;
+            self.scroll_after_layout = true;
             return;
         }
         let Some(content_size) = self.layout_data.state.size else {
             return;
         };
 
-        // point will be relative to content_size, and may or may not be within the current scroll_bounds
-        let point = self.find_point_for_caret(self.visible_caret());
+        let Some(point) = self.point_for_caret(self.visible_caret()) else {
+            return;
+        };
 
         // this scroll_offset diverges from the rest of gpui, as it is stored in the
         // positive real number space (interactivity stores it in the negatives)
         let mut scroll_offset = Cow::Borrowed(&self.layout_data.scroll_bounds.origin);
-
-        if self.layout_data.scroll_bounds.contains(&point) {
-            return;
-        }
 
         // No existing "shift bounds origin so <point> is contained", but that is effectively what this does
         if point.x < self.layout_data.scroll_bounds.left() {
@@ -1188,6 +1202,9 @@ impl EntityInputHandler for EditableTextState {
         let motion = super::typing_motion::TypingMotion::before_edit(self, &range_utf8, &text_to_insert);
         self.replace_text(range_utf8, text_to_insert.as_ref());
         self.typing_motion = motion;
+        if self.layout_data.supports_multiline {
+            self.scroll_to_caret();
+        }
         cx.emit(CaretNotify::PauseBlinking);
         self.emit_text_changed(cx);
         cx.notify();
@@ -1207,6 +1224,9 @@ impl EntityInputHandler for EditableTextState {
 
         self.ime_mark_text_in_range(&range, text_to_insert.len());
         self.ime_mark_selected_range(&range, &new_selected_range_utf16, text_to_insert.as_ref());
+        if self.layout_data.supports_multiline {
+            self.scroll_to_caret();
+        }
 
         self.emit_text_changed(cx);
         cx.notify();
@@ -3500,5 +3520,37 @@ mod tests {
         }
 
         drop(subscriptions);
+    }
+}
+
+#[cfg(test)]
+mod scroll_after_edit {
+    use super::*;
+    use gpui::{AppContext, TestAppContext, px, size};
+
+    #[gpui::test]
+    fn indent_and_type_before_redraw_keep_the_scrolled_view(cx: &mut TestAppContext) {
+        let text = format!("{}```rust\nlet x\n```", "line\n".repeat(80));
+        let at = text.find("let x").unwrap() + 5;
+        let input = cx.new(|cx| EditableTextState::new(StringStorage::from(text.as_str()), cx));
+        cx.add_empty_window().update(|window, cx| {
+            input.update(cx, |state, cx| {
+                state.set_multiline(true);
+                state.layout_data.state.last_seen_storage_version = state.version();
+                state.layout_data.state.size = Some(size(px(400.), px(1700.)));
+                state.layout_data.scroll_bounds =
+                    Bounds::new(point(px(0.), px(1500.)), size(px(400.), px(200.)));
+
+                // The same edit and selection updates as Notes' Tab action.
+                assert!(state.edit_range_and_place_caret(at..at, "   ", at + 3, cx));
+                state.select_byte_range(at + 3..at + 3, cx);
+                assert!(state.layout_data.next_scroll_offset.is_none());
+
+                state.replace_text_in_range(None, "=", window, cx);
+                assert_eq!(state.caret_byte_offset(), Some(at + 4));
+                assert!(state.layout_data.next_scroll_offset.is_none());
+                assert!(state.scroll_after_layout);
+            });
+        });
     }
 }

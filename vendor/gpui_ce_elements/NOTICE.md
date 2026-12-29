@@ -18,6 +18,7 @@ This directory is a modified copy of `gpui_ce_elements` 0.3.0 from crates.io
   and skips the layout cache while stale.
 - `src/editable_text/history.rs`: `record_standalone` (an undo entry that never merges with its neighbours).
 - `src/editable_text/state.rs`: `edit_range`, `edit_range_and_place_caret` (programmatic edit, one undo step).
+- `src/editable_text/{state,element}.rs`: defer caret scrolling after edits until the new text is laid out.
 - `src/editable_text/typing_motion.rs` and hooks in `state.rs`, `element.rs`, and `layout.rs`: ease
   the drawn caret after keyboard edits and fade the new grapheme in short single-line fields.
   Selection and input-method geometry stay at their actual positions. Disabled with Reduce Motion.
