@@ -47,6 +47,12 @@ screenshot or image, then puts it on a background with the spacing and shape
 you choose. Search for **Image Editor**, or for **Edit Latest Screenshot** once
 it is installed.
 
+[API Client](plugins/api-client/README.md) organizes HTTP, GraphQL, gRPC and
+WebSocket requests by project and environment. Import Postman or OpenAPI
+JSON, paste cURL and run saved requests with response checks. Search for
+**API Client** and press Enter to install. Use **Open API Project** to link
+a source folder.
+
 Type `@extensions` to list extensions, or manage them in Settings →
 Extensions. When Cast ships a newer version of an installed extension, click
 **Update** there: Cast quits the extension and replaces it, keeping its saved
@@ -271,7 +277,7 @@ cargo test --workspace
 scripts/bundle-macos-app.sh --install # build Cast.app into /Applications
 ```
 
-Requires macOS and the Xcode Command Line Tools (Swift builds the optional Color Picker on Apple Silicon). Without macOS 26 the windows fall back to plain translucency.
+Requires macOS and the Xcode Command Line Tools. Apple Silicon builds also require Go 1.24.1 or later to bundle the API Client helper. Without macOS 26 the windows fall back to plain translucency.
 
 ## Layout
 

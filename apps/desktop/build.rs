@@ -3,7 +3,7 @@ use std::path::Path;
 use std::{env, fmt::Write, fs, process::Command};
 
 /// Folders under `plugins/`, in the order Settings lists them.
-const EXTENSIONS: [&str; 3] = ["color-picker", "kill-process", "image-editor"];
+const EXTENSIONS: [&str; 4] = ["color-picker", "kill-process", "image-editor", "api-client"];
 
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
@@ -24,6 +24,9 @@ fn embed(extension: &str, out: &str, catalog: &mut String) {
     let folder = format!("../../plugins/{extension}");
     for input in ["Sources", "Info.plist", "CastCommands.plist", "Icon.swift"] {
         println!("cargo:rerun-if-changed={folder}/{input}");
+    }
+    if extension == "api-client" {
+        println!("cargo:rerun-if-changed={folder}/Bridge");
     }
     let status = Command::new("/bin/bash")
         .args(["../../plugins/build.sh", extension, "--embed", out])

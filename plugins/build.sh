@@ -16,6 +16,7 @@ mkdir -p "$app/Contents/MacOS" "$resources" "$tmp/icon.iconset"
 cp Info.plist "$app/Contents/"
 cp CastCommands.plist "$resources/"
 swiftc -O -target arm64-apple-macos13.0 Sources/*.swift -o "$app/Contents/MacOS/$executable"
+if [[ $plugin == api-client ]]; then bash Bridge/build.sh "$app"; fi
 swift Icon.swift "$tmp/icon.iconset"
 iconutil -c icns "$tmp/icon.iconset" -o "$resources/$(info CFBundleIconFile)"
 codesign --force --sign - "$app"

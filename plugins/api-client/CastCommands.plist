@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+    <key>http</key><string>Send HTTP Request</string>
+    <key>graphql</key><string>Run GraphQL Query</string>
+    <key>websocket</key><string>Connect WebSocket</string>
+    <key>grpc</key><string>Invoke gRPC Method</string>
+    <key>project</key><string>Open API Project</string>
+    <key>curl</key><string>Import cURL Request</string>
+</dict></plist>

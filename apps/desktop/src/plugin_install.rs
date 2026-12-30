@@ -242,6 +242,29 @@ mod tests {
     }
 
     #[test]
+    fn api_client_install_exposes_the_four_protocols() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path().join("Cast Plugins");
+        let api = CATALOG.iter().copied().find(|offer| offer.name == "API Client").unwrap();
+        let mut engine = SearchEngine::new(vec![]);
+        engine.set_plugin_catalog(CATALOG);
+        assert_eq!(engine.search("api client", 1, En), [SearchHit::InstallPlugin(api)]);
+        install(api, &dir).unwrap();
+        engine.refresh_plugin(&dir, api);
+        assert!(dir.join("API Client.app/Contents/Helpers/CastNetwork").is_file());
+        for (query, id) in [
+            ("send http request", "http"),
+            ("run graphql query", "graphql"),
+            ("connect websocket", "websocket"),
+            ("invoke grpc method", "grpc"),
+            ("open api project", "project"),
+            ("import curl request", "curl"),
+        ] {
+            assert!(matches!(&engine.search(query, 1, En)[..], [SearchHit::Plugin(cmd)] if cmd.id == id));
+        }
+    }
+
+    #[test]
     fn only_an_older_extension_has_an_update() {
         let shipped = SHIPPED[0].version;
         let app = |version: Option<&str>, bundle_id: &str| AppEntry {
