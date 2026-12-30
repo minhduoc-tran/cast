@@ -4,12 +4,12 @@ enum Widget: String, CaseIterable, Identifiable {
     case files, focus, codex, battery, activity, clock
     var id: String { rawValue }
 
-    /// The room its mark and number need in the pill.
+    /// The room its mark and number need in the pill, at their longest. Any less and a camera hides a part.
     var pinWidth: CGFloat {
         switch self {
         case .files: return 34
         case .clock: return 38
-        default: return 56
+        default: return 58
         }
     }
 

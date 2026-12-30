@@ -23,7 +23,7 @@ struct GlanceView: View {
                 if attached { Spacer(minLength: 0) }
                 if let right = model.preferences.right, pins.contains(right) { PinView(model: model, widget: right) }
             }
-            .padding(.horizontal, attached ? 18 : 0)
+            .padding(.horizontal, attached ? Placement.wingMargin : 0)
         } else {
             let beside = model.beside.first
             HStack(spacing: 0) {
@@ -37,7 +37,7 @@ struct GlanceView: View {
             }
             .frame(maxWidth: beside == nil && !attached ? nil : .infinity, maxHeight: .infinity)
             .padding(.leading, attached ? 20 : beside == nil ? 0 : 11)
-            .padding(.trailing, attached ? 18 : beside == nil ? 0 : 11)
+            .padding(.trailing, attached ? Placement.wingMargin : beside == nil ? 0 : 11)
             .frame(maxWidth: .infinity)
             .background { if model.glance == .focus && !attached {
                 PillEdge(fraction: model.focus.finished ? 1 : model.focus.fraction, running: model.focus.running || model.focus.finished)
@@ -84,12 +84,12 @@ struct GlanceView: View {
 }
 
 /// One pinned widget: its mark and its most useful number.
-private struct PinView: View {
+struct PinView: View {
     @ObservedObject var model: Notch
     let widget: Widget
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 4) {
             switch widget {
             case .codex:
                 let used = model.limits?.windows.map { $0.used(at: Date()) }.max() ?? 0
@@ -97,7 +97,8 @@ private struct PinView: View {
                 Text("\(Int(used.rounded()))%")
             case .battery:
                 let plugged = model.battery?.plugged == true
-                Image(systemName: plugged ? "bolt.fill" : "battery.75").foregroundStyle(plugged ? Color.charge : .muted)
+                Image(systemName: plugged ? "bolt.fill" : model.battery?.symbol ?? "battery.0").font(.system(size: 11))
+                    .foregroundStyle(plugged ? Color.charge : .muted)
                 Text("\(model.battery?.percent ?? 0)%")
             case .focus:
                 Image(systemName: "timer").foregroundStyle(Color.accent)

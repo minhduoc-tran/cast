@@ -1,5 +1,6 @@
 import AppKit
 import IOKit.ps
+import SwiftUI
 
 @main struct Checks {
     static func focus() {
@@ -125,7 +126,7 @@ import IOKit.ps
         precondition(CodexLimits.decode(Data(line("05:00:00", "codex", slot(40, 43200)).utf8))!.windows.map(\.name) == ["30d"])
     }
 
-    static func screen() -> Placement {
+    @MainActor static func screen() -> Placement {
         let left = CGRect(x: -1512, y: 940, width: 661, height: 32)
         let right = CGRect(x: -661, y: 940, width: 661, height: 32)
         let frame = CGRect(x: -1512, y: -10, width: 1512, height: 982)
@@ -140,6 +141,20 @@ import IOKit.ps
         precondition(compact.maxX - right.minX >= 60)
         let desktop = Placement(frame: frame, visible: visible, inset: 0, left: nil, right: nil)
         precondition(!desktop.attached && desktop.frame(expanded: false, glance: .idle, page: .overview, overview: CGSize(width: 868, height: 150)).maxY < visible.maxY)
+        // At its longest a pinned widget must still end before the camera.
+        let suite = "cast-notch-checks-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let full = Notch(placement: camera, battery: Battery(percent: 100, plugged: false, charging: false),
+                         preferences: Preferences(defaults: defaults))
+        full.show(CodexLimits(windows: [.init(percent: 100, minutes: 300, resets: .distantFuture)], updated: Date()))
+        for widget in Widget.allCases {
+            let width = NSHostingView(rootView: PinView(model: full, widget: widget)).fittingSize.width
+            precondition(width <= widget.pinWidth, "\(widget) needs \(width)")
+            let pill = camera.frame(expanded: false, glance: .pins, page: .overview, pins: [widget])
+            precondition(pill.minX + Placement.wingMargin + width < left.maxX && pill.maxX - Placement.wingMargin - width > right.minX)
+            precondition(pill.minY == visible.maxY)
+        }
         for (side, x) in [(Side.left, frame.minX + 12), (.right, frame.maxX - 12 - 58)] {
             precondition(desktop.frame(expanded: false, glance: .idle, page: .overview, side: side).minX == x)
             precondition(camera.frame(expanded: false, glance: .idle, page: .overview, side: side).midX == frame.midX)

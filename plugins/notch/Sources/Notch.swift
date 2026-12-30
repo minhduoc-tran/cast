@@ -36,9 +36,13 @@ struct Placement {
         return parts.isEmpty ? 58 : max(58, parts.reduce(0, +) + 12 * CGFloat(parts.count - 1) + 22)
     }
 
-    /// Both sides are as wide as the wider one, to stay centered on the camera.
+    /// From the pill's edge to its content, past the curve beside a camera.
+    static let wingMargin: CGFloat = 17
+
+    /// Both sides are as wide as the wider one, to stay centered on the camera, and end before it.
     private func wings(_ glance: Glance, _ pins: [Widget]) -> CGFloat {
-        glance == .idle ? 24 : glance == .focus && !pins.isEmpty ? 196 : 152
+        let own: CGFloat = glance == .idle ? 12 : glance == .pins ? 0 : glance == .focus && !pins.isEmpty ? 98 : 76
+        return 2 * max(own, pins.map { $0.pinWidth + Self.wingMargin + 5 }.max() ?? 0)
     }
 
     /// From the panel's edge to its content. The curves beside a camera take some of it.
@@ -50,7 +54,7 @@ struct Placement {
         // The tabs need 150 points on the left of a camera.
         let width = expanded ? max(page == .overview ? overview.width + margin * 2 : 0, attached ? 470 : 420, attached ? gap + 362 : 0)
             : attached ? gap + wings(glance, pins) : pill(glance, pins)
-        let h = expanded ? header + (page == .overview ? overview.height : Page.height) + 16 : (attached ? height + 3 : height)
+        let h = expanded ? header + (page == .overview ? overview.height : Page.height) + 16 : height
         let away: CGFloat = 12
         let x = attached || side == .center ? floor(center - width / 2)
             : side == .left ? bounds.lowerBound + away : bounds.upperBound - away - width
