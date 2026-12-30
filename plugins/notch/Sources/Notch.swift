@@ -29,12 +29,24 @@ struct Placement {
                   left: screen.auxiliaryTopLeftArea, right: screen.auxiliaryTopRightArea)
     }
 
+    /// The timer, files or power change on one side, a pinned widget on the other.
+    private func pill(_ glance: Glance, _ pins: [Widget]) -> CGFloat {
+        let own: CGFloat = glance == .focus ? 74 : glance == .files || glance == .power ? 52 : 0
+        let parts = (own > 0 ? [own] : []) + pins.map(\.pinWidth)
+        return parts.isEmpty ? 58 : max(58, parts.reduce(0, +) + 12 * CGFloat(parts.count - 1) + 22)
+    }
+
+    /// Both sides are as wide as the wider one, to stay centered on the camera.
+    private func wings(_ glance: Glance, _ pins: [Widget]) -> CGFloat {
+        glance == .idle ? 24 : glance == .focus && !pins.isEmpty ? 196 : 152
+    }
+
     var header: CGFloat { max(height, 48) }
 
-    func frame(expanded: Bool, glance: Glance, page: Page, pins: Int = 0, cards: CGFloat = 0, side: Side = .center) -> CGRect {
+    func frame(expanded: Bool, glance: Glance, page: Page, pins: [Widget] = [], cards: CGFloat = 0, side: Side = .center) -> CGRect {
         // Keep 158 points on each side for controls even with a three-digit battery reading.
         let width = expanded ? max(page == .overview ? cards + (attached ? 50 : 32) : 0, attached ? 470 : 420, attached ? gap + 316 : 0)
-            : attached ? gap + (glance == .idle ? 24 : 144) : (glance == .idle ? 58 : glance == .focus ? 94 : pins == 2 ? 136 : 72)
+            : attached ? gap + wings(glance, pins) : pill(glance, pins)
         let h = expanded ? header + page.height + 16 : (attached ? height + 3 : height)
         let margin: CGFloat = 12
         let x = attached || side == .center ? floor(center - width / 2)
@@ -90,17 +102,17 @@ final class Notch: ObservableObject {
     }
 
     var glance: Glance {
-        if powerChange && battery != nil && preferences.shows(.battery) { return .power }
+        if powerChange && battery != nil && (preferences.shows(.battery) || preferences.pin(of: .battery) != nil) { return .power }
         if !focus.idle { return .focus }
         return shelf.items.isEmpty || !preferences.shows(.files) ? (pins.isEmpty ? .idle : .pins) : .files
     }
 
-    /// Turned on, and with something to show.
-    var widgets: [Widget] {
-        preferences.order.filter {
-            preferences.shows($0) && !($0 == .codex && limits == nil) && !($0 == .battery && battery == nil)
-        }
+    private func ready(_ widget: Widget) -> Bool {
+        !(widget == .codex && limits == nil) && !(widget == .battery && battery == nil)
     }
+
+    /// Turned on, and with something to show.
+    var widgets: [Widget] { preferences.order.filter { preferences.shows($0) && ready($0) } }
 
     private var cards: CGFloat {
         let widgets = widgets
@@ -112,17 +124,23 @@ final class Notch: ObservableObject {
         placement.attached || preferences.side == .center ? .top : preferences.side == .left ? .topLeading : .topTrailing
     }
 
-    /// Pinned widgets that are on and have something to show.
-    var pins: [Widget] {
-        let widgets = widgets
-        return [preferences.left, preferences.right].compactMap { $0 }.filter(widgets.contains)
+    var pins: [Widget] { [preferences.left, preferences.right].compactMap { $0 }.filter(ready) }
+
+    /// What the pill shows from the pins right now. Beside the timer or files there is room for one.
+    var beside: [Widget] {
+        switch glance {
+        case .pins: return pins
+        case .focus, .files:
+            let own: Widget = glance == .focus ? .focus : .files
+            return Array(pins.filter { $0 != own }.suffix(1))
+        default: return []
+        }
     }
 
     var frame: CGRect { frame(expanded: expanded, page: page) }
 
     func frame(expanded: Bool, page: Page) -> CGRect {
-        let glance = glance
-        return placement.frame(expanded: expanded, glance: glance, page: page, pins: glance == .pins ? pins.count : 0, cards: cards, side: preferences.side)
+        return placement.frame(expanded: expanded, glance: glance, page: page, pins: beside, cards: cards, side: preferences.side)
     }
 
     func power(_ value: Battery?) {

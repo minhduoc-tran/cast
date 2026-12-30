@@ -36,10 +36,12 @@ right open the timer or the file shelf on its own.
   weeks, today's total and the current streak. It is stored on this Mac only.
 - **Settings** (the gear, or right-click) has three sections and a live preview.
   *Widgets* turns cards on or off, changes their order by dragging and pins up to
-  two of them to the left and right of the pill. *Appearance* sets the color, the
-  edge and the pill's place on a display without a notch. *Behavior* sets opening
-  on hover, its delay and the sound. A widget that is off does nothing in the
-  background, except a running timer. Codex is reread every minute while pinned.
+  two of them to the left and right of the pill. The time and battery are pinned
+  at first, each with its own switch here and in the right-click menu. *Appearance* sets the color,
+  the edge and the pill's place on a display without a notch. *Behavior* sets
+  opening on hover, its delay and the sound. A widget that is neither on nor
+  pinned does nothing in the background, except a running timer. Codex is reread
+  every minute while pinned.
 - **Quit Cast Notch** ends the session, including the timer and file shelf.
 
 ## Development

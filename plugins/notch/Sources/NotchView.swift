@@ -9,8 +9,10 @@ struct NotchView: View {
         let expanded = preview ?? model.expanded
         let page = preview == nil ? model.page : .overview
         let frame = preview == nil ? model.frame : model.frame(expanded: expanded, page: page)
+        let edge = model.edge
         let shape = Outline(attached: model.placement.attached)
-        ZStack(alignment: .top) {
+        // Only this outline changes size. What it uncovers is laid out once, at its own full size.
+        ZStack(alignment: edge) {
             shape.fill(.black)
             if expanded {
                 VStack(spacing: 0) {
@@ -26,15 +28,19 @@ struct NotchView: View {
                 }
                 .padding(.horizontal, model.placement.attached ? 25 : 16)
                 .frame(width: frame.width, height: frame.height, alignment: .top)
-                .transition(.opacity)
+                .id(page)
+                .transition(.opacity.combined(with: .scale(scale: 0.94, anchor: .top)))
+                // SwiftUI draws a leaving view behind its siblings, where the black shape would hide it.
+                .zIndex(1)
             } else {
                 GlanceView(model: model).frame(width: frame.width, height: frame.height)
                     .contentShape(Rectangle())
                     .onTapGesture { model.open() }
                     .transition(.opacity)
+                    .zIndex(1)
             }
         }
-        .frame(width: frame.width, height: frame.height)
+        .frame(width: frame.width, height: frame.height, alignment: edge)
         .clipShape(shape)
         // A black pill needs an edge on a dark desktop. Beside a camera it must blend into the bezel.
         .overlay { if !model.placement.attached && model.preferences.edge { shape.strokeBorder(.white.opacity(0.14), lineWidth: 1) } }
@@ -60,6 +66,7 @@ struct NotchView: View {
                 .padding(.horizontal, 11).frame(height: 28)
                 .background(.white.opacity(overview ? 0.16 : 0.07), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
+            .focusable(false)
             Spacer()
             HStack(spacing: 2) {
                 if focus {

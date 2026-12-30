@@ -108,6 +108,7 @@ struct IconButton: View {
                 .background(.white.opacity(selected ? 0.16 : hovered ? 0.09 : 0), in: Capsule())
                 .contentShape(Rectangle())
         }
+        .focusable(false)
         .help(label).accessibilityLabel(label).onHover { hovered = $0 }
     }
 }

@@ -32,6 +32,16 @@ struct WidgetsPane: View {
     @ObservedObject var model: Notch
 
     var body: some View {
+        HStack(spacing: 8) {
+            Text("In the pill")
+            Spacer(minLength: 0)
+            Toggle("Time", isOn: $model.preferences[inPill: .clock])
+            Toggle("Battery", isOn: $model.preferences[inPill: .battery]).padding(.leading, 12)
+        }
+        .toggleStyle(.switch).controlSize(.small)
+        .padding(.horizontal, 14).frame(height: 44)
+        .group()
+        .padding(.bottom, 12)
         List {
             ForEach(model.preferences.order) { widget in
                 row(widget).listRowInsets(EdgeInsets()).listRowSeparator(.hidden).listRowBackground(Color.clear)
@@ -42,7 +52,7 @@ struct WidgetsPane: View {
         .environment(\.defaultMinListRowHeight, 54)
         .frame(height: 54 * CGFloat(Widget.allCases.count))
         .group()
-        Text("Drag a row to change the order. A pinned widget stays in the pill while no timer or file needs it.")
+        Text("Drag a row to change the order. Pins stay in the pill, also for a widget whose card is off. A running timer takes one side.")
             .font(.system(size: 11)).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
             .padding(.top, 10)
     }
@@ -59,11 +69,10 @@ struct WidgetsPane: View {
                 Text(widget.summary).font(.system(size: 11)).foregroundStyle(Color.muted).lineLimit(1)
             }
             Spacer(minLength: 0)
-            if shown { pin(widget) }
+            pin(widget)
             Toggle(widget.name, isOn: Binding(get: { shown }, set: { model.preferences.set(widget, shown: $0) }))
                 .toggleStyle(.switch).controlSize(.small).labelsHidden().disabled(last)
         }
-        .opacity(shown ? 1 : 0.6)
         .padding(.horizontal, 5).frame(height: 54)
         .overlay(alignment: .bottom) { if widget != model.preferences.order.last { Rule().padding(.leading, 40) } }
         .contentShape(Rectangle())

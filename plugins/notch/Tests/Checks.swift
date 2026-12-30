@@ -48,8 +48,13 @@ import IOKit.ps
         defer { defaults.removePersistentDomain(forName: suite) }
         defaults.set(["activity", "gone", "focus"], forKey: "widgets")
         let model = Notch(placement: placement, battery: nil, preferences: Preferences(defaults: defaults))
-        precondition(model.preferences.order == [.activity, .focus, .files, .codex, .battery])
+        precondition(model.preferences.order == [.activity, .focus, .files, .codex, .battery, .clock])
         precondition(model.widgets == [.activity, .focus, .files])
+        precondition(model.pins == [.clock] && model.glance == .pins)
+        model.preferences.pin(.activity, at: .right)
+        precondition(Preferences(defaults: defaults).left == .clock && Preferences(defaults: defaults).right == .activity)
+        model.preferences.pin(nil, at: .left)
+        model.preferences.pin(nil, at: .right)
         model.expanded = true
         let wide = model.frame.width
         model.preferences.set(.files, shown: false)
@@ -64,7 +69,10 @@ import IOKit.ps
         model.preferences.pin(.battery, to: .left)
         precondition(model.pins == [.activity])
         model.preferences.set(.activity, shown: false)
-        precondition(model.glance == .idle && model.preferences.pin(of: .activity) == nil)
+        precondition(model.pins == [.activity])
+        model.toggle()
+        precondition(model.glance == .focus && model.beside == [.activity])
+        model.reset()
         model.preferences.set(.activity, shown: true)
         model.preferences.accent = .green
         model.preferences.delay = 0.5
@@ -72,9 +80,19 @@ import IOKit.ps
         model.preferences.side = .right
         model.preferences.hover = false
         let saved = Preferences(defaults: defaults)
-        precondition(saved.order.prefix(2) == [.focus, .activity] && saved.hidden == [.files])
+        precondition(saved.order.prefix(2) == [.focus, .activity] && saved.hidden == [.files, .clock])
         precondition(saved.side == .right && !saved.hover && saved.accent == .green && saved.delay == 0.5)
-        precondition(saved.left == .battery && saved.right == nil)
+        precondition(saved.left == .battery && saved.right == .activity)
+        model.preferences.pin(nil, at: .left)
+        precondition(Preferences(defaults: defaults).left == nil)
+        var pill = model.preferences
+        pill[inPill: .clock] = true
+        precondition(pill.left == .clock && pill.right == .activity)
+        pill[inPill: .battery] = true
+        precondition(pill.left == .clock && pill.right == .battery)
+        pill[inPill: .clock] = false
+        pill[inPill: .battery] = false
+        precondition(Preferences(defaults: defaults).left == nil && Preferences(defaults: defaults).right == nil)
     }
 
     static func limits(_ folder: URL) throws {
@@ -126,15 +144,18 @@ import IOKit.ps
     }
 
     @MainActor static func power(_ placement: Placement) {
+        let suite = "cast-notch-checks-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
         let values: [String: Any] = [kIOPSTypeKey: kIOPSInternalBatteryType, kIOPSCurrentCapacityKey: 8,
                                      kIOPSMaxCapacityKey: 10, kIOPSPowerSourceStateKey: kIOPSACPowerValue,
                                      kIOPSIsChargingKey: true]
         let plugged = Battery.decode(values)
         precondition(plugged == Battery(percent: 80, plugged: true, charging: true))
         precondition(Battery.decode([:]) == nil)
-        let model = Notch(placement: placement, battery: nil)
+        let model = Notch(placement: placement, battery: nil, preferences: Preferences(defaults: defaults))
         model.power(plugged)
-        precondition(model.glance == .idle)
+        precondition(model.glance == .pins && model.pins == [.clock, .battery])
         model.power(Battery(percent: 80, plugged: false, charging: false))
         precondition(model.glance == .power)
     }
@@ -147,7 +168,7 @@ import IOKit.ps
         let c = PanelController(placement: Placement(NSScreen.screens[0]), preferences: Preferences(defaults: UserDefaults(suiteName: suite)!))
         let model = c.model
         defer { c.panel.orderOut(nil) }
-        func wait(_ delay: Double = 0.4) {
+        func wait(_ delay: Double = 0.55) {
             RunLoop.main.run(until: Date().addingTimeInterval(delay))
             precondition(c.panel.frame == model.frame)
         }
@@ -189,7 +210,7 @@ import IOKit.ps
         model.remove(file)
         precondition(model.shelf.items == [folder])
         model.clear()
-        precondition(model.glance == .idle && FileManager.default.fileExists(atPath: file.path))
+        precondition(model.glance == .pins && FileManager.default.fileExists(atPath: file.path))
     }
 
     @MainActor static func main() throws {

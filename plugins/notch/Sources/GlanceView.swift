@@ -17,22 +17,28 @@ struct GlanceView: View {
                 }
             }
         } else if model.glance == .pins {
-            HStack(spacing: 10) {
-                let pins = model.pins
+            let pins = model.pins
+            HStack(spacing: 12) {
                 if let left = model.preferences.left, pins.contains(left) { PinView(model: model, widget: left) }
                 if attached { Spacer(minLength: 0) }
                 if let right = model.preferences.right, pins.contains(right) { PinView(model: model, widget: right) }
             }
             .padding(.horizontal, attached ? 18 : 0)
         } else {
+            let beside = model.beside.first
             HStack(spacing: 0) {
                 mark.frame(width: 18, height: 18)
-                Spacer(minLength: 0)
+                if attached && beside == nil { Spacer(minLength: 0) } else { Spacer().frame(width: 8) }
                 value.font(.system(size: 13, weight: .semibold)).monospacedDigit().fixedSize()
+                if let beside {
+                    Spacer(minLength: 0)
+                    PinView(model: model, widget: beside)
+                }
             }
-            .frame(maxHeight: .infinity)
-            .padding(.leading, attached ? 22 : 11)
-            .padding(.trailing, attached ? 19 : 12)
+            .frame(maxWidth: beside == nil && !attached ? nil : .infinity, maxHeight: .infinity)
+            .padding(.leading, attached ? 20 : beside == nil ? 0 : 11)
+            .padding(.trailing, attached ? 18 : beside == nil ? 0 : 11)
+            .frame(maxWidth: .infinity)
             .background { if model.glance == .focus && !attached {
                 PillEdge(fraction: model.focus.finished ? 1 : model.focus.fraction, running: model.focus.running || model.focus.finished)
             } }
@@ -102,6 +108,8 @@ private struct PinView: View {
             case .activity:
                 Image(systemName: "flame.fill").foregroundStyle(Color.accent)
                 Text("\(model.history.streak(at: Date()))d")
+            case .clock:
+                TimelineView(.everyMinute) { Text($0.date, format: .dateTime.hour(.defaultDigits(amPM: .omitted)).minute()) }
             }
         }
         .font(.system(size: 12, weight: .semibold)).monospacedDigit().fixedSize()

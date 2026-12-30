@@ -52,7 +52,6 @@ final class PanelController {
     let panel: NSPanel
     private var pending: Task<Void, Never>?
     private var shrinking: Task<Void, Never>?
-    private var settling: Task<Void, Never>?
     private var reading: Task<Void, Never>?
     private var previousPage: Page?
     private var menuShowing = false
@@ -98,7 +97,6 @@ final class PanelController {
         shrinking?.cancel()
         if panel.frame != model.frame { panel.setFrame(model.frame, display: true) }
         if !panel.isVisible { panel.orderFrontRegardless() }
-        settle()
     }
 
     func move(to placement: Placement) {
@@ -107,23 +105,29 @@ final class PanelController {
         if model.expanded { leave() }
     }
 
-    private static let duration = 0.3
+    private static let duration = 0.42
 
     private var animation: Animation? {
-        NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? nil
-            : .timingCurve(0.2, 0.9, 0.25, 1, duration: Self.duration)
+        NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? nil : .spring(response: 0.36, dampingFraction: 0.92)
     }
 
-    /// AppKit takes the shadow from the drawn shape once, so hide it while that shape is moving.
-    private func settle() {
-        settling?.cancel()
-        panel.hasShadow = false
-        guard !model.placement.attached else { return }
-        settling = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: UInt64((Self.duration + 0.03) * 1_000_000_000))
+    /// Give the window room for both shapes before anything moves, then trim it to the new shape at the end.
+    /// Resizing it together with the animation made the pill jump to the middle of the larger window first.
+    private func morph(expanded: Bool, page: Page) {
+        shrinking?.cancel()
+        let room = panel.frame.union(model.frame(expanded: expanded, page: page))
+        if panel.frame != room {
+            panel.setFrame(room, display: true)
+            panel.contentView?.layoutSubtreeIfNeeded()
+        }
+        withAnimation(animation) {
+            model.expanded = expanded
+            model.page = page
+        }
+        shrinking = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(Self.duration * 1_000_000_000))
             guard let self, !Task.isCancelled else { return }
-            panel.hasShadow = true
-            panel.invalidateShadow()
+            layout()
         }
     }
 
@@ -136,7 +140,7 @@ final class PanelController {
         }
     }
 
-    private var inside: Bool { panel.frame.contains(NSEvent.mouseLocation) }
+    private var inside: Bool { model.frame.contains(NSEvent.mouseLocation) }
 
     func enter() {
         guard !menuShowing else { return }
@@ -153,13 +157,10 @@ final class PanelController {
 
     func show(_ page: Page? = nil) {
         pending?.cancel()
-        if model.expanded, let page { turn(to: page) }
-        else if !model.expanded {
-            model.page = page ?? .overview
-            withAnimation(animation) { model.expanded = true }
-            layout()
+        if !model.expanded {
+            morph(expanded: true, page: page ?? .overview)
             watchLimits()
-        }
+        } else if let page { turn(to: page) }
         if !inside { leave(delay: 4) }
     }
 
@@ -167,15 +168,15 @@ final class PanelController {
         pending?.cancel()
         guard model.expanded else { return }
         model.pinned = false
-        shrink { model.expanded = false }
+        morph(expanded: false, page: model.page)
     }
 
     /// Reread while the panel is open or the pill shows the limits. Otherwise nothing runs.
     private func watchLimits() {
         reading?.cancel()
         reading = Task { [weak self] in
-            while !Task.isCancelled, let model = self?.model, model.preferences.shows(.codex),
-                  model.expanded || self?.settings != nil || model.preferences.pin(of: .codex) != nil {
+            while !Task.isCancelled, let model = self?.model, (model.expanded || self?.settings != nil) && model.preferences.shows(.codex)
+                    || model.preferences.pin(of: .codex) != nil {
                 let limits = await Task.detached(priority: .utility) { CodexLimits.read() }.value
                 guard !Task.isCancelled else { return }
                 model.show(limits)
@@ -185,24 +186,7 @@ final class PanelController {
     }
 
     private func turn(to page: Page) {
-        if page.height < model.page.height { shrink { model.page = page } }
-        else {
-            withAnimation(animation) { model.page = page }
-            layout()
-        }
-    }
-
-    /// Shrink the actual hit area once the animation has finished.
-    private func shrink(_ change: () -> Void) {
-        settling?.cancel()
-        panel.hasShadow = false
-        withAnimation(animation, change)
-        shrinking?.cancel()
-        shrinking = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: UInt64(Self.duration * 1_000_000_000))
-            guard let self, !Task.isCancelled else { return }
-            layout()
-        }
+        if page != model.page { morph(expanded: true, page: page) }
     }
 
     func dragIn() {
@@ -228,6 +212,23 @@ final class PanelController {
         let item = menu.addItem(withTitle: "Open on Hover", action: #selector(toggleHover), keyEquivalent: "")
         item.target = self
         item.state = model.preferences.hover ? .on : .off
+        for (title, widget) in [("Show Time", Widget.clock), ("Show Battery", .battery)] {
+            let choice = menu.addItem(withTitle: title, action: #selector(toggleInPill), keyEquivalent: "")
+            choice.target = self
+            choice.representedObject = widget.rawValue
+            choice.state = model.preferences[inPill: widget] ? .on : .off
+        }
+        menu.addItem(.separator())
+        for side in [Side.left, .right] {
+            let pins = NSMenu()
+            for widget in [nil] + model.preferences.order.map(Optional.some) {
+                let choice = pins.addItem(withTitle: widget?.name ?? "Nothing", action: #selector(pin), keyEquivalent: "")
+                choice.target = self
+                choice.representedObject = [side.rawValue, widget?.rawValue ?? ""]
+                choice.state = model.preferences.pinned(side) == widget ? .on : .off
+            }
+            menu.addItem(withTitle: "Pin \(side.rawValue.capitalized)", action: nil, keyEquivalent: "").submenu = pins
+        }
         menu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: "").target = self
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit Cast Notch", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
@@ -235,6 +236,16 @@ final class PanelController {
         NSMenu.popUpContextMenu(menu, with: event, for: view)
         menuShowing = false
         leave()
+    }
+
+    @objc private func toggleInPill(_ item: NSMenuItem) {
+        guard let widget = (item.representedObject as? String).flatMap(Widget.init) else { return }
+        model.preferences[inPill: widget].toggle()
+    }
+
+    @objc private func pin(_ item: NSMenuItem) {
+        guard let choice = item.representedObject as? [String], let side = Side(rawValue: choice[0]) else { return }
+        model.preferences.pin(Widget(rawValue: choice[1]), at: side)
     }
 
     @objc private func toggleHover() { model.preferences.hover.toggle() }
@@ -250,5 +261,6 @@ final class PanelController {
         watchLimits()
         NSApp.activate(ignoringOtherApps: true)
         settings?.makeKeyAndOrderFront(nil)
+        settings?.makeFirstResponder(nil)
     }
 }

@@ -25,6 +25,7 @@ struct Overview: View {
         case .codex: if let limits = model.limits { LimitsCard(limits: limits) }
         case .battery: if let battery = model.battery { BatteryCard(battery: battery) }
         case .activity: ActivityCard(history: model.history)
+        case .clock: ClockCard()
         }
     }
 }
@@ -151,6 +152,23 @@ private struct BatteryCard: View {
         guard let minutes = battery.minutes else { return state }
         let time = String(format: "%d:%02d", minutes / 60, minutes % 60)
         return battery.charging ? "\(time) to full" : "\(time) left"
+    }
+}
+
+private struct ClockCard: View {
+    var body: some View {
+        Card(title: "Clock") {
+            TimelineView(.everyMinute) { now in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(now.date, format: .dateTime.hour(.defaultDigits(amPM: .omitted)).minute())
+                        .font(.system(size: 38, weight: .semibold)).monospacedDigit().tracking(-1)
+                    Text(now.date, format: .dateTime.weekday(.wide)).foregroundStyle(Color.muted)
+                    Text(now.date, format: .dateTime.day().month(.wide)).foregroundStyle(Color.muted)
+                }
+                .lineLimit(1).fixedSize()
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            }
+        }
     }
 }
 
