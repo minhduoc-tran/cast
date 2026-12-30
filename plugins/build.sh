@@ -30,7 +30,8 @@ out=$bundle
 mkdir -p "$out"
 version=$(info CFBundleShortVersionString)
 id=$(info CFBundleIdentifier)
-package="Cast-${name// /-}-$version-arm64"
+title="Cast ${name#Cast }"
+package="${title// /-}-$version-arm64"
 ditto -c -k --keepParent "$app" "$out/$package.zip"
 pkgbuild --analyze --root "$tmp/root" "$tmp/components.plist"
 /usr/libexec/PlistBuddy -c 'Add :0:BundleIsRelocatable bool false' "$tmp/components.plist"
@@ -38,7 +39,7 @@ pkgbuild --root "$tmp/root" --ownership preserve --component-plist "$tmp/compone
     --install-location "/Applications/Cast Plugins" "$tmp/plugin.pkg"
 cat > "$tmp/distribution.xml" <<XML
 <installer-gui-script minSpecVersion="2">
-  <title>Cast $name $version</title>
+  <title>$title $version</title>
   <domains enable_anywhere="false" enable_currentUserHome="true" enable_localSystem="false"/>
   <options customize="never" require-scripts="false" hostArchitectures="arm64"/>
   <allowed-os-versions><os-version min="13.0"/></allowed-os-versions>

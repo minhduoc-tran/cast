@@ -53,6 +53,12 @@ JSON, paste cURL and run saved requests with response checks. Search for
 **API Client** and press Enter to install. Use **Open API Project** to link
 a source folder.
 
+[Cast Notch](plugins/notch/README.md) adds a focus timer, file shelf, battery
+and Codex limits to the MacBook notch. Search for **Notch**, install the
+extension and open it. Hover or click to expand it, and use the gear to choose
+what it shows. On a display without a notch, use the small pill below the menu
+bar.
+
 Type `@extensions` to list extensions, or manage them in Settings →
 Extensions. When Cast ships a newer version of an installed extension, click
 **Update** there: Cast quits the extension and replaces it, keeping its saved

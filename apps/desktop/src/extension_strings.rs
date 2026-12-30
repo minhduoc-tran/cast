@@ -11,6 +11,7 @@ pub struct ExtensionStrings {
     pub kill_process_description: &'static str,
     pub api_client_description: &'static str,
     pub image_editor_description: &'static str,
+    pub notch_description: &'static str,
     pub not_installed: &'static str,
     pub installed: &'static str,
     pub open: &'static str,
@@ -44,6 +45,7 @@ impl ExtensionStrings {
             Some("kill-process") => self.kill_process_description,
             Some("api-client") => self.api_client_description,
             Some("image-editor") => self.image_editor_description,
+            Some("notch") => self.notch_description,
             _ => "",
         }
     }
@@ -57,6 +59,7 @@ const VIETNAMESE: ExtensionStrings = ExtensionStrings {
     kill_process_description: "Tìm ứng dụng hoặc tiến trình đang ngốn CPU, RAM rồi thoát hoặc buộc thoát nó.",
     api_client_description: "Quản lý và kiểm thử HTTP, GraphQL, gRPC và WebSocket theo dự án và môi trường.",
     image_editor_description: "Vẽ, ghi chú, che thông tin, cắt và thêm nền cho ảnh chụp màn hình hoặc ảnh có sẵn.",
+    notch_description: "Hẹn giờ tập trung, giữ tệp, xem pin và limit Codex trên tai thỏ hoặc viên thuốc đầu màn hình.",
     not_installed: "Chưa cài",
     installed: "Đã cài",
     open: "Mở",
@@ -82,6 +85,7 @@ const ENGLISH: ExtensionStrings = ExtensionStrings {
     kill_process_description: "Find the app or background process using the most CPU or memory, then quit or force quit it.",
     api_client_description: "Organize HTTP, GraphQL, gRPC and WebSocket requests by project and environment.",
     image_editor_description: "Draw on, annotate, redact and crop a screenshot or image, and put it on a background.",
+    notch_description: "Focus timer, file shelf, battery and Codex limits at the notch, or in a pill at the top of the screen.",
     not_installed: "Not installed",
     installed: "Installed",
     open: "Open",

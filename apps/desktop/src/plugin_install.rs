@@ -242,6 +242,25 @@ mod tests {
     }
 
     #[test]
+    fn notch_install_exposes_timer_shelf_and_quit() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path().join("Cast Plugins");
+        let notch = CATALOG.iter().copied().find(|offer| offer.name == "Cast Notch").unwrap();
+        let mut engine = SearchEngine::new(vec![]);
+        engine.set_plugin_catalog(CATALOG);
+        assert_eq!(engine.search("notch", 1, En), [SearchHit::InstallPlugin(notch)]);
+        install(notch, &dir).unwrap();
+        engine.refresh_plugin(&dir, notch);
+        for (query, id) in [
+            ("notch focus timer", "focus"),
+            ("notch file shelf", "shelf"),
+            ("quit cast notch", "quit"),
+        ] {
+            assert!(matches!(&engine.search(query, 1, En)[..], [SearchHit::Plugin(cmd)] if cmd.id == id));
+        }
+    }
+
+    #[test]
     fn api_client_install_exposes_the_four_protocols() {
         let root = tempfile::tempdir().unwrap();
         let dir = root.path().join("Cast Plugins");

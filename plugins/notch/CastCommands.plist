@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+    <key>focus</key><string>Notch Focus Timer</string>
+    <key>shelf</key><string>Notch File Shelf</string>
+    <key>quit</key><string>Quit Cast Notch</string>
+</dict></plist>
