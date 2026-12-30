@@ -23,7 +23,17 @@ enum EditorMenu {
                      ("Cut", #selector(NSText.cut(_:)), "x", .command), ("Copy", #selector(App.copy(_:)), "c", .command),
                      ("Paste", #selector(App.paste(_:)), "v", .command), ("Select All", #selector(NSText.selectAll(_:)), "a", .command),
                      ("Duplicate", #selector(App.menuDuplicate), "d", .command), nil,
+                     ("Copy Style", #selector(App.menuCopyStyle), "c", [.command, .option]),
+                     ("Paste Style", #selector(App.menuPasteStyle), "v", [.command, .option]), nil,
                      ("Rotate Left", #selector(App.menuTurnLeft), "[", .command), ("Rotate Right", #selector(App.menuTurnRight), "]", .command)])
+        let arrange = NSMenu(title: "Arrange")
+        arrange.addLayers()
+        arrange.addItem(.separator())
+        arrange.addGroups()
+        arrange.addItem(.separator())
+        arrange.addAlign()
+        arrange.addFlip()
+        main.addItem(withTitle: "Arrange", action: nil, keyEquivalent: "").submenu = arrange
         add("View", [("Zoom In", #selector(App.menuZoomIn), "=", .command), ("Zoom Out", #selector(App.menuZoomOut), "-", .command),
                      ("Zoom to Fit", #selector(App.menuZoomFit), "0", .command), nil,
                      ("Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control])])
@@ -55,6 +65,7 @@ extension ImageEditorApp: NSMenuItemValidation {
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         if model.isDragging { return false }
         let free = window?.attachedSheet == nil
+        if let can = canArrange(item) { return can && free && typing == nil && model.tool != .crop }
         switch item.action {
         case #selector(menuShortcuts), #selector(menuCapture), #selector(menuOpen), #selector(menuLatest), #selector(paste(_:)): return free
         case #selector(menuUndo): return free && (typing != nil || model.canUndo || model.tool == .crop)
@@ -99,6 +110,7 @@ extension ImageEditorApp: NSMenuItemValidation {
             model.applyCrop()
         case 53:
             if model.tool == .crop { model.cancelCrop() }
+            else if model.entered != nil { model.leaveGroup() }
             else if !model.selectedIDs.isEmpty { model.selection = nil }
             else { model.choose(.select) }
         case 51, 117: model.deleteSelected()
@@ -107,9 +119,14 @@ extension ImageEditorApp: NSMenuItemValidation {
         case 125: nudge(0, step)
         case 126: nudge(0, -step)
         default:
-            guard let item = keys.match(input) else { return false }
+            guard let item = keys.match(input) else {
+                guard let level = Int(input), 1...5 ~= level, !model.styledKinds.isEmpty else { return false }
+                model.setLevel(level - 1)
+                return true
+            }
             if !event.isARepeat {
-                if let tool = item.tool { model.choose(tool) } else { model.toggleToolLock() }
+                if let trait = item.trait { model.step(trait, back: event.modifierFlags.contains(.shift)) }
+                else if let tool = item.tool { model.choose(tool) } else { model.toggleToolLock() }
             }
         }
         return true

@@ -39,6 +39,7 @@ enum Kind: String, CaseIterable {
     var isLine: Bool { self == .line || self == .arrow }
     var isShape: Bool { self == .rectangle || self == .diamond || self == .ellipse }
     var canFill: Bool { isShape || self == .text }
+    var canRound: Bool { self == .rectangle || self == .diamond }
     var canDash: Bool { isShape || isLine }
     var canSketch: Bool { canDash || self == .text }
     var hasStyle: Bool { self != .pixelate && self != .spotlight }
@@ -67,20 +68,28 @@ struct Annotation: Identifiable, Equatable {
     var size: CGFloat
     /// Clockwise radians around the center of the unrotated bounds.
     var angle: CGFloat = 0
-    var filled = false
-    /// Filled with slanted lines instead of a flat color.
-    var hatched = false
-    /// Drawn as if by hand.
-    var sketch = false
+    var fill = Fill.none
+    var sloppiness = Sloppiness.exact
     var dash = Dash.solid
+    /// Round instead of sharp corners.
+    var round = false
+    var opacity: CGFloat = 1
     /// How far the middle of a line is pulled aside.
     var bend: CGPoint?
     var text = ""
     var number = 0
     /// What the two ends of a line are tied to.
     var links: [Link?] = [nil, nil]
+    /// The groups it is in, the innermost first.
+    var groups: [UUID] = []
     /// Cropped away. Kept, because a wider crop brings it back.
     var hidden = false
+
+    var filled: Bool { fill != .none }
+    /// Drawn as if by hand.
+    var sketch: Bool { sloppiness != .exact }
+    /// The closest of the five sizes.
+    var level: Int { kind.sizes.enumerated().min { abs($0.element - size) < abs($1.element - size) }!.offset }
 
     func bounds(unit: CGFloat) -> CGRect {
         switch kind {
@@ -100,6 +109,14 @@ struct Annotation: Identifiable, Equatable {
             if bend != nil { include(middle) }
             return CGRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0)
         }
+    }
+
+    /// All that its strokes may touch, generously.
+    func reach(unit: CGFloat) -> CGRect {
+        var box = bounds(unit: unit)
+        if bend != nil { box = box.union(CGRect(origin: control, size: .zero)) }
+        let slack = max(box.width, box.height) * 0.06 + (size * 5 + 16) * unit
+        return box.insetBy(dx: -slack, dy: -slack)
     }
 
     // MARK: Text
@@ -154,14 +171,28 @@ struct Annotation: Identifiable, Equatable {
         return kind == .diamond ? Link.sides.map { box.at(boxHandles[$0]) } : [0, 2, 4, 6].map { box.at(boxHandles[$0]) }
     }
 
+    /// How far from a corner its rounding starts.
+    func rounding(unit: CGFloat) -> CGFloat {
+        guard round && kind.canRound else { return 0 }
+        let box = bounds(unit: unit)
+        let side = kind == .diamond ? hypot(box.width, box.height) / 2 : min(box.width, box.height)
+        return min(side / 4, (kind == .diamond ? 20 : 32) * unit)
+    }
+    /// How far rounding takes the tips of a diamond back, for the lines tied to them.
+    func tipInset(unit: CGFloat) -> CGSize {
+        let box = bounds(unit: unit), edge = hypot(box.width, box.height)
+        guard kind == .diamond, edge > 0 else { return .zero }
+        let part = rounding(unit: unit) / edge / 2
+        return CGSize(width: box.width * part, height: box.height * part)
+    }
+
     /// The outline to stroke, or to fill for an arrow.
     func path(unit: CGFloat) -> CGPath {
         let path = CGMutablePath()
         switch kind {
         case .ellipse: path.addEllipse(in: bounds(unit: unit))
         case .diamond:
-            path.addLines(between: corners)
-            path.closeSubpath()
+            path.addRounded(corners, cut: rounding(unit: unit))
         case .arrow where isSolidArrow: addArrow(to: path, width: size * unit)
         case .line, .arrow:
             path.move(to: points[0])
@@ -179,7 +210,7 @@ struct Annotation: Identifiable, Equatable {
             path.addLine(to: points.last!)
         default:
             let rect = bounds(unit: unit)
-            let corner = min(size * unit * (kind == .rectangle ? 1 : 0), rect.width / 2, rect.height / 2)
+            let corner = rounding(unit: unit)
             path.addRoundedRect(in: rect, cornerWidth: corner, cornerHeight: corner)
         }
         return path
@@ -220,5 +251,30 @@ struct Annotation: Identifiable, Equatable {
         if (isSolidArrow || (kind.isShape && (filled || loose))) && outline.contains(point) { return true }
         let width = max(isSolidArrow ? 0 : size * unit, slop * 2)
         return outline.copy(strokingWithWidth: width, lineCap: .round, lineJoin: .round, miterLimit: 1).contains(point)
+    }
+}
+
+extension CGMutablePath {
+    /// A closed outline whose corners are cut and bridged by a curve.
+    func addRounded(_ corners: [CGPoint], cut: CGFloat) {
+        guard cut > 0 else {
+            addLines(between: corners)
+            return closeSubpath()
+        }
+        for (i, corner) in corners.enumerated() {
+            let last = corners[(i + corners.count - 1) % corners.count], next = corners[(i + 1) % corners.count]
+            let from = corner.stepped(cut, toward: last)
+            if i == 0 { move(to: from) } else { addLine(to: from) }
+            addQuadCurve(to: corner.stepped(cut, toward: next), control: corner)
+        }
+        closeSubpath()
+    }
+}
+
+extension CGPoint {
+    /// A distance along the way to another point.
+    func stepped(_ distance: CGFloat, toward p: CGPoint) -> CGPoint {
+        let length = hypot(p.x - x, p.y - y)
+        return length > 0 ? toward(p, min(distance / length, 1)) : self
     }
 }

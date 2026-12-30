@@ -3,20 +3,24 @@ import SwiftUI
 /// File details and the viewport controls stay anchored as the selection changes.
 struct StyleBar: View {
     @ObservedObject var model: EditorModel
+    static let side: CGFloat = 173
 
     var body: some View {
         HStack(spacing: 0) {
-            if let state = model.state { fileInfo(state) }
-            Spacer(minLength: 0)
-            if !model.selectedIDs.isEmpty && model.cropDraft == nil {
-                BarButton(symbol: "plus.square.on.square", help: "Duplicate", key: "⌘D", action: model.duplicateSelected)
-                BarButton(symbol: "trash", help: "Delete", key: "⌫", action: model.deleteSelected)
-                Rule().padding(.horizontal, 7)
+            // The same room on both sides keeps the controls in the middle.
+            Group { if let state = model.state { fileInfo(state) } }.frame(width: Self.side, alignment: .leading)
+            controls.frame(maxWidth: .infinity)
+            HStack(spacing: 0) {
+                if !model.selectedIDs.isEmpty && model.cropDraft == nil {
+                    BarButton(symbol: "plus.square.on.square", help: "Duplicate", key: "⌘D", action: model.duplicateSelected)
+                    BarButton(symbol: "trash", help: "Delete", key: "⌫", action: model.deleteSelected)
+                    Rule().padding(.horizontal, 5)
+                }
+                zoom
             }
-            zoom
+            .frame(width: Self.side, alignment: .trailing)
         }
         .padding(.horizontal, 20)
-        .overlay { controls.fixedSize() }
         .padding(.bottom, 4)
     }
 
@@ -28,7 +32,7 @@ struct StyleBar: View {
             Text(verbatim: "\(Int(size.width)) × \(Int(size.height)) px")
                 .font(.system(size: 11).monospacedDigit()).foregroundStyle(.secondary)
         }
-        .frame(maxWidth: 174, alignment: .leading)
+        .padding(.trailing, 12)
         .editorTip(state.picture.name)
     }
 
@@ -58,8 +62,6 @@ struct StyleBar: View {
     @ViewBuilder private var controls: some View {
         if let draft = model.cropDraft {
             HStack(spacing: 8) { crop(draft) }.font(.system(size: 12, weight: .medium))
-        } else if model.selectedIDs.count > 1 {
-            hint("\(model.selectedIDs.count) selected   ·   ⇧ click to add or remove")
         } else if model.tool == .erase {
             let empty = model.state?.annotations.isEmpty != false
             HStack(spacing: 8) {
@@ -70,8 +72,15 @@ struct StyleBar: View {
                     .disabled(empty).opacity(empty ? 0.4 : 1).editorTip("Erase all drawings")
             }
             .font(.system(size: 12, weight: .medium))
-        } else if let kind = model.styledKind {
-            StyleControls(model: model, kind: kind)
+        } else if !model.styledKinds.isEmpty {
+            ViewThatFits(in: .horizontal) {
+                StyleControls(model: model, shortcuts: model.shortcuts, kinds: model.styledKinds, compact: false)
+                StyleControls(model: model, shortcuts: model.shortcuts, kinds: model.styledKinds, compact: true)
+            }
+        } else if model.selectedIDs.count > 1 {
+            let units = model.selectedUnits.count
+            hint(units == 1 ? "Group of \(model.selectedIDs.count)   ·   double-click to edit inside   ·   ⇧⌘G ungroup"
+                : "\(units) selected   ·   ⇧ click to add or remove   ·   ⌘G group")
         } else if let mark = model.selected {
             let pixelate = mark.kind == .pixelate
             hint(pixelate ? "Pixelated area" : "Spotlight")

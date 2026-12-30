@@ -46,6 +46,11 @@ struct RotationHandle {
     let foot, knob, pivot: CGPoint
     let heading: CGFloat
 
+    func moved(by d: CGSize) -> RotationHandle {
+        let move = CGAffineTransform(translationX: d.width, y: d.height)
+        return RotationHandle(foot: foot.applying(move), knob: knob.applying(move), pivot: pivot.applying(move), heading: heading)
+    }
+
     func turned(by delta: CGFloat) -> RotationHandle {
         let turn = CGAffineTransform(rotating: delta, around: pivot)
         return RotationHandle(foot: foot.applying(turn), knob: knob.applying(turn), pivot: pivot, heading: heading + delta)
@@ -57,27 +62,41 @@ struct RotationDrag {
     let start: CGPoint
     let originals: [UUID: Annotation]
     var delta: CGFloat = 0
+    /// How far the turned drawing had to give way to stay inside, in picture pixels.
+    var shift = CGSize.zero
 
-    mutating func turn(to point: CGPoint, snap: Bool) {
+    /// Whether it is held at one of the marked angles.
+    var snapped = false
+
+    /// `even` (Shift) turns in steps of 15°. Otherwise it is only drawn to every 45° when close, unless `free` (⌘).
+    mutating func turn(to point: CGPoint, even: Bool, free: Bool = false) {
         let pivot = handle.pivot
         guard hypot(point.x - pivot.x, point.y - pivot.y) > 2 else { return }
         let difference = atan2(point.y - pivot.y, point.x - pivot.x) - atan2(start.y - pivot.y, start.x - pivot.x)
-        let step = CGFloat.pi / 12
-        let angle = snap ? ((handle.heading + difference) / step).rounded() * step - handle.heading : difference
+        let step = CGFloat.pi / (even ? 12 : 4), heading = handle.heading + difference
+        let mark = (heading / step).rounded() * step
+        snapped = even || (!free && abs(heading - mark) < 4 * .pi / 180)
+        let angle = snapped ? mark - handle.heading : difference
         delta = angle.remainder(dividingBy: 2 * .pi)
     }
 
-    func apply(to state: inout EditState, around pivot: CGPoint) {
-        for i in state.annotations.indices {
-            guard let original = originals[state.annotations[i].id] else { continue }
-            state.annotations[i] = original.rotated(by: delta, around: pivot, unit: state.picture.unit)
-        }
+    /// Always from the start of the drag, so a drawing pushed in at one angle returns to its place at the next.
+    mutating func apply(to state: EditState, around pivot: CGPoint) -> EditState {
+        let turned = originals.mapValues { $0.rotated(by: delta, around: pivot, unit: state.picture.unit) }
+        shift = state.allowed(.zero, for: Array(turned.values))
+        var next = state
+        next.moveGroup(turned, by: shift)
+        return next
     }
 }
 
 extension CanvasView {
     func rotationHandle() -> RotationHandle? {
-        if case .rotate(let rotation) = drag { return rotation.handle.turned(by: rotation.delta) }
+        if case .rotate(let rotation) = drag {
+            let scale = viewport?.scale ?? 1
+            return rotation.handle.turned(by: rotation.delta)
+                .moved(by: CGSize(width: rotation.shift.width * scale, height: rotation.shift.height * scale))
+        }
         guard !model.selectedIDs.isEmpty, let state = model.state, field == nil else { return nil }
         let unit = state.picture.unit
         var box = CGRect.null, angle: CGFloat = 0
@@ -135,7 +154,7 @@ extension CanvasView {
                                    CGPoint(x: knob.x + 3.3, y: knob.y - 3.4),
                                    CGPoint(x: knob.x + 0.4, y: knob.y - 3.4)])
         context.strokePath()
-        if case .rotate = drag {
+        if case .rotate(let rotation) = drag {
             let degrees = (Int((grip.heading * 180 / .pi).rounded()) % 360 + 360) % 360
             let text = NSAttributedString(string: "\(degrees)°", attributes: [
                 .font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium), .foregroundColor: NSColor.white,
@@ -143,7 +162,7 @@ extension CanvasView {
             let x = knob.x + 66 > bounds.width ? knob.x - 62 : knob.x + 16
             let origin = CGPoint(x: min(max(x, 4), bounds.width - 50), y: min(max(knob.y - 11, 4), bounds.height - 26))
             let badge = CGRect(origin: origin, size: CGSize(width: 46, height: 22))
-            context.setFillColor(gray: 0.1, alpha: 0.86)
+            context.setFillColor(rotation.snapped ? accent : CGColor(gray: 0.1, alpha: 0.86))
             context.addPath(CGPath(roundedRect: badge, cornerWidth: 6, cornerHeight: 6, transform: nil))
             context.fillPath()
             text.draw(at: CGPoint(x: badge.midX - text.size().width / 2, y: badge.midY - text.size().height / 2))

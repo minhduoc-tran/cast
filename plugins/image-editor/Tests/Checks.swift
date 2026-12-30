@@ -30,7 +30,7 @@ struct Checks {
     static func near(_ a: [Int], _ b: [Int], _ slack: Int = 6) -> Bool { zip(a, b).allSatisfy { abs($0 - $1) <= slack } }
 
     @MainActor static func main() {
-        frame(); crop(); turning(); drawing(); resizing(); output(); history(); mouse(); sources(); editorControls(); rotation()
+        frame(); crop(); turning(); drawing(); resizing(); output(); history(); mouse(); sources(); editorControls(); rotation(); boundary(); arranging(); grouping(); styling()
         print("Image Editor checks passed")
     }
 
@@ -108,10 +108,10 @@ struct Checks {
         }
         // Every look of every shape draws, the same each time, and only near its outline.
         for kind in Kind.allCases where kind.canDash {
-            for sketch in [false, true] {
+            for sketch in Sloppiness.allCases {
                 for dash in Dash.allCases {
                     for bend in [nil, CGPoint(x: 0, y: 30)] where bend == nil || kind.isLine {
-                        var item = Annotation(kind: kind, points: [a, b], ink: red, size: 4, filled: kind.isShape, hatched: true, sketch: sketch, dash: dash)
+                        var item = Annotation(kind: kind, points: [a, b], ink: red, size: 4, fill: kind.fill(.cross), sloppiness: sketch, dash: dash, round: sketch != .sketched)
                         item.bend = bend
                         let one = render([item]), two = render([item])
                         expect(one.dataProvider!.data! as Data == two.dataProvider!.data! as Data, "\(kind) \(dash) wobbles the same way every time")
@@ -211,6 +211,452 @@ struct Checks {
         return EditorModel(defaults: defaults)
     }
 
+    /// Nothing can be dragged, drawn or pushed off to where it doesn't show.
+    @MainActor static func boundary() {
+        let model = newModel()
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 560), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let view = CanvasView(model: model)
+        window.contentView = view
+        model.load(sample())
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x, y: y) }
+        func drag(_ points: [CGPoint]) {
+            for (i, point) in ([points[0]] + points.dropFirst() + [points.last!]).enumerated() {
+                let type: NSEvent.EventType = i == 0 ? .leftMouseDown : i == points.count ? .leftMouseUp : .leftMouseDragged
+                let event = NSEvent.mouseEvent(with: type, location: view.convert(view.viewPoint(point), to: nil), modifierFlags: [], timestamp: 0,
+                                               windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+                if i == 0 { view.mouseDown(with: event) } else if i == points.count { view.mouseUp(with: event) } else { view.mouseDragged(with: event) }
+            }
+        }
+        func inside(_ area: CGRect) -> Bool {
+            model.state!.annotations.allSatisfy { area.insetBy(dx: -0.01, dy: -0.01).contains($0.pictureBounds(unit: 1)) }
+        }
+        func start(_ marks: [Annotation]) {
+            model.edit { $0.annotations = marks }
+            model.choose(.select)
+            model.selectedIDs = Set(marks.map(\.id))
+        }
+        let picture = model.state!.picture.bounds
+        let mask = Annotation(kind: .pixelate, points: [p(100, 60), p(180, 100)], ink: Ink(0), size: 10)
+        let box = Annotation(kind: .rectangle, points: [p(220, 60), p(300, 100)], ink: Ink(0xff0000), size: 2, fill: .solid)
+
+        start([mask])
+        drag([p(140, 80), p(-100, 80), p(-150, -90)])
+        expect(model.selected!.bounds(unit: 1) == CGRect(x: 0, y: 0, width: 80, height: 40), "a pixelated area stops at the corner of the picture, at its full size")
+        model.undo()
+        expect(model.state!.annotations == [mask], "as one step")
+        start([mask])
+        drag([p(180, 100), p(700, 500)])
+        expect(model.selected!.bounds(unit: 1) == CGRect(x: 100, y: 60, width: 300, height: 140), "resizing stops at the edge")
+        start([mask, box])
+        drag([p(260, 80), p(700, 80)])
+        let pair = model.state!.annotations
+        expect(inside(picture) && pair[1].bounds(unit: 1).minX - pair[0].bounds(unit: 1).minX == 120, "a group stops together and keeps its layout")
+        var turned = box
+        turned.angle = .pi / 2
+        start([turned])
+        drag([p(260, 80), p(260, -300)])
+        expect(inside(picture) && abs(model.selected!.pictureBounds(unit: 1).minY) < 0.01, "a rotated one by what shows of it")
+
+        start([box])
+        for _ in 0..<60 { model.nudgeSelection(by: CGSize(width: 10, height: 0)) }
+        expect(model.selected!.bounds(unit: 1).maxX == 400, "arrow keys stop too")
+        let still = model.state!
+        model.nudgeSelection(by: CGSize(width: 10, height: 0))
+        expect(model.state == still, "and then change nothing")
+        model.duplicateSelected()
+        let twins = model.state!.annotations
+        expect(inside(picture) && twins.count == 2 && twins[1].points[0].x == twins[0].points[0].x - 16, "a duplicate at the edge goes the other way")
+        var lost = mask
+        lost.points = mask.points.map { p($0.x - 300, $0.y) }
+        start([lost])
+        model.nudgeSelection(by: CGSize(width: 1, height: 0))
+        expect(inside(picture), "one that was already lost comes back")
+
+        for kind in [Kind.rectangle, .arrow, .pixelate, .pen] {
+            start([])
+            model.choose(.draw(kind))
+            drag([p(-30, 20), p(100, 80), p(500, 90), p(520, 150), p(560, 300)])
+            expect(model.state!.annotations.count == 1 && inside(picture), "drawing a \(kind) stays on the picture")
+        }
+        start([])
+        model.choose(.draw(.pen))
+        drag([p(-30, 20)])
+        expect(model.state!.annotations.isEmpty, "a click beside the picture leaves no dot")
+        model.choose(.draw(.number))
+        drag([p(-30, 20)])
+        expect(model.state!.annotations.count == 1 && inside(picture), "a number lands on the picture")
+
+        model.edit { $0.setBackdrop(.color(Ink(0x3366ff))) }
+        let scene = Scene(model.state!)
+        let canvas = CGRect(x: -scene.offset.width, y: -scene.offset.height, width: scene.canvas.width, height: scene.canvas.height)
+        start([mask])
+        drag([p(140, 80), p(-300, 80)])
+        expect(model.selected!.bounds(unit: 1).minX == 0, "on a backdrop, a pixelated area still keeps to the picture")
+        start([box])
+        drag([p(260, 80), p(-300, 80)])
+        expect(abs(model.selected!.bounds(unit: 1).minX - canvas.minX) < 0.01 && canvas.minX < 0, "a drawing may lie on the backdrop, not beyond it")
+    }
+
+    @MainActor static func arranging() {
+        let model = newModel()
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 560), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let view = CanvasView(model: model)
+        window.contentView = view
+        model.load(sample())
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x, y: y) }
+        func event(_ type: NSEvent.EventType, _ spot: CGPoint) -> NSEvent {
+            NSEvent.mouseEvent(with: type, location: view.convert(spot, to: nil), modifierFlags: [], timestamp: 0,
+                               windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+        }
+        func box(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ kind: Kind = .rectangle) -> Annotation {
+            Annotation(kind: kind, points: [p(x, y), p(x + w, y + h)], ink: Ink(0xff0000), size: 2, fill: kind.fill(.solid))
+        }
+        func same(_ a: CGPoint, _ b: CGPoint) -> Bool { hypot(a.x - b.x, a.y - b.y) < 0.001 }
+
+        // Turning a long box in a corner: inside at every step, not only at the end.
+        for kind in [Kind.rectangle, .pixelate] {
+            let long = box(300, 170, 100, 30, kind)
+            model.edit { $0.annotations = [long] }
+            model.selection = long.id
+            let handle = view.rotationHandle()!
+            view.mouseDown(with: event(.leftMouseDown, handle.knob))
+            for degrees in stride(from: CGFloat(5), through: 90, by: 5) {
+                view.mouseDragged(with: event(.leftMouseDragged, handle.turned(by: degrees * .pi / 180).knob))
+                let shown = model.selected!.pictureBounds(unit: 1)
+                expect(CGRect(x: 0, y: 0, width: 400, height: 200).insetBy(dx: -0.01, dy: -0.01).contains(shown), "\(kind) stays inside while it turns, at \(degrees)")
+                let grip = view.rotationHandle()!
+                expect(same(grip.pivot, view.viewPoint(model.selected!.bounds(unit: 1).center)), "the handle goes with it")
+            }
+            expect(abs(model.selected!.angle - .pi / 2) < 0.001, "and it turns as far as the mouse")
+            view.mouseDragged(with: event(.leftMouseDragged, handle.knob))
+            expect(same(model.selected!.points[0], long.points[0]), "turned back, it is where it was")
+            view.mouseUp(with: event(.leftMouseUp, handle.knob))
+        }
+
+        // Layers.
+        let a = box(20, 20, 80, 60), b = box(60, 40, 80, 60), far = box(300, 20, 40, 40), c = box(80, 60, 80, 60)
+        func order() -> [UUID] { model.state!.annotations.map(\.id) }
+        model.edit { $0.annotations = [a, b, far, c] }
+        model.selection = a.id
+        expect(!model.canMove(.backward) && !model.canMove(.back) && model.canMove(.forward), "the lowest can only rise")
+        model.move(.forward)
+        expect(order() == [b.id, a.id, far.id, c.id], "forward")
+        model.move(.forward)
+        expect(order() == [b.id, far.id, c.id, a.id] && !model.canMove(.forward), "past what it doesn't touch, to the next it does")
+        model.move(.backward)
+        expect(order() == [b.id, far.id, a.id, c.id], "backward")
+        model.move(.back)
+        expect(order() == [a.id, b.id, far.id, c.id], "to the back")
+        model.selectedIDs = [a.id, far.id]
+        model.move(.front)
+        expect(order() == [b.id, c.id, a.id, far.id], "a group rises in its own order")
+        model.undo()
+        expect(order() == [a.id, b.id, far.id, c.id], "as one step")
+
+        // Aligning.
+        model.selectedIDs = [a.id, far.id]
+        model.align(.bottom)
+        expect(model.selectedMarks.allSatisfy { $0.bounds(unit: 1).maxY == 80 } && model.selectedMarks[1].bounds(unit: 1).minX == 300, "aligned at the bottom only")
+        model.align(.left)
+        expect(model.selectedMarks.allSatisfy { $0.bounds(unit: 1).minX == 20 }, "and left")
+
+        // Mirroring, with an arrow tied between two shapes.
+        let arrow = Annotation(kind: .arrow, points: [.zero, .zero], ink: Ink(0), size: 2, bend: p(5, -20),
+                               links: [Link(target: a.id, side: 3), Link(target: far.id, side: 7)])
+        model.edit { $0.annotations = [a, far, arrow] }
+        let original = model.state!
+        model.selectedIDs = [a.id, far.id]
+        model.flip(vertical: false)
+        let mirrored = model.state!.annotations
+        expect(mirrored[0].bounds(unit: 1) == CGRect(x: 260, y: 20, width: 80, height: 60) && mirrored[1].bounds(unit: 1).minX == 20, "sides swapped")
+        expect(mirrored[2].links == [Link(target: a.id, side: 7), Link(target: far.id, side: 3)] && mirrored[2].bend == p(-5, -20), "the arrow leaves from the other side")
+        model.flip(vertical: false)
+        expect(zip(model.state!.annotations, original.annotations).allSatisfy { $0.bounds(unit: 1) == $1.bounds(unit: 1) && $0.links == $1.links }, "twice is back")
+        model.selection = a.id
+        expect(!model.canFlip && !model.canAlign, "one plain box has nothing to mirror or align")
+
+        // Style.
+        var styled = box(10, 100, 50, 40)
+        (styled.ink, styled.size, styled.fill, styled.dash) = (Ink(0x00ff00), Kind.rectangle.sizes[3], .cross, .dashed)
+        let label = Annotation(kind: .text, points: [p(100, 100)], ink: Ink(0), size: 20, text: "Hi")
+        let mask = box(200, 100, 40, 40, .pixelate)
+        model.edit { $0.annotations = [styled, label, mask, a] }
+        model.selection = styled.id
+        model.copyStyle()
+        model.selectedIDs = [label.id, mask.id, a.id]
+        model.pasteStyle()
+        let after = model.state!.annotations
+        expect(after[3].ink == styled.ink && after[3].size == styled.size && after[3].fill == .cross && after[3].dash == .dashed && after[3].points == a.points, "a shape takes all of the style, not the place")
+        expect(after[1].ink == styled.ink && after[1].size == Kind.text.sizes[3] && !after[1].filled && after[1].text == "Hi", "a text takes what it has")
+        expect(after[2] == mask, "a pixelated area has no style")
+
+        // The menu.
+        model.selection = nil
+        func titles(_ x: CGFloat, _ y: CGFloat) -> [String] {
+            view.menu(for: event(.rightMouseDown, view.viewPoint(p(x, y))))!.items.filter { !$0.isSeparatorItem }.map(\.title)
+        }
+        expect(titles(30, 120).contains("Bring to Front") && model.selection == styled.id, "a right click selects what is below it")
+        expect(titles(220, 120) == ["Duplicate", "Delete"], "a pixelated area has neither style nor layer")
+        expect(titles(104, 110).first == "Edit Text", "a text can be edited")
+        model.selectedIDs = [styled.id, a.id]
+        expect(titles(30, 120).contains("Align") && model.selectedIDs.count == 2, "inside a selection it is about all of it")
+        expect(titles(390, 190).first == "Paste Image" && model.selectedIDs.isEmpty, "beside them it is about the picture")
+
+        // Its keys work from the menu bar.
+        let app = ImageEditorApp(model: model), bar = EditorMenu.make()
+        for item in bar.items.flatMap({ $0.submenu?.items ?? [] }) where item.action.map(app.responds) == true { item.target = app }
+        func press(_ text: String, _ code: UInt16, _ flags: NSEvent.ModifierFlags) -> Bool {
+            bar.performKeyEquivalent(with: NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: 0, context: nil,
+                                                            characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: code)!)
+        }
+        model.edit { $0.annotations = [a, b, c] }
+        model.selection = a.id
+        expect(press("]", 30, [.command, .option]) && order() == [b.id, a.id, c.id], "⌥⌘] brings forward")
+        expect(press("}", 30, [.command, .shift]) && order() == [b.id, c.id, a.id], "⇧⌘] brings to the front")
+        expect(press("{", 33, [.command, .shift]) && order() == [a.id, b.id, c.id], "⇧⌘[ sends to the back")
+        let size = model.state!.picture.size
+        expect(press("]", 30, .command) && model.state!.picture.size == CGSize(width: size.height, height: size.width), "⌘] still turns the picture")
+    }
+
+    @MainActor static func styling() {
+        let red = Ink(0xff0000)
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x, y: y) }
+        func render(_ items: [Annotation]) -> CGImage { Renderer.export(EditState(picture: sample(), annotations: items))! }
+        func box(_ kind: Kind = .rectangle, _ change: (inout Annotation) -> Void = { _ in }) -> Annotation {
+            var item = Annotation(kind: kind, points: [p(220, 40), p(380, 160)], ink: red, size: 4)
+            change(&item)
+            return item
+        }
+
+        // Opacity. A box and its outline fade as one, a highlighter fades too, and text and pen.
+        let faded = render([box { $0.fill = .solid; $0.opacity = 0.5 }])
+        expect(near(pixel(faded, 300, 100), [255, 127, 127, 255]) && near(pixel(faded, 221, 100), [255, 127, 127, 255]), "no darker line where fill and stroke meet")
+        for kind in Kind.allCases where kind.hasStyle {
+            func ink(_ opacity: CGFloat) -> Int {
+                var item = Annotation(kind: kind, points: kind == .text || kind == .number ? [p(260, 90)] : [p(220, 40), p(380, 160)], ink: red, size: kind.sizes[3])
+                (item.text, item.opacity) = ("Hi", opacity)
+                let out = render([item])
+                return stride(from: 204, to: 398, by: 2).reduce(0) { n, x in n + stride(from: 2, to: 198, by: 2).reduce(0) { $0 + 255 - pixel(out, x, $1)[1] } }
+            }
+            let full = ink(1), half = ink(0.5)
+            expect(full > 0 && abs(CGFloat(half) / CGFloat(full) - 0.5) < 0.03, "\(kind) fades by half")
+        }
+
+        // Fills: more lines cover more, and none leaves the middle free.
+        func cover(_ fill: Fill) -> Int {
+            let out = render([box { $0.fill = fill }])
+            return (240..<360).reduce(0) { $0 + (pixel(out, $1, 100)[1] < 128 ? 1 : 0) }
+        }
+        let covers = Fill.allCases.map(cover)
+        expect(covers[0] == 0 && covers[1] > 0 && covers[2] > covers[1] && covers[3] == 120 && covers[2] < 120, "no fill, hatch, cross-hatch, solid: \(covers)")
+
+        // Edges.
+        for kind in [Kind.rectangle, .diamond] {
+            let tip = kind == .rectangle ? p(220, 40) : p(300, 40)
+            for sloppiness in Sloppiness.allCases {
+                let sharp = render([box(kind) { $0.sloppiness = sloppiness }]), round = render([box(kind) { $0.sloppiness = sloppiness; $0.round = true }])
+                func hit(_ out: CGImage) -> Bool { (-2...2).contains { dx in (-2...2).contains { pixel(out, Int(tip.x) + dx, Int(tip.y) + $0)[1] < 128 } } }
+                expect(hit(sharp), "\(kind) \(sloppiness): a sharp corner is there")
+                if kind == .rectangle { expect(!hit(round), "\(kind) \(sloppiness): a round one is cut") }
+            }
+        }
+        let tied = box(.diamond) { $0.round = true }
+        let touch = tied.anchor(1, unit: 1)
+        expect(tied.path(unit: 1).copy(strokingWithWidth: 5, lineCap: .round, lineJoin: .round, miterLimit: 1).contains(touch), "a line meets the round tip of a diamond")
+
+        // Sloppiness: the wilder, the farther from the exact line.
+        let straight = Annotation(kind: .line, points: [p(0, 0), p(160, 0)], ink: red, size: 2)
+        let reach = [CGFloat(1), Sloppiness.wild.gain].map { gain -> CGFloat in
+            (0..<40).reduce(0) { sum, i in
+                var sketch = Sketch(seed: UUID(uuid: (UInt8(i), 7, 3, 1, 9, 4, 2, 8, 0, 0, 0, 0, 0, 0, 0, 0)), twice: true, gain: gain)
+                sketch.line(straight.points[0], straight.points[1])
+                return sum + sketch.path.boundingBoxOfPath.height
+            }
+        }
+        expect(reach[1] > reach[0] * 1.6, "a wild line strays farther")
+
+        // The controls reach every selected drawing that has the property, in one step.
+        let model = newModel()
+        model.load(sample())
+        let shape = box(), other = box(.ellipse), label = Annotation(kind: .text, points: [p(230, 60)], ink: red, size: 26, text: "Hi"), mask = box(.pixelate)
+        model.edit { $0.annotations = [shape, other, label, mask] }
+        let start = model.state
+        model.selectedIDs = [shape.id, other.id, label.id, mask.id]
+        model.setFill(.hatch)
+        expect(model.state!.annotations.map(\.fill) == [.hatch, .hatch, .none, .none], "a text has no hatching")
+        model.undo()
+        expect(model.state == start, "one step back")
+        model.selectedIDs = [shape.id, other.id, label.id, mask.id]
+        model.setRound(true); model.setSloppiness(.wild); model.setDash(.dotted); model.setInk(Ink(0x0000ff)); model.setLevel(4)
+        let now = model.state!.annotations
+        expect(now.map(\.round) == [true, false, false, false] && now.map(\.sloppiness) == [.wild, .wild, .wild, .exact], "only where it applies")
+        expect(now.map(\.dash) == [.dotted, .dotted, .solid, .solid] && now[2].size == Kind.text.sizes[4] && now[0].size == Kind.rectangle.sizes[4], "each kind in its own size")
+        expect(now[3] == mask, "a pixelated area has no style")
+        model.selectedIDs = [shape.id]
+        model.setInk(red)
+        model.selectedIDs = [shape.id, other.id]
+        expect(model.shownInk == nil && model.shownLevel == 4, "what differs shows no choice")
+        // The fullest bar fits between the file name and the zoom in the smallest window.
+        let bar = NSHostingView(rootView: StyleControls(model: model, shortcuts: model.shortcuts, kinds: [.rectangle, .ellipse], compact: true)).fittingSize.width
+        expect(bar <= 1040 - 40 - StyleBar.side * 2, "the narrow bar fits: \(bar)")
+        // A menu tells what it was opened for.
+        var chosen = ""
+        let holder = MenuAnchor.Holder()
+        let menu = holder.menu([MenuEntry(title: "A", image: Art.image(Art.hatch), on: true) { chosen = "A" }, MenuEntry(title: "B", image: Art.image(symbol: "square.fill")) { chosen = "B" },
+                                MenuEntry(title: "C", image: nil, enabled: false) { chosen = "C" }])
+        menu.performActionForItem(at: 1)
+        expect(chosen == "B" && menu.items.map(\.state) == [.on, .off, .off] && menu.items[1].image != nil && !menu.items[2].isEnabled, "the menu chooses")
+        // One drag of the slider is one step.
+        let before = model.state
+        model.begin()
+        for value in [0.8, 0.6, 0.4] { model.setOpacity(value) }
+        model.end()
+        expect(model.state!.annotations.map(\.opacity) == [0.4, 0.4, 1, 1], "the slider fades the selection")
+        model.undo()
+        expect(model.state == before, "and undoes at once")
+        // The next drawing takes it all over.
+        model.setFill(.cross)
+        let next = model.make(.rectangle, at: p(0, 0)), words = model.make(.text, at: p(0, 0)), dot = model.make(.pixelate, at: p(0, 0))
+        expect(next.fill == .cross && next.round && next.sloppiness == .wild && next.dash == .dotted && next.opacity == 0.4, "drawn like the last")
+        expect(!words.filled && dot.opacity == 1 && !dot.round, "with what it has")
+    }
+
+    @MainActor static func grouping() {
+        let model = newModel()
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 560), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let view = CanvasView(model: model)
+        window.contentView = view
+        model.load(sample())
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x, y: y) }
+        func drag(_ points: [CGPoint], clicks: Int = 1, _ flags: NSEvent.ModifierFlags = []) {
+            func event(_ type: NSEvent.EventType, _ point: CGPoint) -> NSEvent {
+                NSEvent.mouseEvent(with: type, location: view.convert(view.viewPoint(point), to: nil), modifierFlags: flags, timestamp: 0,
+                                   windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: clicks, pressure: 1)!
+            }
+            view.mouseDown(with: event(.leftMouseDown, points[0]))
+            for point in points.dropFirst() { view.mouseDragged(with: event(.leftMouseDragged, point)) }
+            view.mouseUp(with: event(.leftMouseUp, points.last!))
+        }
+        func box(_ x: CGFloat, _ y: CGFloat) -> Annotation {
+            Annotation(kind: .rectangle, points: [p(x, y), p(x + 40, y + 30)], ink: Ink(0xff0000), size: 2, fill: .solid)
+        }
+        func now(_ mark: Annotation) -> Annotation { model.state!.annotations.first { $0.id == mark.id }! }
+        func at(_ mark: Annotation, _ x: CGFloat, _ y: CGFloat) -> Bool {
+            let corner = now(mark).points[0]
+            if hypot(corner.x - x, corner.y - y) > 0.001 { print("at", corner) }
+            return hypot(corner.x - x, corner.y - y) < 0.001
+        }
+        func order() -> [UUID] { model.state!.annotations.map(\.id) }
+        let a = box(20, 20), b = box(100, 20), c = box(180, 20), d = box(300, 120)
+        let arrow = Annotation(kind: .arrow, points: [.zero, .zero], ink: Ink(0), size: 2, links: [Link(target: a.id, side: 3), Link(target: b.id, side: 7)])
+        model.edit { $0.annotations = [a, d, b, c, arrow] }
+        let start = model.state!
+
+        model.selection = a.id
+        expect(!model.canGroup && !model.canUngroup, "one drawing is no group")
+        model.selectedIDs = [a.id, b.id]
+        model.groupSelected()
+        expect(model.selectedIDs == [a.id, b.id, arrow.id] && now(d).groups.isEmpty, "the arrow between two shapes joins them")
+        expect(order() == [d.id, c.id, a.id, b.id, arrow.id], "a group lies together, where its highest was")
+        model.selection = nil
+        drag([p(40, 35), p(40, 35)])
+        expect(model.selectedIDs == [a.id, b.id, arrow.id] && model.canUngroup && !model.canGroup, "a click takes the whole group")
+        drag([p(120, 35), p(120, 75)])
+        expect(at(a, 20, 60) && at(b, 100, 60), "dragging one moves all")
+        model.undo()
+        drag([p(390, 190), p(10, 10)])
+        expect(model.selectedIDs.count == 5, "a marquee around everything")
+        drag([p(160, 5), p(80, 60)])
+        expect(model.selectedIDs.isEmpty, "a marquee around a part takes no part of a group")
+
+        // Inside.
+        drag([p(40, 35), p(40, 35)])
+        drag([p(40, 35), p(40, 35)], clicks: 2)
+        expect(model.entered != nil && model.selectedIDs == [a.id], "a double click opens it")
+        drag([p(120, 35), p(120, 55)])
+        expect(at(b, 100, 40) && at(a, 20, 20) && model.selectedIDs == [b.id], "there one moves alone")
+        model.undo()
+        model.duplicateSelected()
+        expect(now(b).groups == model.selectedMarks[0].groups && order().last == model.selectedMarks[0].id, "a copy stays in the opened group")
+        model.undo()
+        model.selection = b.id
+        model.entered = now(b).groups[0]
+        model.leaveGroup()
+        expect(model.entered == nil && model.selectedIDs == [a.id, b.id, arrow.id], "Esc returns to all of it")
+        _ = model.enter(now(a))
+        drag([p(200, 35), p(200, 35)])
+        expect(model.entered == nil && model.selectedIDs == [c.id], "a click outside closes it")
+
+        // Groups in groups.
+        model.selectedIDs = [a.id, b.id, arrow.id, c.id]
+        expect(model.selectedUnits.count == 2, "a group counts as one")
+        model.groupSelected()
+        expect(now(a).groups.count == 2 && now(c).groups.count == 1 && now(a).groups.last == now(c).groups[0], "nested")
+        model.selection = nil
+        drag([p(40, 35), p(40, 35)], clicks: 2)
+        expect(model.selectedIDs == [a.id, b.id, arrow.id] && model.canUngroup, "one level at a time")
+        drag([p(40, 35), p(40, 35)], clicks: 2)
+        expect(model.selectedIDs == [a.id], "then the next")
+        model.leaveGroup()
+        expect(model.selectedIDs == [a.id, b.id, arrow.id] && model.entered == now(c).groups[0], "and back by one")
+
+        // Layers keep groups together.
+        model.leaveGroup()
+        model.selection = d.id
+        model.edit { state in state.annotations[state.annotations.firstIndex { $0.id == d.id }!].points = [p(10, 10), p(60, 60)] }
+        model.move(.forward)
+        expect(order().last == d.id, "over all of a group, not into it")
+        model.select(a.id)
+        _ = model.enter(now(c))
+        model.move(.back)
+        expect(order() == [c.id, a.id, b.id, arrow.id, d.id], "inside, only among its members")
+
+        // Copies, aligning, taking apart.
+        model.leaveGroup()
+        model.duplicateSelected()
+        let copy = model.selectedMarks
+        expect(copy.count == 4 && Set(copy.flatMap(\.groups)).isDisjoint(with: now(a).groups + now(c).groups), "a copied group is another group")
+        expect(model.selectedUnits.count == 1 && copy.filter(\.isConnector).allSatisfy { mark in mark.links.allSatisfy { link in copy.contains { $0.id == link?.target } } }, "with its own arrow")
+        model.undo()
+        model.selectedIDs = Set(order())
+        expect(model.canAlign, "a group and a shape can be aligned")
+        model.align(.bottom)
+        expect(now(b).points[0].y == now(c).points[0].y && now(b).points[1].y == now(d).points[1].y, "and the group moves as one")
+        model.undo()
+        model.select(a.id)
+        model.ungroupSelected()
+        expect(now(c).groups.isEmpty && now(a).groups.count == 1, "only the outer group is taken apart")
+        model.ungroupSelected()
+        expect(now(a).groups.isEmpty && !model.canUngroup, "then the inner one")
+        while model.canUndo && model.state != start { model.undo() }
+        expect(model.state == start, "every step can be undone")
+
+        model.selectedIDs = [a.id, b.id]
+        model.groupSelected()
+        model.choose(.erase)
+        drag([p(21, 35), p(22, 35)])
+        expect(order() == [d.id, c.id], "the eraser takes a group")
+        model.undo()
+        model.choose(.select)
+        model.select(a.id)
+        model.deleteSelected()
+        expect(order() == [d.id, c.id], "so does Delete")
+        model.undo()
+
+        let app = ImageEditorApp(model: model), bar = EditorMenu.make()
+        for item in bar.items.flatMap({ $0.submenu?.items ?? [] }) where item.action.map(app.responds) == true { item.target = app }
+        func press(_ text: String, _ flags: NSEvent.ModifierFlags) -> Bool {
+            bar.performKeyEquivalent(with: NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: 0, context: nil,
+                                                            characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: 5)!)
+        }
+        model.selectedIDs = [c.id, d.id]
+        expect(press("g", .command) && now(c).groups.count == 1 && now(c).groups == now(d).groups, "⌘G groups")
+        expect(press("G", [.command, .shift]) && now(c).groups.isEmpty, "⇧⌘G takes apart")
+    }
+
     @MainActor static func rotation() {
         let model = newModel()
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 560), styleMask: [.borderless], backing: .buffered, defer: false)
@@ -240,7 +686,7 @@ struct Checks {
             mouse(.leftMouseUp, spot, flags)
             expect(!model.isDragging, "rotation closes its history step")
         }
-        let box = Annotation(kind: .rectangle, points: [p(230, 80), p(330, 120)], ink: Ink(0xff0000), size: 2, filled: true)
+        let box = Annotation(kind: .rectangle, points: [p(230, 80), p(330, 120)], ink: Ink(0xff0000), size: 2, fill: .solid)
         let target = Annotation(kind: .ellipse, points: [p(30, 70), p(110, 130)], ink: Ink(0x0000ff), size: 4)
         let arrow = Annotation(kind: .arrow, points: [.zero, .zero], ink: Ink(0x222222), size: 2,
                                links: [Link(target: target.id, side: 3), Link(target: box.id, side: 7)])
@@ -281,6 +727,17 @@ struct Checks {
             model.edit { $0.annotations[2] = line }
             model.selection = line.id
             expect(view.rotationHandle() == nil, "a loose \(kind) turns by its ends, without a grip")
+        }
+
+        // Close to a straight angle it snaps there, also from a crooked start.
+        for (start, turned, flags, result) in [(0, 87, [], 90), (0, 93.5, [], 90), (0, 48, [], 45), (0, -3, [], 0), (0, 84, [], 84), (0, 87, .command, 87),
+                                               (0, 52, .shift, 45), (20, 68, [], 90), (20, -18, [], 0)] as [(CGFloat, CGFloat, NSEvent.ModifierFlags, CGFloat)] {
+            var tilted = box
+            tilted.angle = start * .pi / 180
+            model.edit { $0.annotations = [tilted] }
+            model.selection = tilted.id
+            turn(turned, flags: flags)
+            expect(abs(model.selected!.angle * 180 / .pi - result) < 0.01, "from \(start)° by \(turned)° to \(result)°")
         }
 
         var full = box
@@ -336,19 +793,47 @@ struct Checks {
         expect(keys.error != nil && keys.match("c")?.tool == .crop, "a duplicate cannot steal another tool's shortcut")
         keys.assign(" ")
         expect(keys.error != nil && keys.recording != nil, "invalid key leaves recording active")
-        keys.assign("b")
-        expect(keys.recording == nil && keys.key(rectangle) == "B" && keys.match("r") == nil, "new key replaces the old one")
+        keys.assign("j")
+        expect(keys.recording == nil && keys.key(rectangle) == "J" && keys.match("r") == nil, "new key replaces the old one")
         let loaded = ToolShortcuts(defaults: UserDefaults(suiteName: "cast.image-editor.checks")!)
-        expect(loaded.match("b")?.tool == .draw(.rectangle), "shortcut persists")
+        expect(loaded.match("j")?.tool == .draw(.rectangle), "shortcut persists")
         model.choose(.select)
-        expect(!press("b", 11, .command) && !press("r", 15) && model.tool == .select, "command modifiers and old keys are left alone")
-        expect(press("b", 11) && model.tool == .draw(.rectangle), "remapped tool receives the new key")
+        expect(!press("j", 38, .command) && !press("r", 15) && model.tool == .select, "command modifiers and old keys are left alone")
+        expect(press("j", 38) && model.tool == .draw(.rectangle), "remapped tool receives the new key")
         keys.record(.lock)
         keys.assign("1")
         expect(!press("q", 12) && press("1", 18) && model.toolLocked, "tool lock can be remapped too")
         expect(press("1", 18, repeatKey: true) && model.toolLocked, "a held key cannot repeatedly toggle the lock")
         keys.reset()
         expect(keys.match("r")?.id == rectangle.id && keys.match("q")?.id == ToolShortcut.lock.id, "restore defaults")
+
+        // Style keys go through the choices of what is selected, backward with Shift.
+        let shape = model.make(.rectangle, at: CGPoint(x: 20, y: 20)), words = model.make(.text, at: CGPoint(x: 90, y: 90))
+        model.edit { $0.annotations = [shape, words] }
+        model.choose(.select)
+        expect(!press("3", 20), "without a selection a size key does nothing")
+        model.selection = shape.id
+        var fills: [Fill] = []
+        for _ in 0..<4 { expect(press("f", 3), "F is taken"); fills.append(model.selected!.fill) }
+        expect(fills == [.hatch, .cross, .solid, .none], "F goes round the fills")
+        expect(press("F", 3, .shift) && model.selected!.fill == .solid, "and back")
+        expect(press("b", 11) && model.selected!.dash == .dashed && press("w", 13) && model.selected!.sloppiness == .wild, "line and sloppiness")
+        expect(press("u", 32) && model.selected!.round != shape.round && press("5", 23) && model.selected!.size == Kind.rectangle.sizes[4], "edges and size")
+        model.setOpacity(0.6)
+        expect(press("o", 31) && model.selected!.opacity == 0.5 && press("O", 31, .shift) && model.selected!.opacity == 0.75, "opacity by quarters")
+        model.setInk(Ink.presets.last!)
+        expect(press("k", 40) && model.selected!.ink == Ink.presets[0] && press("K", 40, .shift) && model.selected!.ink == Ink.presets.last!, "colors go round")
+        model.selection = words.id
+        let hand = model.selected!.sketch
+        expect(press("w", 13) && model.selected!.sketch != hand && press("b", 11) && model.selected!.dash == .solid, "a text changes its font and has no line")
+        // A tool that already had the key keeps it.
+        let store = UserDefaults(suiteName: "cast.image-editor.checks")!
+        store.set(["R": "F", "Q": "2"], forKey: "toolShortcuts")
+        let old = ToolShortcuts(defaults: store)
+        expect(old.match("f")?.tool == .draw(.rectangle) && old.key(.fill) == nil && old.key(.line) == "B" && old.key(level: 1) == nil && old.key(level: 0) == "1", "saved keys survive new ones")
+        store.removeObject(forKey: "toolShortcuts")
+        model.choose(.select)
+        model.edit { $0.annotations = [] }
 
         let host = NSHostingView(rootView: EditorView(model: model, actions: EditorActions()))
         window.contentView = host

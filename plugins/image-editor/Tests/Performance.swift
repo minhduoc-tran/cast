@@ -18,10 +18,10 @@ struct Performance {
         var items: [Annotation] = []
         for i in 0..<120 {
             let x = CGFloat(i % 12) * 75 + 30, y = CGFloat(i / 12) * 50 + 25
-            items.append(Annotation(kind: .rectangle, points: [CGPoint(x:x, y:y), CGPoint(x:x+40, y:y+25)], ink: Ink(0), size: 2, sketch: true))
+            items.append(Annotation(kind: .rectangle, points: [CGPoint(x:x, y:y), CGPoint(x:x+40, y:y+25)], ink: Ink(0), size: 2, sloppiness: .sketched))
         }
         for i in 0..<119 {
-            var line = Annotation(kind: .arrow, points: [.zero, .zero], ink: Ink(0), size: 2, sketch: true)
+            var line = Annotation(kind: .arrow, points: [.zero, .zero], ink: Ink(0), size: 2, sloppiness: .sketched)
             line.links = [Link(target: items[i].id, side: 3), Link(target: items[i+1].id, side: 7)]
             items.append(line)
         }

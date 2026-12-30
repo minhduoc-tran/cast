@@ -163,6 +163,18 @@ final class CanvasView: NSView {
             context.setLineWidth(1)
             context.stroke(rect)
         }
+        if let entered = model.entered, !cropping {
+            // Where the opened group ends.
+            let box = state.annotations.lazy.filter { !$0.hidden && $0.groups.contains(entered) }
+                .reduce(CGRect.null) { $0.union(self.viewRect($1.pictureBounds(unit: state.picture.unit))) }
+            context.saveGState()
+            context.setStrokeColor(NSColor.controlAccentColor.withAlphaComponent(0.45).cgColor)
+            context.setLineWidth(1)
+            context.setLineDash(phase: 0, lengths: [2, 4])
+            context.setLineCap(.round)
+            context.stroke(box.insetBy(dx: -12, dy: -12))
+            context.restoreGState()
+        }
         if linking { drawAnchors(state, context) }
         if let field {
             context.setStrokeColor(NSColor.controlAccentColor.cgColor)
@@ -241,7 +253,16 @@ final class CanvasView: NSView {
         var group = CGRect.null
         context.setLineWidth(1)
         context.setStrokeColor(NSColor.controlAccentColor.withAlphaComponent(0.62).cgColor)
-        for item in state.annotations where model.selectedIDs.contains(item.id) {
+        let rotating: Bool
+        if case .rotate = drag { rotating = true } else { rotating = false }
+        let units = model.selectedUnits
+        for unit in units where unit.count > 1 {
+            // One frame for a group. It is the dashed one below when nothing else is selected.
+            let rect = unit.reduce(CGRect.null) { $0.union(viewRect($1.pictureBounds(unit: state.picture.unit))) }.insetBy(dx: -3, dy: -3)
+            if units.count > 1 && !rotating { context.stroke(rect) }
+            group = group.union(rect)
+        }
+        for item in units.lazy.filter({ $0.count == 1 }).joined() {
             let rect = viewRect(item.bounds(unit: state.picture.unit)).insetBy(dx: -3, dy: -3)
             let turn = item.transform(in: rect)
             context.saveGState()
@@ -258,6 +279,8 @@ final class CanvasView: NSView {
             for mark in rotation.originals.values where model.selectedIDs.contains(mark.id) {
                 group = group.union(viewRect(mark.pictureBounds(unit: state.picture.unit)))
             }
+            let scale = viewport?.scale ?? 1
+            context.translateBy(x: rotation.shift.width * scale, y: rotation.shift.height * scale)
             context.concatenate(CGAffineTransform(rotating: rotation.delta, around: rotation.handle.pivot))
             group = group.insetBy(dx: -3, dy: -3)
         }

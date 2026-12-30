@@ -1,49 +1,123 @@
 import SwiftUI
 
-/// Color, size, fill and line of the selected drawing, or of the next one.
+/// Everything about the look of the selected drawings, or of the next one. Shows only what applies to them.
 struct StyleControls: View {
     @ObservedObject var model: EditorModel
-    let kind: Kind
+    @ObservedObject var shortcuts: ToolShortcuts
+    let kinds: [Kind]
+    /// Each group as one button.
+    let compact: Bool
+    @State private var layerAnchor = MenuAnchor.Holder()
+
+    /// Nil when they differ.
+    private var kind: Kind? { kinds.allSatisfy { $0 == kinds[0] } ? kinds[0] : nil }
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 7) {
             swatches
             Rule()
-            sizes
-            if kind.canSketch || kind.canFill {
-                Rule()
-                HStack(spacing: 0) {
-                    if kind.canSketch {
-                        BarButton(symbol: "hand.draw", help: "Drawn by hand", on: model.shownSketch, bare: true) { model.setSketch(!model.shownSketch) }
-                    }
-                    if kind.isShape {
-                        let hatched = model.shownFilled && model.shownHatched
-                        BarButton(symbol: "", help: "Hatched", on: hatched, art: Self.hatchArt, bare: true) { model.setFill(!hatched, hatched: !hatched) }
-                    }
-                    if kind.canFill {
-                        let filled = model.shownFilled && !model.shownHatched
-                        BarButton(symbol: kind == .text ? "a.square.fill" : "square.fill", help: kind == .text ? "Background" : "Fill", on: filled, bare: true) {
-                            model.setFill(!filled)
-                        }
-                    }
+            HStack(spacing: compact ? 0 : 7) {
+                sizes
+                if kinds.contains(where: \.canSketch) {
+                    gap
+                    looks
                 }
             }
-            if kind.canDash {
+            Rule()
+            opacity
+            if !model.selectedIDs.isEmpty {
                 Rule()
-                HStack(spacing: 0) {
-                    ForEach(Dash.allCases, id: \.self) { dash in
-                        BarButton(symbol: "", help: "\(dash.rawValue.capitalized) line", on: model.shownDash == dash, art: Self.art(dash), bare: true) {
-                            model.setDash(dash)
-                        }
-                    }
+                layers
+            }
+        }
+        .fixedSize()
+    }
+
+    // MARK: Look
+
+    @ViewBuilder private var looks: some View {
+        if kinds.contains(where: \.isShape) {
+            group("Fill", .fill, [Choice(value: Fill.none, title: "None", art: Art.box), Choice(value: .hatch, title: "Hatched", art: Art.hatch),
+                           Choice(value: .cross, title: "Cross-hatched", art: Art.cross), Choice(value: .solid, title: "Solid", symbol: "square.fill")],
+                  model.shown(\.fill, or: model.fill, where: \.isShape), model.setFill)
+        } else if kinds.contains(.text) {
+            group("Background", .fill, [Choice(value: Fill.none, title: "None", symbol: "a.square"), Choice(value: .solid, title: "Solid", symbol: "a.square.fill")],
+                  model.shown(\.fill, or: Kind.text.fill(model.fill), where: { $0 == .text }), model.setFill)
+        }
+        if kinds.contains(where: \.canDash) {
+            if kinds.contains(where: \.canFill) { gap }
+            group("Line", .line, Dash.allCases.map { Choice(value: $0, title: $0.rawValue.capitalized, art: Art.line($0)) },
+                  model.shown(\.dash, or: model.dash, where: \.canDash), model.setDash)
+            gap
+            group("Sloppiness", .sloppiness, Sloppiness.allCases.map {
+                Choice(value: $0, title: ["Exact", "Hand-drawn", "Very hand-drawn"][$0.rawValue], art: Art.scribbles[$0.rawValue])
+            }, model.shown(\.sloppiness, or: model.sloppiness, where: \.canDash), model.setSloppiness)
+        } else if kinds.contains(.text) {
+            gap
+            group("Font", .sloppiness, [Choice(value: true, title: "Hand-written", symbol: "hand.draw"), Choice(value: false, title: "Plain", symbol: "textformat")],
+                  model.shown(\.sketch, or: model.sloppiness != .exact, where: { $0 == .text })) { model.setSloppiness($0 ? .sketched : .exact) }
+        }
+        if kinds.contains(where: \.canRound) {
+            gap
+            group("Edges", .edges, [Choice(value: false, title: "Sharp", art: Art.sharp), Choice(value: true, title: "Round", art: Art.round)],
+                  model.shown(\.round, or: model.round, where: \.canRound), model.setRound)
+        }
+    }
+
+    @ViewBuilder private var gap: some View {
+        if !compact { Rule() }
+    }
+
+    private func group<Value: Equatable>(_ title: String, _ trait: StyleTrait, _ choices: [Choice<Value>], _ current: Value?,
+                                         _ set: @escaping (Value) -> Void) -> some View {
+        ChoiceGroup(title: title, key: shortcuts.key(trait), choices: choices, current: current, compact: compact, set: set)
+    }
+
+    private var opacity: some View {
+        // The strongest of several that differ.
+        let value = model.shown(\.opacity, or: model.opacity) ?? model.styledMarks.map(\.opacity).max() ?? 1
+        return HStack(spacing: 5) {
+            // Never quite invisible: it could not be found again.
+            Slider(value: Binding(get: { value }, set: { model.setOpacity(($0 * 100).rounded() / 100) }), in: 0.1...1) { dragging in
+                if dragging { model.begin() } else { model.end() }
+            }
+            .controlSize(.mini).frame(width: 64).accessibilityLabel("Opacity")
+            Text(verbatim: "\(Int((value * 100).rounded()))%")
+                .font(.system(size: 11).monospacedDigit()).foregroundStyle(.secondary).frame(width: 33, alignment: .trailing)
+        }
+        .editorTip("Opacity", key: shortcuts.key(.opacity))
+    }
+
+    // MARK: Layers
+
+    private static let steps: [(Layer, String, String, String)] = [
+        (.back, "Send to Back", "arrow.down.to.line", "⇧⌘["), (.backward, "Send Backward", "arrow.down", "⌥⌘["),
+        (.forward, "Bring Forward", "arrow.up", "⌥⌘]"), (.front, "Bring to Front", "arrow.up.to.line", "⇧⌘]"),
+    ]
+
+    @ViewBuilder private var layers: some View {
+        if compact {
+            BarButton(symbol: "square.3.layers.3d", help: "Layers", bare: true) {
+                layerAnchor.open(Self.steps.reversed().map { layer, title, symbol, _ in
+                    MenuEntry(title: title, image: NSImage(systemSymbolName: symbol, accessibilityDescription: nil), enabled: model.canMove(layer),
+                              key: ["]", "[", "}", "{"][layer.rawValue], modifiers: layer.rawValue < 2 ? [.command, .option] : [.command, .shift]) { model.move(layer) }
+                })
+            }
+            .background(MenuAnchor(holder: layerAnchor))
+        } else {
+            HStack(spacing: 0) {
+                ForEach(Self.steps, id: \.1) { layer, title, symbol, key in
+                    BarButton(symbol: symbol, help: title, key: key) { model.move(layer) }.disabled(!model.canMove(layer))
                 }
             }
         }
     }
 
+    // MARK: Color and size
+
     private var swatches: some View {
         let current = model.shownInk
-        let custom = !Ink.presets.contains(current)
+        let custom = current.map { !Ink.presets.contains($0) } ?? false
         return HStack(spacing: 0) {
             ForEach(Ink.presets.indices, id: \.self) { i in
                 let ink = Ink.presets[i]
@@ -51,14 +125,14 @@ struct StyleControls: View {
                 Button { model.setInk(ink) } label: {
                     swatch(ink, selected: current == ink)
                 }
-                .buttonStyle(SwatchPress()).editorTip(title).accessibilityLabel(title)
+                .buttonStyle(SwatchPress()).editorTip(title, key: shortcuts.key(.color)).accessibilityLabel(title)
                 .accessibilityAddTraits(current == ink ? .isSelected : [])
             }
-            Button { InkPanel.shared.show(model.shownInk, changed: model.setInk) } label: {
+            Button { InkPanel.shared.show(current ?? model.ink, changed: model.setInk) } label: {
                 ZStack {
                     Circle().strokeBorder(AngularGradient(colors: [.red, .yellow, .green, .cyan, .blue, .purple, .red], center: .center), lineWidth: 2.5)
                         .frame(width: custom ? 23 : 19, height: custom ? 23 : 19)
-                    if custom { swatch(current, selected: true) }
+                    if let current, custom { swatch(current, selected: true) }
                     else { Image(systemName: "plus").font(.system(size: 9, weight: .bold)).foregroundStyle(.secondary) }
                 }
                 .frame(width: 25, height: 30).contentShape(Rectangle())
@@ -82,48 +156,10 @@ struct StyleControls: View {
     }
 
     private var sizes: some View {
-        let current = model.shownLevel
-        return HStack(spacing: 0) {
-            ForEach(0..<5, id: \.self) { level in
-                let on = current == level
-                let title = "Size \(Int(kind.sizes[level])) pt"
-                Button { model.setLevel(level) } label: {
-                    Group {
-                        if kind == .text { Text("A").font(.system(size: 10 + CGFloat(level) * 2, weight: .semibold)) }
-                        else if kind == .number { Circle().frame(width: 4 + CGFloat(level) * 3, height: 4 + CGFloat(level) * 3) }
-                        else { Capsule().frame(width: 15, height: [1.5, 2.5, 4, 6, 8][level]) }
-                    }
-                    .foregroundStyle(on ? Color.accentColor : .primary.opacity(0.7))
-                    .frame(width: 26, height: 30)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain).editorTip(title).accessibilityLabel(title)
-                .accessibilityAddTraits(on ? .isSelected : [])
-            }
+        let choices = (0..<5).map { level in
+            Choice(value: level, title: kind.map { "\(Int($0.sizes[level])) pt" } ?? "\(level + 1)", art: Art.size(level, of: kind), key: shortcuts.key(level: level))
         }
-    }
-
-    private static let hatchArt = Path { path in
-        path.addRoundedRect(in: CGRect(x: 2, y: 0, width: 14, height: 14), cornerSize: CGSize(width: 3, height: 3))
-        for (a, b) in [((2.5, 6.0), (8.0, 0.5)), ((3.0, 13.0), (15.0, 1.0)), ((10.0, 13.5), (15.5, 8.0))] {
-            path.move(to: CGPoint(x: a.0, y: a.1))
-            path.addLine(to: CGPoint(x: b.0, y: b.1))
-        }
-    }
-
-    private static func art(_ dash: Dash) -> Path {
-        let parts: [(CGFloat, CGFloat)]
-        switch dash {
-        case .solid: parts = [(1, 17)]
-        case .dashed: parts = [(1, 4), (8, 11), (15, 17)]
-        case .dotted: parts = [(1, 1), (6, 6), (11, 11), (16, 16)]
-        }
-        return Path { path in
-            for (from, to) in parts {
-                path.move(to: CGPoint(x: from, y: 7))
-                path.addLine(to: CGPoint(x: to + 0.01, y: 7))
-            }
-        }
+        return ChoiceGroup(title: "Size", key: "1 – 5", choices: choices, current: model.shownLevel, compact: compact, set: model.setLevel)
     }
 }
 

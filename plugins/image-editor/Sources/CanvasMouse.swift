@@ -18,6 +18,7 @@ extension CanvasView {
     override func selectAll(_ sender: Any?) {
         guard let state = model.state, drag == nil else { return }
         model.choose(.select)
+        model.entered = nil
         model.selectedIDs = Set(state.annotations.lazy.filter { !$0.hidden }.map(\.id))
     }
 
@@ -59,14 +60,15 @@ extension CanvasView {
                     model.toggleSelection(found.id)
                     return
                 }
-                if model.selectedIDs.count > 1 && model.selectedIDs.contains(found.id) {
+                let opened = event.clickCount == 2 && model.enter(found)
+                if !opened && !model.selectedIDs.contains(found.id) { model.select(found.id) }
+                if model.selectedIDs.count > 1 {
                     let group = state.group(model.selectedIDs)
                     model.begin()
                     drag = .group(Dictionary(uniqueKeysWithValues: group.map { ($0.id, $0) }), from: point)
                     return
                 }
-                model.selection = found.id
-                if found.kind == .text && event.clickCount == 2 { return startTyping(found) }
+                if !opened && found.kind == .text && event.clickCount == 2 { return startTyping(found) }
             }
             model.begin()
             drag = target
@@ -98,16 +100,16 @@ extension CanvasView {
             var new = model.make(.text, at: point)
             // The click marks the middle of the first line.
             new.points[0].y -= new.bounds(unit: unit).height / 2
-            startTyping(new)
+            startTyping(state.moved(new, by: .zero))
         case .draw(.number):
-            let new = model.make(.number, at: point)
+            let new = state.moved(model.make(.number, at: point), by: .zero)
             model.begin()
             model.update { $0.annotations.append(new) }
             model.selection = new.id
             drag = .move(new, from: point)
         case .draw(let kind):
             model.selection = nil
-            var new = model.make(kind, at: point)
+            var new = model.make(kind, at: state.area(for: [kind]).nearest(to: point))
             if kind.isLine {
                 attach(&new, end: 0, near: point, event)
                 new.points[1] = new.points[0]
@@ -158,12 +160,17 @@ extension CanvasView {
         let even = event.modifierFlags.contains(.shift), unit = state.picture.unit
         switch drag {
         case .draw(var new):
+            let area = state.area(for: [new.kind]), point = area.nearest(to: point)
             if new.kind.isFreehand {
-                if even { new.points = [new.points[0], snapped(point, around: new.points[0])] }
+                // Outside, the pen lifts at the edge instead of drawing along it.
+                let outside = !area.contains(picturePoint(spot))
+                let left = new.points.last.map { !area.insetBy(dx: 0.01, dy: 0.01).contains($0) } ?? false
+                if outside && left && !even && new.points.count > 1 { return }
+                if even { new.points = [new.points[0], area.nearest(to: snapped(point, around: new.points[0]))] }
                 else if let last = new.points.last, hypot(point.x - last.x, point.y - last.y) > 1.5 / scale { new.points.append(point) }
                 self.drag = .draw(new)
             } else {
-                new = new.resized(handle: new.kind.isLine ? 1 : 4, to: point, even: even, unit: unit)
+                new = new.resized(handle: new.kind.isLine ? 1 : 4, to: point, even: even, unit: unit, within: area)
                 if new.kind.isLine { attach(&new, end: 1, near: point, event) }
             }
             put(new)
@@ -179,22 +186,30 @@ extension CanvasView {
         case .marquee(let from, let initial):
             let rect = CGRect(x: from.x, y: from.y, width: point.x - from.x, height: point.y - from.y).standardized
             marquee = rect
-            let ids = initial.union(state.enclosed(by: rect))
+            let ids = initial.union(state.complete(state.enclosed(by: rect), within: model.entered))
             if ids != model.selectedIDs { model.selectedIDs = ids }
             needsDisplay = true
         case .group(let originals, let from):
-            model.update { $0.moveGroup(originals, by: CGSize(width: point.x - from.x, height: point.y - from.y)) }
+            let delta = state.allowed(CGSize(width: point.x - from.x, height: point.y - from.y), for: Array(originals.values))
+            model.update { $0.moveGroup(originals, by: delta) }
         case .rotate(var rotation):
-            rotation.turn(to: spot, snap: even)
+            let old = rotation
+            rotation.turn(to: spot, even: even, free: event.modifierFlags.contains(.command))
+            if rotation.snapped && (!old.snapped || rotation.delta != old.delta) {
+                // A tick of the trackpad, as in Keynote.
+                NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+            }
+            let next = rotation.apply(to: state, around: picturePoint(rotation.handle.pivot))
             self.drag = .rotate(rotation)
-            let pivot = picturePoint(rotation.handle.pivot)
-            model.update { rotation.apply(to: &$0, around: pivot) }
+            model.update { $0 = next }
         case .move(let old, let from):
-            put(old.moved(by: CGSize(width: point.x - from.x, height: point.y - from.y)))
+            put(state.moved(old, by: CGSize(width: point.x - from.x, height: point.y - from.y)))
         case .resize(let old, let handle):
-            var new = old.resized(handle: handle, to: point, even: even, unit: unit)
+            let area = state.area(for: [old.kind]), point = area.nearest(to: point)
+            var new = old.resized(handle: handle, to: point, even: even, unit: unit, within: area)
             if new.kind.isLine && handle < 2 { attach(&new, end: handle, near: point, event) }
-            put(new)
+            // A turned box or a growing text can also pass the edge with its other corners.
+            put(new.kind.isLine ? new : state.moved(new, by: .zero))
         case .cropMove(let old, let from):
             let limits = state.picture.bounds
             model.cropDraft = CGRect(x: min(max(old.minX + point.x - from.x, 0), limits.width - old.width),
@@ -222,12 +237,13 @@ extension CanvasView {
         if case .draw(let new) = drag, let scale = viewport?.scale, let unit = model.state?.picture.unit {
             let box = model.state?.annotations.first { $0.id == new.id }?.bounds(unit: unit) ?? .zero
             if max(box.width, box.height) * scale < 4 {
+                let missed = model.state?.area(for: [new.kind]).contains(picturePoint(convert(event.locationInWindow, from: nil))) == false
                 // A click, not a drag: it chooses what is already there. Only a pen leaves a dot on an empty spot.
                 let below = model.state?.annotations.last {
                     $0.id != new.id && !$0.hidden && $0.contains(new.points[0], unit: unit, slop: 8 / scale, loose: false)
                 }
-                if below != nil || !new.kind.isFreehand { model.update { $0.annotations.removeAll { $0.id == new.id } } }
-                model.selection = below?.id
+                if below != nil || !new.kind.isFreehand || missed { model.update { $0.annotations.removeAll { $0.id == new.id } } }
+                model.select(below?.id)
             } else if !new.kind.isFreehand {
                 model.selection = new.id
                 model.didDraw(new.kind)

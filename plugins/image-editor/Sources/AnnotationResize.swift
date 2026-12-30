@@ -75,7 +75,7 @@ extension Annotation {
     }
 
     /// Shift (`even`) keeps boxes square and lines at multiples of 45 degrees.
-    func resized(handle: Int, to point: CGPoint, even: Bool, unit: CGFloat) -> Annotation {
+    func resized(handle: Int, to point: CGPoint, even: Bool, unit: CGFloat, within limits: CGRect? = nil) -> Annotation {
         if angle != 0 {
             // Resize along local axes. The new center moves in those same
             // axes, so turn it back too to keep the opposite handle fixed.
@@ -101,7 +101,8 @@ extension Annotation {
             let scale = along / (kind == .text ? old : old / 2)
             copy.size = min(max(size * scale, 10), 400)
         } else {
-            let box = bounds(unit: unit).resized(handle: handle, to: point, ratio: even ? 1 : nil)
+            let old = bounds(unit: unit)
+            let box = old.resized(handle: handle, to: point, ratio: even ? 1 : nil, within: limits?.union(old))
             copy.points = [box.origin, CGPoint(x: box.maxX, y: box.maxY)]
         }
         return copy

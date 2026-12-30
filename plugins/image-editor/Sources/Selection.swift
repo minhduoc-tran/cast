@@ -35,15 +35,21 @@ extension EditState {
 
 extension EditorModel {
     func toggleSelection(_ id: UUID) {
-        if selectedIDs.contains(id) { selectedIDs.remove(id) } else { selectedIDs.insert(id) }
+        guard let state, let mark = state.annotations.first(where: { $0.id == id }) else { return }
+        let unit = state.unit(of: mark, within: entered)
+        if selectedIDs.contains(id) { selectedIDs.subtract(unit) } else { selectedIDs.formUnion(unit) }
     }
 
     func nudgeSelection(by delta: CGSize) {
         if selectedIDs.count <= 1 {
-            editSelected(gesture: "nudge") { $0 = $0.moved(by: delta) }
+            guard let state, let selected else { return }
+            let next = state.moved(selected, by: delta)
+            if next != selected { editSelected(gesture: "nudge") { $0 = next } }
         } else if let state {
             let marks = state.group(selectedIDs)
             let originals = Dictionary(uniqueKeysWithValues: marks.map { ($0.id, $0) })
+            let delta = state.allowed(delta, for: marks)
+            guard delta != .zero else { return }
             edit(gesture: "nudge" + marks.map { $0.id.uuidString }.joined()) { $0.moveGroup(originals, by: delta) }
         }
     }
@@ -52,19 +58,32 @@ extension EditorModel {
         guard let state, !selectedIDs.isEmpty else { return }
         let marks = state.group(selectedIDs)
         let copies = Dictionary(uniqueKeysWithValues: marks.map { ($0.id, UUID()) })
-        let offset = 16 * state.picture.unit
+        let step = 16 * state.picture.unit
+        // Down and to the right, or back from an edge: not exactly over the original.
+        var offset = state.allowed(CGSize(width: step, height: step), for: marks)
+        let back = state.allowed(CGSize(width: -step, height: -step), for: marks)
+        if offset.width < step / 2 { offset.width = back.width }
+        if offset.height < step / 2 { offset.height = back.height }
+        // Copies of a group are a group of their own, but stay in the opened one.
+        var groups: [UUID: UUID] = [:]
+        for mark in marks {
+            let level = entered.flatMap { mark.groups.firstIndex(of: $0) } ?? mark.groups.count
+            for group in mark.groups[..<level] where groups[group] == nil { groups[group] = UUID() }
+        }
         let duplicates = marks.compactMap { old -> Annotation? in
             guard let id = copies[old.id] else { return nil }
             var copy = old
             copy.id = id
-            copy.points = old.points.map { CGPoint(x: $0.x + offset, y: $0.y + offset) }
+            copy.groups = old.groups.map { groups[$0] ?? $0 }
+            copy.points = old.points.map { CGPoint(x: $0.x + offset.width, y: $0.y + offset.height) }
             copy.links = old.links.map { link in
                 guard let link, let newTarget = copies[link.target] else { return nil }
                 return Link(target: newTarget, side: link.side)
             }
             return copy
         }
-        edit { $0.annotations.append(contentsOf: duplicates) }
+        let top = entered.flatMap { group in state.annotations.lastIndex { $0.groups.contains(group) } } ?? state.annotations.count - 1
+        edit { $0.annotations.insert(contentsOf: duplicates, at: top + 1) }
         selectedIDs = Set(copies.values)
     }
 }

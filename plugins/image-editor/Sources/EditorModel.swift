@@ -11,7 +11,15 @@ final class EditorModel: ObservableObject {
     let shortcuts: ToolShortcuts
     @Published private(set) var state: EditState?
     @Published private(set) var tool = Tool.select
-    @Published var selectedIDs = Set<UUID>()
+    @Published var selectedIDs = Set<UUID>() {
+        didSet {
+            // An opened group closes when nothing in it is selected anymore.
+            guard let group = entered, state?.annotations.contains(where: { selectedIDs.contains($0.id) && $0.groups.contains(group) }) != true else { return }
+            entered = nil
+        }
+    }
+    /// The group opened by a double click, see Groups.swift.
+    @Published var entered: UUID?
     var selection: UUID? {
         get { selectedIDs.count == 1 ? selectedIDs.first : nil }
         set { selectedIDs = newValue.map { [$0] } ?? [] }
@@ -34,12 +42,14 @@ final class EditorModel: ObservableObject {
     @Published var pan = CGSize.zero
     @Published private(set) var notice: String?
 
-    @Published private(set) var ink: Ink
-    @Published private(set) var level: Int
-    @Published private(set) var filled = false
-    @Published private(set) var hatched = false
-    @Published private(set) var sketch: Bool
-    @Published private(set) var dash = Dash.solid
+    // The style of the next drawing, set in Styles.swift.
+    @Published var ink: Ink
+    @Published var level: Int
+    @Published var fill = Fill.none
+    @Published var sloppiness: Sloppiness
+    @Published var dash = Dash.solid
+    @Published var round: Bool
+    @Published var opacity: CGFloat = 1
 
     @Published private var undoStack: [EditState] = []
     @Published private var redoStack: [EditState] = []
@@ -51,7 +61,9 @@ final class EditorModel: ObservableObject {
     /// Pictures replaced by another one while they had changes.
     private var left: Set<UUID> = []
     private var noticeEnd: DispatchWorkItem?
-    private let defaults: UserDefaults
+    /// What Paste Style takes its color, size, fill and line from.
+    var copiedStyle: Annotation?
+    let defaults: UserDefaults
     /// Set by the canvas: takes over a text still being typed.
     var commitText: () -> Void = {}
 
@@ -60,7 +72,10 @@ final class EditorModel: ObservableObject {
         shortcuts = ToolShortcuts(defaults: defaults)
         toolLocked = defaults.bool(forKey: "toolLocked")
         ink = defaults.data(forKey: "ink").flatMap { try? JSONDecoder().decode(Ink.self, from: $0) } ?? Ink.presets[0]
-        sketch = defaults.object(forKey: "sketch") as? Bool ?? true
+        // Before there were three levels, "sketch" was on or off.
+        sloppiness = (defaults.object(forKey: "sloppiness") as? Int).flatMap(Sloppiness.init)
+            ?? (defaults.object(forKey: "sketch") as? Bool == false ? .exact : .sketched)
+        round = defaults.object(forKey: "round") as? Bool ?? true
         level = min(max(defaults.object(forKey: "level") as? Int ?? 1, 0), 4)
     }
 
@@ -255,58 +270,6 @@ final class EditorModel: ObservableObject {
     }
     func resetZoom() { setZoom(1) }
 
-    // MARK: Style
-
-    /// The kind the style bar is about.
-    var styledKind: Kind? {
-        if let selected { return selected.kind.hasStyle ? selected.kind : nil }
-        if case .draw(let kind) = tool, kind.hasStyle { return kind }
-        return nil
-    }
-    var shownInk: Ink { selected?.ink ?? ink }
-    var shownFilled: Bool { selected?.filled ?? filled }
-    var shownLevel: Int {
-        guard let selected else { return level }
-        return selected.kind.sizes.enumerated().min { abs($0.element - selected.size) < abs($1.element - selected.size) }!.offset
-    }
-
-    func setInk(_ value: Ink) {
-        ink = value
-        defaults.set(try? JSONEncoder().encode(value), forKey: "ink")
-        editSelected(gesture: "ink") { $0.ink = value }
-    }
-
-    func setLevel(_ value: Int) {
-        level = value
-        defaults.set(value, forKey: "level")
-        editSelected { $0.size = $0.kind.sizes[value] }
-    }
-
-    /// Texts only have a flat background.
-    func setFill(_ on: Bool, hatched lines: Bool = false) {
-        filled = on
-        hatched = lines
-        editSelected {
-            $0.filled = on
-            $0.hatched = lines && $0.kind.isShape
-        }
-    }
-
-    var shownHatched: Bool { selected?.hatched ?? hatched }
-    var shownSketch: Bool { selected?.sketch ?? sketch }
-    var shownDash: Dash { selected?.dash ?? dash }
-
-    func setSketch(_ value: Bool) {
-        sketch = value
-        defaults.set(value, forKey: "sketch")
-        editSelected { $0.sketch = value }
-    }
-
-    func setDash(_ value: Dash) {
-        dash = value
-        editSelected { $0.dash = value }
-    }
-
     // MARK: Annotations
 
     func editSelected(gesture: String? = nil, _ change: (inout Annotation) -> Void) {
@@ -318,9 +281,10 @@ final class EditorModel: ObservableObject {
 
     func make(_ kind: Kind, at point: CGPoint) -> Annotation {
         var new = Annotation(kind: kind, points: kind.isFreehand || kind == .text || kind == .number ? [point] : [point, point],
-                             ink: ink, size: kind.sizes[level], filled: kind.canFill && filled)
-        new.hatched = new.filled && hatched && kind.isShape
-        new.sketch = sketch && kind.canSketch
+                             ink: ink, size: kind.sizes[level], fill: kind.fill(fill))
+        if kind.canSketch { new.sloppiness = sloppiness }
+        if kind.canRound { new.round = round }
+        if kind.hasStyle { new.opacity = opacity }
         if kind.canDash { new.dash = dash }
         if kind == .number { new.number = (state?.annotations.map(\.number).max() ?? 0) + 1 }
         return new
@@ -338,7 +302,10 @@ final class EditorModel: ObservableObject {
     /// Without a history step of its own: one drag of the eraser is one step.
     func erase(at point: CGPoint, slop: CGFloat) {
         guard let found = hit(point, slop: slop, strict: true) else { return }
-        update { $0.annotations.removeAll { $0.id == found.id } }
+        update { state in
+            let ids = state.unit(of: found, within: nil)
+            state.annotations.removeAll { ids.contains($0.id) }
+        }
     }
 
     func eraseAll() {

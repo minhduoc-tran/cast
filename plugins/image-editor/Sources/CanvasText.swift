@@ -49,6 +49,7 @@ extension CanvasView: NSTextViewDelegate {
         let empty = text.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         model.edit { state in
             let place = state.annotations.firstIndex { $0.id == text.id }
+            text = state.moved(text, by: .zero)
             if empty { state.annotations.removeAll { $0.id == text.id } }
             else if let place { state.annotations[place] = text }
             else { state.annotations.append(text) }
@@ -61,9 +62,9 @@ extension CanvasView: NSTextViewDelegate {
     func syncField() {
         guard var text = typing, let view = field, let (_, scale, _) = viewport, let unit = model.state?.picture.unit else { return }
         if let stored = model.state?.annotations.first(where: { $0.id == text.id }) {
-            (text.ink, text.size, text.filled, text.sketch) = (stored.ink, stored.size, stored.filled, stored.sketch)
+            (text.ink, text.size, text.fill, text.sloppiness, text.opacity) = (stored.ink, stored.size, stored.fill, stored.sloppiness, stored.opacity)
         } else {
-            (text.ink, text.size, text.filled, text.sketch) = (model.ink, Kind.text.sizes[model.level], model.filled, model.sketch)
+            (text.ink, text.size, text.fill, text.sloppiness, text.opacity) = (model.ink, Kind.text.sizes[model.level], Kind.text.fill(model.fill), model.sloppiness, model.opacity)
         }
         text.text = view.string
         typing = text
@@ -73,6 +74,7 @@ extension CanvasView: NSTextViewDelegate {
         if view.font != font { view.font = font }
         if view.textColor != color { view.textColor = color }
         view.insertionPointColor = color
+        view.alphaValue = text.opacity
         view.layer?.backgroundColor = text.filled ? text.ink.cgColor : nil
         view.layer?.cornerRadius = text.size * unit * scale * 0.3
         let inset = text.textInset(unit: unit)

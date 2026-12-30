@@ -3,6 +3,8 @@ import SwiftUI
 /// The toolbar, shortcut sheet and event handler share these definitions.
 struct ToolShortcut: Identifiable {
     let tool: Tool?
+    /// What a style key goes through.
+    var trait: StyleTrait?
     let symbol, name, defaultKey: String
     var id: String { defaultKey }
 
@@ -11,6 +13,11 @@ struct ToolShortcut: Identifiable {
         self.symbol = symbol
         self.name = name
         defaultKey = key
+    }
+
+    init(_ trait: StyleTrait, _ symbol: String, _ name: String, _ key: String) {
+        self.init(nil, symbol, name, key)
+        self.trait = trait
     }
 
     static let lock = ToolShortcut(nil, "lock", "Lock tool", "Q")
@@ -23,7 +30,12 @@ struct ToolShortcut: Identifiable {
          .init(.draw(.number), "1.circle", "Step number", "N")],
         [.init(.draw(.pixelate), "checkerboard.rectangle", "Pixelate", "P"), .init(.draw(.spotlight), "rays", "Spotlight", "S")],
     ]
-    static let all = groups.flatMap { $0 } + [lock]
+    static let styles: [ToolShortcut] = [
+        .init(.color, "paintpalette", "Color", "K"), .init(.fill, "square.lefthalf.filled", "Fill", "F"), .init(.line, "square.dashed", "Line", "B"),
+        .init(.sloppiness, "scribble", "Sloppiness, font", "W"), .init(.edges, "app", "Edges", "U"), .init(.opacity, "circle.lefthalf.filled", "Opacity", "O"),
+    ]
+    static let tools = groups.flatMap { $0 } + [lock]
+    static let all = tools + styles
 }
 
 @MainActor
@@ -40,7 +52,7 @@ final class ToolShortcuts: ObservableObject {
     init(defaults: UserDefaults) {
         self.defaults = defaults
         guard let saved = defaults.dictionary(forKey: Self.storageKey) as? [String: String] else { return }
-        let keys = ToolShortcut.all.map { saved[$0.id] ?? $0.defaultKey }
+        let keys = ToolShortcut.all.compactMap { saved[$0.id] }
         if keys.allSatisfy(Self.valid), Set(keys).count == keys.count { overrides = saved }
     }
 
@@ -48,10 +60,19 @@ final class ToolShortcuts: ObservableObject {
         key.utf8.count == 1 && (("A"..."Z").contains(key) || ("0"..."9").contains(key))
     }
 
-    func key(_ item: ToolShortcut) -> String { overrides[item.id] ?? item.defaultKey }
+    /// Empty when the user gave the key to something else before this item existed.
+    func key(_ item: ToolShortcut) -> String {
+        overrides[item.id] ?? (overrides.values.contains(item.defaultKey) ? "" : item.defaultKey)
+    }
+    func key(_ trait: StyleTrait) -> String? {
+        ToolShortcut.styles.first { $0.trait == trait }.map(key).flatMap { $0.isEmpty ? nil : $0 }
+    }
+    /// 1 to 5, unless the digit was given to something else.
+    func key(level: Int) -> String? { match("\(level + 1)") == nil ? "\(level + 1)" : nil }
 
     func match(_ input: String) -> ToolShortcut? {
         let key = input.uppercased()
+        guard !key.isEmpty else { return nil }
         return ToolShortcut.all.first { self.key($0) == key }
     }
 
@@ -106,11 +127,20 @@ struct ShortcutSheet: View {
             HStack(alignment: .top, spacing: 26) {
                 VStack(spacing: 0) {
                     heading("Tools")
-                    ForEach(ToolShortcut.all) { item in toolRow(item) }
+                    ForEach(ToolShortcut.tools) { item in toolRow(item) }
+                }
+                Divider()
+                VStack(spacing: 0) {
+                    heading("Style")
+                    ForEach(ToolShortcut.styles) { item in toolRow(item) }
+                    row("Size", "1 – 5")
+                    row("Previous choice", "⇧ + Key")
+                    section("Arrange", [("Group, ungroup", "⌘G ⇧⌘G"), ("Forward or backward", "⌥⌘] ⌥⌘["), ("To front or back", "⇧⌘] ⇧⌘[")])
                 }
                 Divider()
                 VStack(spacing: 0) {
                     section("Edit", [("Undo", "⌘Z"), ("Redo", "⇧⌘Z"), ("Select all", "⌘A"), ("Duplicate", "⌘D"),
+                                     ("Copy style", "⌥⌘C"), ("Paste style", "⌥⌘V"),
                                      ("Delete", "⌫"), ("Move", "← ↑ ↓ →"), ("Move by 10", "⇧ + Arrow"),
                                      ("Apply crop", "Return"), ("Cancel or deselect", "Esc")])
                     section("View", [("Zoom in", "⌘="), ("Zoom out", "⌘−"), ("Zoom to fit", "⌘0"),
@@ -122,7 +152,7 @@ struct ShortcutSheet: View {
                                       ("Capture area", "⌘N"), ("Rotate left", "⌘["), ("Rotate right", "⌘]"),
                                       ("Copy result", "⌘C"), ("Save as", "⌘S"), ("Close", "⌘W")])
                     section("Canvas", [("Toggle selection", "⇧ Click"), ("Constrain or snap 15°", "⇧ Drag"),
-                                       ("Draw inside", "⌥ Drag"), ("Ignore snapping", "⌘ Drag"), ("Zoom at pointer", "⌘ Scroll")])
+                                       ("Draw inside", "⌥ Drag"), ("Without snapping", "⌘ Drag"), ("Zoom at pointer", "⌘ Scroll")])
                 }
             }
             .font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
@@ -134,13 +164,13 @@ struct ShortcutSheet: View {
                     Text(shortcuts.error ?? "Press a letter or number for \(item.name). Esc cancels.")
                         .foregroundColor(shortcuts.error == nil ? .accentColor : .orange)
                 } else {
-                    Text("Click a tool shortcut to change it.").foregroundStyle(.secondary)
+                    Text("Click a blue shortcut to change it.").foregroundStyle(.secondary)
                 }
                 Spacer()
                 Button("Done") { shortcuts.presented = false }.keyboardShortcut(.defaultAction)
             }
         }
-        .padding(24).frame(width: 816)
+        .padding(24).frame(width: 1000)
         .background(Color(nsColor: .windowBackgroundColor))
     }
 
@@ -151,9 +181,11 @@ struct ShortcutSheet: View {
 
     @ViewBuilder private func section(_ name: String, _ rows: [(String, String)]) -> some View {
         heading(name)
-        ForEach(rows, id: \.0) { title, key in
-            HStack { Text(title); Spacer(); KeyCap(key: key).foregroundStyle(.secondary) }.frame(height: 25)
-        }
+        ForEach(rows, id: \.0) { title, key in row(title, key) }
+    }
+
+    private func row(_ title: String, _ key: String) -> some View {
+        HStack { Text(title); Spacer(); KeyCap(key: key).foregroundStyle(.secondary) }.frame(height: 25)
     }
 
     private func toolRow(_ item: ToolShortcut) -> some View {
@@ -163,7 +195,7 @@ struct ShortcutSheet: View {
                 Image(systemName: item.symbol).frame(width: 18).foregroundStyle(.secondary)
                 Text(item.name)
                 Spacer()
-                KeyCap(key: active ? "…" : shortcuts.key(item)).foregroundStyle(Color.accentColor)
+                KeyCap(key: active ? "…" : shortcuts.key(item).isEmpty ? "–" : shortcuts.key(item)).foregroundStyle(Color.accentColor)
             }
             .frame(height: 25).contentShape(Rectangle())
             .background(RoundedRectangle(cornerRadius: 5).fill(Color.accentColor.opacity(active ? 0.1 : 0)).padding(.horizontal, -5))

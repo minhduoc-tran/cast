@@ -30,7 +30,8 @@ extension Annotation {
         default: gap = 0
         }
         let box = bounds(unit: unit)
-        return box.insetBy(dx: -gap, dy: -gap).at(boxHandles[side]).applying(transform(in: box))
+        let tip = tipInset(unit: unit)
+        return box.insetBy(dx: tip.width - gap, dy: tip.height - gap).at(boxHandles[side]).applying(transform(in: box))
     }
 }
 

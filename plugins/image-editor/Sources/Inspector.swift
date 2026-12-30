@@ -22,7 +22,7 @@ struct Inspector: View {
 
     private var content: some View {
         VStack(alignment: .leading, spacing: 24) {
-            section("Background") { backdrops }
+            PanelSection("Background") { backdrops }
             HStack(spacing: 2) {
                 Text("Rotate").font(.system(size: 12))
                 Spacer()
@@ -39,19 +39,12 @@ struct Inspector: View {
                 }
             }
             if framed {
-                section("Shape") { ratios }
-                section("Position") { positions }
+                PanelSection("Shape") { ratios }
+                PanelSection("Position") { positions }
             }
         }
         // Room on the left for the ring around a chosen swatch.
         .padding(.leading, 4).padding(.trailing, 20).padding(.vertical, 10)
-    }
-
-    private func section<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(title).font(.system(size: 12)).foregroundStyle(.secondary)
-            content()
-        }
     }
 
     // MARK: Backdrop
@@ -175,5 +168,22 @@ struct Inspector: View {
         }
         .frame(width: 112, height: 72)
         .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(.primary.opacity(0.2)).allowsHitTesting(false))
+    }
+}
+
+struct PanelSection<Content: View>: View {
+    let title: String
+    let content: Content
+
+    init(_ title: String, @ViewBuilder _ content: () -> Content) {
+        self.title = title
+        self.content = content()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title).font(.system(size: 12)).foregroundStyle(.secondary)
+            content
+        }
     }
 }

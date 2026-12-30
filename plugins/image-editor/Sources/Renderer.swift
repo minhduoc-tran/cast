@@ -73,6 +73,19 @@ enum Renderer {
                 context.concatenate(annotation.transform(in: annotation.bounds(unit: unit)))
             }
             defer { if annotation.angle != 0 { context.restoreGState() } }
+            // As one layer, or strokes would show where they cross. A highlighter is a single stroke and multiplies.
+            let clear = annotation.opacity < 1 && annotation.kind != .highlighter
+            if clear {
+                context.saveGState()
+                context.setAlpha(annotation.opacity)
+                context.beginTransparencyLayer(in: annotation.reach(unit: unit), auxiliaryInfo: nil)
+            }
+            defer {
+                if clear {
+                    context.endTransparencyLayer()
+                    context.restoreGState()
+                }
+            }
             if annotation.kind == .pen, let previews, previews.draw(annotation, unit: unit, in: context) { continue }
             draw(annotation, unit: unit, in: context)
         }
@@ -174,7 +187,7 @@ enum Renderer {
             write(label, in: CGRect(x: box.midX - size.width / 2, y: box.midY - size.height / 2, width: size.width + 1, height: size.height), context)
         case .highlighter:
             context.setBlendMode(.multiply)
-            context.setAlpha(0.55)
+            context.setAlpha(0.55 * annotation.opacity)
             context.addPath(annotation.path(unit: unit))
             context.strokePath()
         case .pen:
@@ -189,7 +202,7 @@ enum Renderer {
             if annotation.filled {
                 context.saveGState()
                 context.addPath(clean)
-                if annotation.hatched {
+                if annotation.fill != .solid {
                     context.clip()
                     context.setLineWidth(annotation.size * unit / 2)
                     context.addPath(hatch(annotation, unit: unit))
@@ -206,6 +219,7 @@ enum Renderer {
                 body.addQuadCurve(to: annotation.points[1], control: annotation.control)
             }
             context.saveGState()
+            if annotation.kind.canRound && !annotation.round && !annotation.sketch { context.setLineJoin(.miter) }
             context.setLineDash(phase: 0, lengths: annotation.dash.pattern(width: annotation.size * unit))
             context.addPath(body)
             context.strokePath()
@@ -290,14 +304,14 @@ enum Renderer {
             // larger pen geometry in the shared shape cache as well.
             return penStroke(annotation.points, width: annotation.size * unit * 1.5)
         } else {
-            var sketch = Sketch(seed: annotation.id, twice: annotation.dash == .solid)
+            var sketch = Sketch(seed: annotation.id, twice: annotation.dash == .solid, gain: annotation.sloppiness.gain)
             let small = scaled(annotation, by: 1 / unit)
             switch annotation.kind {
             case .ellipse: sketch.ellipse(in: small.bounds(unit: 1))
             case .line, .arrow:
                 if small.bend == nil { sketch.line(small.points[0], small.points[1]) }
                 else { sketch.curve(small.points[0], small.control, small.points[1]) }
-            default: sketch.polygon(small.corners)
+            default: sketch.rounded(small.corners, cut: small.rounding(unit: 1))
             }
             path = enlarged(sketch.path, unit)
         }
@@ -313,14 +327,14 @@ enum Renderer {
             path.addLines(between: [ends[0], tip, ends[1]])
             return path
         }
-        var sketch = Sketch(seed: annotation.id, twice: true)
+        var sketch = Sketch(seed: annotation.id, twice: true, gain: annotation.sloppiness.gain)
         for end in ends { sketch.line(CGPoint(x: end.x / unit, y: end.y / unit), CGPoint(x: tip.x / unit, y: tip.y / unit)) }
         return enlarged(sketch.path, unit)
     }
 
     private static func hatch(_ annotation: Annotation, unit: CGFloat) -> CGPath {
-        var sketch = Sketch(seed: annotation.id, twice: annotation.sketch)
-        sketch.hatch(scaled(annotation, by: 1 / unit).bounds(unit: 1), gap: annotation.size * 2.4 + 3)
+        var sketch = Sketch(seed: annotation.id, twice: annotation.sketch, gain: annotation.sloppiness.gain)
+        sketch.hatch(scaled(annotation, by: 1 / unit).bounds(unit: 1), gap: annotation.size * 2.4 + 3, crossed: annotation.fill == .cross)
         return enlarged(sketch.path, unit)
     }
 
