@@ -24,9 +24,9 @@ struct NotchView: View {
                         case .shelf: ShelfView(model: model)
                         }
                     }
-                    .frame(height: page.height)
+                    .frame(height: model.height(of: page))
                 }
-                .padding(.horizontal, model.placement.attached ? 25 : 16)
+                .padding(.horizontal, model.placement.margin)
                 .frame(width: frame.width, height: frame.height, alignment: .top)
                 .id(page)
                 .transition(.opacity.combined(with: .scale(scale: 0.94, anchor: .top)))
@@ -52,39 +52,30 @@ struct NotchView: View {
     }
 
     private var header: some View {
-        HStack(spacing: 6) {
-            let overview = model.page == .overview
-            // A page opened by its command keeps its icon even when its widget is off.
-            let focus = model.preferences.shows(.focus) || model.page == .focus
-            let files = model.preferences.shows(.files) || model.page == .shelf
-            Button { model.select(.overview) } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "square.grid.2x2").font(.system(size: 11, weight: .semibold))
-                    Text("Overview").font(.system(size: 12, weight: .semibold))
-                }
-                .foregroundStyle(overview ? .white : .muted)
-                .padding(.horizontal, 11).frame(height: 28)
-                .background(.white.opacity(overview ? 0.16 : 0.07), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            }
-            .focusable(false)
-            Spacer()
-            HStack(spacing: 2) {
-                if focus {
-                    IconButton(icon: "timer", label: "Focus timer", selected: model.page == .focus) { model.select(.focus) }
-                }
-                if files {
-                    IconButton(icon: model.shelf.items.isEmpty ? "tray" : "tray.full.fill", label: "File shelf",
-                               selected: model.page == .shelf) { model.select(.shelf) }
-                }
-            }
-            .padding(2).background(.white.opacity(focus || files ? 0.07 : 0), in: Capsule())
-            HStack(spacing: 2) {
+        HStack(spacing: 14) {
+            tab("Overview", .overview)
+            // A page opened by its command keeps its tab even when its widget is off.
+            if model.preferences.shows(.focus) || model.page == .focus { tab("Focus", .focus) }
+            if model.preferences.shows(.files) || model.page == .shelf { tab("Files", .shelf) }
+            Spacer(minLength: 0)
+            HStack(spacing: 0) {
                 IconButton(icon: model.pinned ? "pin.fill" : "pin", label: model.pinned ? "Unpin" : "Keep open",
-                           selected: model.pinned) { model.pinned.toggle() }
+                           bright: model.pinned) { model.pinned.toggle() }
                 IconButton(icon: "gearshape", label: "Settings") { model.settings() }
                 IconButton(icon: "chevron.up", label: "Collapse") { model.collapse() }
             }
-            .padding(2).background(.white.opacity(0.07), in: Capsule())
+            // The last symbol, not its button, lines up with the content.
+            .padding(.trailing, -8)
         }
+    }
+
+    private func tab(_ title: String, _ page: Page) -> some View {
+        let selected = (preview == nil ? model.page : .overview) == page
+        return Button { model.select(page) } label: {
+            Text(title).font(.system(size: 12, weight: .semibold)).fixedSize()
+                .foregroundStyle(selected ? .white : .muted)
+                .frame(height: 28).contentShape(Rectangle())
+        }
+        .focusable(false).accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

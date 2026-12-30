@@ -57,8 +57,12 @@ import IOKit.ps
         model.preferences.pin(nil, at: .right)
         model.expanded = true
         let wide = model.frame.width
+        // Without the timer only the lines are left, and each one adds its own height.
+        model.preferences.set(.focus, shown: false)
+        precondition(model.frame.width < wide && model.height(of: .overview) == 2 * Overview.line)
+        model.preferences.set(.focus, shown: true)
         model.preferences.set(.files, shown: false)
-        precondition(model.widgets == [.activity, .focus] && model.frame.width < wide)
+        precondition(model.widgets == [.activity, .focus] && model.frame.width == wide)
         model.add([URL(fileURLWithPath: "/etc/hosts")])
         precondition(model.glance == .idle)
         model.preferences.pin(.activity, to: .left)
@@ -127,7 +131,7 @@ import IOKit.ps
         let frame = CGRect(x: -1512, y: -10, width: 1512, height: 982)
         let visible = CGRect(x: -1512, y: 0, width: 1512, height: 940)
         let camera = Placement(frame: frame, visible: visible, inset: 32, left: left, right: right)
-        let open = camera.frame(expanded: true, glance: .idle, page: .overview, cards: 918)
+        let open = camera.frame(expanded: true, glance: .idle, page: .overview, overview: CGSize(width: 868, height: 150))
         let compact = camera.frame(expanded: false, glance: .focus, page: .overview)
         precondition(camera.attached && camera.gap == 190)
         precondition(open.maxY == frame.maxY && compact.maxY == frame.maxY)
@@ -135,7 +139,7 @@ import IOKit.ps
         precondition(open.maxX - right.minX >= 158 && left.maxX - open.minX >= 158)
         precondition(compact.maxX - right.minX >= 60)
         let desktop = Placement(frame: frame, visible: visible, inset: 0, left: nil, right: nil)
-        precondition(!desktop.attached && desktop.frame(expanded: false, glance: .idle, page: .overview, cards: 918).maxY < visible.maxY)
+        precondition(!desktop.attached && desktop.frame(expanded: false, glance: .idle, page: .overview, overview: CGSize(width: 868, height: 150)).maxY < visible.maxY)
         for (side, x) in [(Side.left, frame.minX + 12), (.right, frame.maxX - 12 - 58)] {
             precondition(desktop.frame(expanded: false, glance: .idle, page: .overview, side: side).minX == x)
             precondition(camera.frame(expanded: false, glance: .idle, page: .overview, side: side).midX == frame.midX)

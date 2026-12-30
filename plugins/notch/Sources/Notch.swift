@@ -41,23 +41,27 @@ struct Placement {
         glance == .idle ? 24 : glance == .focus && !pins.isEmpty ? 196 : 152
     }
 
+    /// From the panel's edge to its content. The curves beside a camera take some of it.
+    var margin: CGFloat { attached ? 31 : 22 }
+
     var header: CGFloat { max(height, 48) }
 
-    func frame(expanded: Bool, glance: Glance, page: Page, pins: [Widget] = [], cards: CGFloat = 0, side: Side = .center) -> CGRect {
-        // Keep 158 points on each side for controls even with a three-digit battery reading.
-        let width = expanded ? max(page == .overview ? cards + (attached ? 50 : 32) : 0, attached ? 470 : 420, attached ? gap + 316 : 0)
+    func frame(expanded: Bool, glance: Glance, page: Page, pins: [Widget] = [], overview: CGSize = .zero, side: Side = .center) -> CGRect {
+        // The tabs need 150 points on the left of a camera.
+        let width = expanded ? max(page == .overview ? overview.width + margin * 2 : 0, attached ? 470 : 420, attached ? gap + 362 : 0)
             : attached ? gap + wings(glance, pins) : pill(glance, pins)
-        let h = expanded ? header + page.height + 16 : (attached ? height + 3 : height)
-        let margin: CGFloat = 12
+        let h = expanded ? header + (page == .overview ? overview.height : Page.height) + 16 : (attached ? height + 3 : height)
+        let away: CGFloat = 12
         let x = attached || side == .center ? floor(center - width / 2)
-            : side == .left ? bounds.lowerBound + margin : bounds.upperBound - margin - width
+            : side == .left ? bounds.lowerBound + away : bounds.upperBound - away - width
         return CGRect(x: x, y: top - h, width: width, height: h)
     }
 }
 
 enum Page: String {
     case overview, focus, shelf
-    var height: CGFloat { self == .overview ? 170 : 78 }
+    /// Of the timer and the shelf. Overview grows with its lines.
+    static let height: CGFloat = 78
 }
 enum Glance: Equatable {
     case idle, focus, files, power, pins
@@ -114,10 +118,13 @@ final class Notch: ObservableObject {
     /// Turned on, and with something to show.
     var widgets: [Widget] { preferences.order.filter { preferences.shows($0) && ready($0) } }
 
-    private var cards: CGFloat {
+    private var overview: CGSize {
         let widgets = widgets
-        return widgets.reduce(0) { $0 + $1.width } + Overview.gap * CGFloat(max(0, widgets.count - 1))
+        let lines = widgets.reduce(0) { $0 + ($1 == .focus ? 0 : $1 == .codex ? limits?.windows.count ?? 0 : 1) }
+        return Overview.size(focus: widgets.contains(.focus), lines: lines)
     }
+
+    func height(of page: Page) -> CGFloat { page == .overview ? overview.height : Page.height }
 
     /// Where the panel stays put while its size changes.
     var edge: Alignment {
@@ -140,7 +147,7 @@ final class Notch: ObservableObject {
     var frame: CGRect { frame(expanded: expanded, page: page) }
 
     func frame(expanded: Bool, page: Page) -> CGRect {
-        return placement.frame(expanded: expanded, glance: glance, page: page, pins: beside, cards: cards, side: preferences.side)
+        return placement.frame(expanded: expanded, glance: glance, page: page, pins: beside, overview: overview, side: preferences.side)
     }
 
     func power(_ value: Battery?) {

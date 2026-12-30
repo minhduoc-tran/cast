@@ -96,16 +96,16 @@ struct Bar: View {
 struct IconButton: View {
     let icon: String
     let label: String
-    var selected = false
+    var bright = false
     let action: () -> Void
     @State private var hovered = false
 
     var body: some View {
         Button(action: action) {
             Image(systemName: icon).font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(selected || hovered ? .white : .muted)
+                .foregroundStyle(bright || hovered ? .white : .muted)
                 .frame(width: 30, height: 24)
-                .background(.white.opacity(selected ? 0.16 : hovered ? 0.09 : 0), in: Capsule())
+                .background(.white.opacity(hovered ? 0.12 : 0), in: Capsule())
                 .contentShape(Rectangle())
         }
         .focusable(false)

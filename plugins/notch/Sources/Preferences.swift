@@ -4,15 +4,6 @@ enum Widget: String, CaseIterable, Identifiable {
     case files, focus, codex, battery, activity, clock
     var id: String { rawValue }
 
-    /// The narrowest a card can be. Cards share any room left over.
-    var width: CGFloat {
-        switch self {
-        case .files: return 226
-        case .codex: return 176
-        default: return 158
-        }
-    }
-
     /// The room its mark and number need in the pill.
     var pinWidth: CGFloat {
         switch self {
@@ -75,7 +66,7 @@ struct Preferences {
         // Widgets added by an update go last.
         order = (saved + Widget.allCases).filter { seen.insert($0).inserted }
         hidden = Set((defaults.stringArray(forKey: "hiddenWidgets") ?? []).compactMap(Widget.init))
-        // The menu bar has a clock already, so its card starts off, also after an update that brings it.
+        // The menu bar has a clock already, so its line starts off, also after an update that brings it.
         if !defaults.bool(forKey: "clockAdded") {
             hidden.insert(.clock)
             defaults.set(hidden.map(\.rawValue), forKey: "hiddenWidgets")
