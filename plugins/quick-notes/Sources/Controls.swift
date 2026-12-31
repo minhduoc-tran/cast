@@ -82,11 +82,49 @@ struct PlainField: NSViewRepresentable {
     }
 }
 
-/// Shows an AppKit view the window keeps for as long as it lives.
+/// Shows an AppKit view the window keeps for as long as it lives, `width` wide whatever the room:
+/// while a column slides away the room grows at every frame, and a long note's lines are broken only once.
 struct Kept: NSViewRepresentable {
-    let view: NSView
-    func makeNSView(context: Context) -> NSView { view }
-    func updateNSView(_ view: NSView, context: Context) {}
+    let view: NSView, width: CGFloat
+
+    final class Holder: NSView {
+        var width: CGFloat = 0 { didSet { if width != oldValue { needsLayout = true } } }
+        override var isFlipped: Bool { true }
+        /// What was at the top before an edge began to be dragged, put back there once it rests:
+        /// at every step it would cost laying out all that is above.
+        private var place: TextPlace?
+        private var lastChange = 0.0
+        private var rest: Timer?
+
+        private func keepPlace(_ change: () -> Void) {
+            let isDragged = CACurrentMediaTime() - lastChange < 0.15
+            // From its end: a slow step must not make the next one look like a new drag.
+            defer { lastChange = CACurrentMediaTime() }
+            if !isDragged { place = ((subviews.first as? NSScrollView)?.documentView as? NSTextView).flatMap(TextPlace.init) }
+            change()
+            rest?.invalidate()
+            guard isDragged else { place?.restore(); return }
+            rest = Timer.scheduledTimer(withTimeInterval: 0.15, repeats: false) { [weak self] _ in
+                MainActor.assumeIsolated { self?.place?.restore(); self?.place = nil }
+            }
+        }
+
+        override func layout() {
+            super.layout()
+            // Another holder may have the view by now (the mode changed).
+            guard let view = subviews.first else { return }
+            let frame = NSRect(x: 0, y: 0, width: width, height: bounds.height)
+            guard view.frame != frame else { return }
+            if view.frame.width == width { view.frame = frame } else { keepPlace { view.frame = frame } }
+        }
+    }
+    func makeNSView(context: Context) -> Holder {
+        let holder = Holder()
+        holder.clipsToBounds = true
+        holder.addSubview(view)
+        return holder
+    }
+    func updateNSView(_ holder: Holder, context: Context) { holder.width = max(width, 0) }
 }
 
 /// The empty part of the top bar moves the window.

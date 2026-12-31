@@ -8,6 +8,8 @@ struct RootView: View {
     var body: some View {
         let theme = model.theme
         GeometryReader { space in
+            let nav: CGFloat = model.navCollapsed ? 0 : 201
+            let editor = model.listCollapsed ? space.size.width : space.size.width - nav - listWidth(space.size.width) - 1
             HStack(spacing: 0) {
                 if !model.listCollapsed {
                     if !model.navCollapsed {
@@ -17,7 +19,7 @@ struct RootView: View {
                     NoteListView().frame(width: listWidth(space.size.width))
                     edge(space.size.width)
                 }
-                EditorPane(isNarrow: !model.listCollapsed && space.size.width - (model.navCollapsed ? 0 : 201) - listWidth(space.size.width) < 345).frame(maxWidth: .infinity, maxHeight: .infinity)
+                EditorPane(isNarrow: !model.listCollapsed && editor < 344, width: editor).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .clipped()
             .animation(.easeOut(duration: 0.16), value: model.navCollapsed)

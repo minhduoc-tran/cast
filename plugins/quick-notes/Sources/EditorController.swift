@@ -59,9 +59,12 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         scroll.borderType = .noBorder
         scroll.automaticallyAdjustsContentInsets = false
         layout.delegate = layout
+        // A long note is laid out where it is looked at, not whole at every change of width.
+        layout.allowsNonContiguousLayout = true
     }
 
-    var text: String { view.string }
+    /// As a Swift string: the text view's own is many times slower to read and compare.
+    var text: String { view.string.data(using: .utf8).map { String(decoding: $0, as: UTF8.self) } ?? view.string }
     var hasKeys: Bool { view.window?.firstResponder === view }
     func focus() { if view.window != nil { view.window?.makeFirstResponder(view) } }
 
@@ -144,7 +147,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
     func restyle() {
         guard let storage = view.textStorage, let styler, let touched, !view.hasMarkedText() else { return }
         self.touched = nil
-        let new = Core.highlight(view.string)
+        let new = Core.highlight(text)
         let length = storage.length, tail = length - touched.fromEnd
         let shift = length - layout.styledLength
         var head = 0

@@ -14,6 +14,7 @@ final class PreviewController: NSObject, NSTextViewDelegate {
         let container = NSTextContainer(size: NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
         container.widthTracksTextView = true
         container.lineFragmentPadding = 0
+        layout.allowsNonContiguousLayout = true
         storage.addLayoutManager(layout)
         layout.addTextContainer(container)
         view = PreviewTextView(frame: .zero, textContainer: container)
@@ -53,7 +54,7 @@ final class PreviewController: NSObject, NSTextViewDelegate {
     private func draw() {
         guard let model, let shown, isShown else { return }
         let blocks = (try? Core.ask("blocks", ["text": shown], as: [PreviewBlock].self)) ?? nil
-        let top = scroll.contentView.bounds.origin
+        let place = TextPlace(view)
         (view.layoutManager as? PreviewLayoutManager)?.codeColor = PreviewBuilder.codeColor(model.theme)
         (view.layoutManager as? PreviewLayoutManager)?.numberAttributes = [
             .font: model.theme.nsFont(model.theme.small, mono: true), .foregroundColor: model.theme.muted.faded(0.6),
@@ -61,9 +62,7 @@ final class PreviewController: NSObject, NSTextViewDelegate {
         view.linkTextAttributes = [.foregroundColor: model.theme.accent, .cursor: NSCursor.pointingHand]
         view.selectedTextAttributes = [.backgroundColor: model.theme.accent.faded(0.3)]
         view.textStorage?.setAttributedString(PreviewBuilder(model, diagrams).build(blocks ?? []))
-        if let container = view.textContainer { view.layoutManager?.ensureLayout(for: container) }
-        scroll.contentView.scroll(to: top)
-        scroll.reflectScrolledClipView(scroll.contentView)
+        place?.restore()
     }
 
     func textView(_ view: NSTextView, clickedOnLink link: Any, at index: Int) -> Bool {

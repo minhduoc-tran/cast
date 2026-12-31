@@ -10,7 +10,8 @@ final class NoteTextView: NSTextView {
     /// one that replaces what it wrote before.
     override func insertText(_ string: Any, replacementRange: NSRange) {
         let typed = (string as? NSAttributedString)?.string ?? string as? String
-        if let typed, typed.count == 1, !hasMarkedText(), replacementRange.location == NSNotFound,
+        // Letters are never half of a pair.
+        if let typed, typed.count == 1, typed.first?.isLetter == false, !hasMarkedText(), replacementRange.location == NSNotFound,
            controller?.key("typed", ["letter": typed]) == true { return }
         super.insertText(string, replacementRange: replacementRange)
     }

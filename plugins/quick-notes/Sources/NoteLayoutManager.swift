@@ -52,25 +52,30 @@ final class NoteLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
     /// `width` is the text view's; `caret` marks the line whose number stands out.
     func drawPanels(in dirty: NSRect, inset: NSSize, width: CGFloat, caret: Int) {
         guard let storage = textStorage, let container = textContainers.first, !panels.isEmpty else { return }
+        // Only lines in view are asked about: the rest of a long note may not be laid out.
+        let shown = characterRange(forGlyphRange: glyphRange(forBoundingRect: dirty.offsetBy(dx: 0, dy: -inset.height), in: container), actualGlyphRange: nil)
+        guard shown.length > 0 else { return }
         let text = storage.string as NSString
         for panel in panels where panel.range.upperBound <= text.length {
-            let glyphs = glyphRange(forCharacterRange: panel.range, actualCharacterRange: nil)
-            guard glyphs.length > 0 else { continue }
-            let frame = boundingRect(forGlyphRange: glyphs, in: container).offsetBy(dx: 0, dy: inset.height)
-            guard frame.maxY >= dirty.minY, frame.minY <= dirty.maxY else { continue }
+            let part = NSIntersectionRange(panel.range, shown)
+            guard part.length > 0 else { continue }
+            var frame = boundingRect(forGlyphRange: glyphRange(forCharacterRange: part, actualCharacterRange: nil), in: container).offsetBy(dx: 0, dy: inset.height)
+            // It goes on out of view: so do its straight sides.
+            if part.location > panel.range.location { frame.origin.y -= 12; frame.size.height += 12 }
+            if part.upperBound < panel.range.upperBound { frame.size.height += 12 }
             panelColor.setFill()
             NSBezierPath(roundedRect: NSRect(x: 6, y: frame.minY, width: width - 12, height: frame.height), xRadius: 6, yRadius: 6).fill()
-            drawNumbers(panel, text, dirty, inset, caret)
+            drawNumbers(panel, text, shown, inset, caret)
         }
     }
 
-    private func drawNumbers(_ panel: Highlights.Panel, _ text: NSString, _ dirty: NSRect, _ inset: NSSize, _ caret: Int) {
+    private func drawNumbers(_ panel: Highlights.Panel, _ text: NSString, _ shown: NSRange, _ inset: NSSize, _ caret: Int) {
         var at = panel.code.location, number = panel.firstLine
         while at < min(panel.code.upperBound, text.length) {
             let line = text.lineRange(for: NSRange(location: at, length: 0))
-            let rect = lineFragmentRect(forGlyphAt: glyphIndexForCharacter(at: at), effectiveRange: nil).offsetBy(dx: 0, dy: inset.height)
-            if rect.minY > dirty.maxY { return }
-            if rect.maxY >= dirty.minY {
+            if line.location >= shown.upperBound { return }
+            if line.upperBound > shown.location {
+                let rect = lineFragmentRect(forGlyphAt: glyphIndexForCharacter(at: at), effectiveRange: nil).offsetBy(dx: 0, dy: inset.height)
                 let isCurrent = NSLocationInRange(caret, line)
                 let label = NSAttributedString(string: "\(number)", attributes: [.font: numberFont, .foregroundColor: isCurrent ? currentColor : numberColor])
                 label.draw(at: NSPoint(x: 26 - label.size().width, y: rect.minY + baseline - numberFont.ascender))

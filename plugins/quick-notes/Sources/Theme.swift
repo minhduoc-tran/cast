@@ -48,7 +48,18 @@ struct Theme: Equatable {
 
     // MARK: Fonts
 
-    func nsFont(_ size: CGFloat, bold: Bool = false, italic: Bool = false, mono: Bool = false) -> NSFont {
+    private struct FontKey: Hashable { let name: String?, size: CGFloat, look: Int }
+    @MainActor private static var fonts: [FontKey: NSFont] = [:]
+
+    /// Kept once made: a preview asks for one per word or so, and looking one up is slow.
+    @MainActor func nsFont(_ size: CGFloat, bold: Bool = false, italic: Bool = false, mono: Bool = false) -> NSFont {
+        let key = FontKey(name: settings.font, size: size, look: (bold ? 1 : 0) | (italic ? 2 : 0) | (mono ? 4 : 0))
+        if let font = Self.fonts[key] { return font }
+        let font = makeFont(size, bold: bold, italic: italic, mono: mono)
+        Self.fonts[key] = font
+        return font
+    }
+    private func makeFont(_ size: CGFloat, bold: Bool, italic: Bool, mono: Bool) -> NSFont {
         var font = mono ? NSFont(name: "Menlo", size: size) : settings.font.flatMap { NSFont(name: $0, size: size) ?? NSFontManager.shared.font(withFamily: $0, traits: [], weight: 5, size: size) }
         font = font ?? .systemFont(ofSize: size)
         var traits: NSFontDescriptor.SymbolicTraits = []

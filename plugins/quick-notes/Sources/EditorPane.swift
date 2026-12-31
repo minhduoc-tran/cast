@@ -5,9 +5,11 @@ struct EditorPane: View {
     @EnvironmentObject var model: NotesModel
     /// The list has the same new-note button: it goes first when there is little room.
     let isNarrow: Bool
+    /// Its width once the columns beside it are still.
+    let width: CGFloat
 
     var body: some View {
-        let theme = model.theme
+        let theme = model.theme, half = model.mode == .split ? (width - 1) / 2 : width
         VStack(spacing: 0) {
             EditorToolbar(isNarrow: isNarrow)
             if let problem = model.problem { Text(problem).foregroundColor(theme.danger.ui).padding(.horizontal, 32).padding(.bottom, 6).frame(maxWidth: .infinity, alignment: .leading) }
@@ -28,9 +30,9 @@ struct EditorPane: View {
                 MetaRow(note: note)
                 FindBar(find: model.find)
                 HStack(spacing: 0) {
-                    if model.mode.showsText { Kept(view: model.editor.scroll) }
+                    if model.mode.showsText { Kept(view: model.editor.scroll, width: half) }
                     if model.mode == .split { Rectangle().fill(theme.border.ui).frame(width: 1) }
-                    if model.mode.showsPreview { Kept(view: model.preview.scroll) }
+                    if model.mode.showsPreview { Kept(view: model.preview.scroll, width: half) }
                 }
             } else {
                 Text(model.notes.isEmpty ? model.strings.noNotes : model.strings.noResults).foregroundColor(theme.muted.ui)
