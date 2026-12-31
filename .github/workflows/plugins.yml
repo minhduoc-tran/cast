@@ -1,0 +1,87 @@
+name: Plugins
+on:
+  pull_request:
+    paths: ["plugins/**"]
+  push:
+    branches: [main]
+    paths: ["plugins/**"]
+  workflow_dispatch:
+    inputs:
+      plugin:
+        description: Plugin folder or all
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  select:
+    runs-on: ubuntu-latest
+    outputs:
+      plugins: ${{ steps.select.outputs.plugins }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: select
+        run: python3 scripts/plugin_registry.py select >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: select
+    if: needs.select.outputs.plugins != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        plugin: ${{ fromJSON(needs.select.outputs.plugins) }}
+    runs-on: macos-15
+    timeout-minutes: 20
+    env:
+      PLUGIN: ${{ matrix.plugin }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        if: matrix.plugin == 'api-client'
+        with:
+          go-version: stable
+          cache: false
+      - name: Build and check only this plugin
+        run: |
+          ./cast plugin build "$PLUGIN"
+          python3 scripts/plugin_registry.py verify "$PLUGIN" bundle/plugins
+          if [[ -f "plugins/$PLUGIN/test.sh" ]]; then bash "plugins/$PLUGIN/test.sh"; fi
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
+        with:
+          name: package-${{ matrix.plugin }}
+          path: bundle/plugins/
+          retention-days: 5
+
+  publish:
+    needs: [select, build]
+    if: >-
+      always() && !cancelled() && github.event_name != 'pull_request' &&
+      github.ref == 'refs/heads/main' && needs.select.result == 'success' &&
+      needs.select.outputs.plugins != '[]'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: cast-plugin-registry
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: package-*
+          path: ${{ runner.temp }}/packages
+      - name: Merge reviewed metadata and publish immutable packages
+        env:
+          SLUGS: ${{ needs.select.outputs.plugins }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/plugin_registry.py publish "$RUNNER_TEMP/packages"

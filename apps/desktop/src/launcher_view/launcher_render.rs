@@ -102,7 +102,7 @@ impl LauncherView {
             .gap(px(theme.inner_gap))
             .child(render_result_list_panel(ResultListProps {
                 results: &self.results,
-                plugin_install: self.plugin_install,
+                plugin_install: self.plugin_install.clone(),
                 selection,
                 scroll_offset: self.scroll_offset,
                 visible_rows,
@@ -218,7 +218,8 @@ impl Render for LauncherView {
                 file_scan: self.file_scan_status(),
                 extensions: ExtensionsStatus {
                     rows: extension_rows,
-                    progress: self.plugin_install,
+                    progress: self.plugin_install.clone(),
+                    registry: self.registry_status,
                     armed: self.armed_trash.as_deref(),
                 },
                 notice: self.settings_notice,

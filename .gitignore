@@ -5,3 +5,6 @@
 /.claude/
 /plans/
 /bundle
+
+# Python contributor tools
+/scripts/__pycache__/

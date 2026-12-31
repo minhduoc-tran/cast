@@ -92,6 +92,7 @@ mod macos_pasteboard;
 #[cfg(target_os = "macos")]
 mod macos_running_apps;
 mod plugin_install;
+mod plugin_registry;
 mod result_detail_panel;
 mod result_icon;
 mod result_list_panel;

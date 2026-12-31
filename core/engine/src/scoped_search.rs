@@ -48,10 +48,10 @@ impl SearchEngine {
 
     /// One row per extension. Typing a command also finds it in this scope.
     pub(crate) fn extension_hits(&self, query: &str, limit: usize) -> Vec<SearchHit> {
-        let entries = self.catalog.iter().filter_map(|&offer| {
-            let score = if query.is_empty() { 0 } else { match_score(query, offer.name)? };
+        let entries = self.catalog.iter().filter_map(|offer| {
+            let score = if query.is_empty() { 0 } else { match_score(query, &offer.name)? };
             let hit = self.installed_plugin(offer).cloned().map(SearchHit::App)
-                .unwrap_or(SearchHit::InstallPlugin(offer));
+                .unwrap_or_else(|| SearchHit::InstallPlugin(offer.clone()));
             Some((score, hit))
         });
         let commands = self.plugins.iter().filter_map(|cmd| {

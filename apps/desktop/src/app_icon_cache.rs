@@ -40,7 +40,7 @@ fn icon_key(hit: &SearchHit) -> Option<IconKey> {
             let extension = file.path.extension().and_then(|ext| ext.to_str()).unwrap_or_default();
             Some(IconKey::FileType(extension.to_lowercase()))
         }
-        SearchHit::InstallPlugin(offer) => Some(IconKey::Offer(*offer)),
+        SearchHit::InstallPlugin(offer) => Some(IconKey::Offer(offer.clone())),
         SearchHit::Command(_)
         | SearchHit::Calculation(_)
         | SearchHit::Scope(_)
@@ -164,7 +164,10 @@ impl AppIconCache {
 pub fn load_icon(key: &IconKey, sizes: IconSizes) -> Option<IconImages> {
     use crate::macos_app_icon::{load_app_icon_png, load_type_icon_png};
     let load = |pixels| match key {
-        IconKey::Offer(offer) => Some(crate::plugin_install::shipped(*offer)?.icon.to_vec()),
+        IconKey::Offer(offer) => {
+            use base64::Engine;
+            base64::engine::general_purpose::STANDARD.decode(&offer.icon).ok()
+        },
         IconKey::App(path) => load_app_icon_png(path, pixels),
         IconKey::Folder => load_type_icon_png("public.folder", pixels),
         IconKey::FileType(extension) if extension.is_empty() => load_type_icon_png("public.data", pixels),

@@ -4,14 +4,10 @@ use cast_config::Language;
 use cast_engine::PluginOffer;
 
 pub struct ExtensionStrings {
+    language: Language,
     pub settings_tab: &'static str,
     pub row_kind: &'static str,
     pub badge: &'static str,
-    pub color_picker_description: &'static str,
-    pub kill_process_description: &'static str,
-    pub api_client_description: &'static str,
-    pub image_editor_description: &'static str,
-    pub notch_description: &'static str,
     pub not_installed: &'static str,
     pub installed: &'static str,
     pub open: &'static str,
@@ -39,27 +35,28 @@ impl ExtensionStrings {
         }
     }
 
-    pub fn description(&self, extension: PluginOffer) -> &'static str {
-        match extension.bundle_id.rsplit('.').next() {
-            Some("color-picker") => self.color_picker_description,
-            Some("kill-process") => self.kill_process_description,
-            Some("api-client") => self.api_client_description,
-            Some("image-editor") => self.image_editor_description,
-            Some("notch") => self.notch_description,
-            _ => "",
+    pub fn description(&self, extension: &PluginOffer) -> String {
+        if extension.description.is_empty() {
+            return match (extension.bundle_id.contains(".dev."), self.language) {
+                (true, Language::Vi) => "Bản phát triển",
+                (true, Language::En) => "Developer build",
+                (false, Language::Vi) => "Cài trên máy",
+                (false, Language::En) => "Local installation",
+            }.into();
+        }
+        if self.language == Language::Vi && !extension.description_vi.is_empty() {
+            extension.description_vi.clone()
+        } else {
+            extension.description.clone()
         }
     }
 }
 
-const VIETNAMESE: ExtensionStrings = ExtensionStrings {
+static VIETNAMESE: ExtensionStrings = ExtensionStrings {
+    language: Language::Vi,
     settings_tab: "Tiện ích",
     row_kind: "Tiện ích",
     badge: "TIỆN ÍCH",
-    color_picker_description: "Lấy màu ở bất kỳ đâu trên màn hình, sao chép mã HEX, RGB hoặc HSL và lưu vào bảng màu.",
-    kill_process_description: "Tìm ứng dụng hoặc tiến trình đang ngốn CPU, RAM rồi thoát hoặc buộc thoát nó.",
-    api_client_description: "Quản lý và kiểm thử HTTP, GraphQL, gRPC và WebSocket theo dự án và môi trường.",
-    image_editor_description: "Vẽ, ghi chú, che thông tin, cắt và thêm nền cho ảnh chụp màn hình hoặc ảnh có sẵn.",
-    notch_description: "Hẹn giờ tập trung, giữ tệp, xem pin và limit Codex trên tai thỏ hoặc viên thuốc đầu màn hình.",
     not_installed: "Chưa cài",
     installed: "Đã cài",
     open: "Mở",
@@ -77,15 +74,11 @@ const VIETNAMESE: ExtensionStrings = ExtensionStrings {
     hud_uninstall_failed: "Không gỡ được tiện ích",
 };
 
-const ENGLISH: ExtensionStrings = ExtensionStrings {
+static ENGLISH: ExtensionStrings = ExtensionStrings {
+    language: Language::En,
     settings_tab: "Extensions",
     row_kind: "Extension",
     badge: "EXTENSION",
-    color_picker_description: "Pick a color anywhere on screen, copy its HEX, RGB or HSL value, and save it to a palette.",
-    kill_process_description: "Find the app or background process using the most CPU or memory, then quit or force quit it.",
-    api_client_description: "Organize HTTP, GraphQL, gRPC and WebSocket requests by project and environment.",
-    image_editor_description: "Draw on, annotate, redact and crop a screenshot or image, and put it on a background.",
-    notch_description: "Focus timer, file shelf, battery and Codex limits at the notch, or in a pill at the top of the screen.",
     not_installed: "Not installed",
     installed: "Installed",
     open: "Open",

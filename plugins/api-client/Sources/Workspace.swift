@@ -74,7 +74,8 @@ final class Workspace: ObservableObject {
     init(executable: URL = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/CastNetwork"), storage: URL? = nil) {
         self.executable = executable
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        let legacy = storage ?? support.appendingPathComponent("Cast/API Client/requests.json")
+        let profile = Bundle.main.bundleIdentifier?.contains(".cast.dev.") == true ? "API Client (Dev)" : "API Client"
+        let legacy = storage ?? support.appendingPathComponent("Cast/\(profile)/requests.json")
         file = legacy.deletingLastPathComponent().appendingPathComponent(legacy.deletingPathExtension().lastPathComponent + "-projects.json")
         let home = Project(name: "Personal")
         projects = [home]

@@ -1,0 +1,4 @@
+#!/bin/bash
+# Contributor CLI. Run from a checkout or put its root on PATH.
+set -eu
+exec python3 "$(dirname "$0")/scripts/plugins.py" "$@"

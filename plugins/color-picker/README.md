@@ -9,9 +9,8 @@ its own and quits when you close its window or finish picking.
 ## Install
 
 In Cast, search for **Color Picker** and click **Install** or press Enter.
-The plugin ships with Cast on Apple Silicon. Installation works offline and
-places the app in `~/Applications/Cast Plugins/`. When the result changes to
-an app, press Enter to sample a color. After updating Cast, use
+Cast downloads the Apple Silicon app into `~/Applications/Cast Plugins/`. When the result changes to
+an app, press Enter to sample a color. Use
 Settings → Extensions → **Update** to get the plugin's newer version. To uninstall, select it in Cast and
 press ⌃X twice, or use Settings → Extensions.
 

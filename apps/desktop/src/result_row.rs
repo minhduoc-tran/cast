@@ -62,10 +62,10 @@ pub fn render_result_row(props: ResultRowProps<'_>) -> impl IntoElement {
     let extension = installed_offer(hit);
     let is_extension = extension.is_some();
     let (name, kind): (SharedString, _) = match hit {
-        SearchHit::InstallPlugin(offer) => (offer.name.into(), plugin_install.of(*offer).label(strings.language)),
+        SearchHit::InstallPlugin(offer) => (offer.name.clone().into(), plugin_install.of(offer).label(strings.language)),
         SearchHit::Plugin(cmd) => (cmd.name.clone().into(), extension_strings.row_kind),
         SearchHit::App(app) if is_extension => {
-            let state = extension.map_or(InstallState::Ready, |offer| plugin_install.of(offer));
+            let state = extension.map_or(InstallState::Ready, |offer| plugin_install.of(&offer));
             (app.name.clone().into(), if state == InstallState::Removing { state.label(strings.language) } else { extension_strings.row_kind })
         }
         SearchHit::App(app) => (app.name.clone().into(), strings.row_kind_app),

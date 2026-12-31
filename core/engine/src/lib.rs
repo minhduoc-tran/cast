@@ -41,10 +41,37 @@ const ROOT_FILE_LIMIT: usize = 5;
 const ROOT_FILE_MIN_QUERY: usize = 2;
 
 /// Metadata only. The desktop client supplies the plugins it can actually install.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct PluginOffer {
-    pub name: &'static str,
-    pub bundle_id: &'static str,
+pub type PluginOffer = std::sync::Arc<PluginListing>;
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Deserialize)]
+pub struct PluginListing {
+    pub name: String,
+    pub bundle_id: String,
+    pub version: String,
+    pub description: String,
+    #[serde(default)]
+    pub description_vi: String,
+    pub sha256: String,
+    pub icon: String,
+}
+
+// Icon lookups run during every render. Do not hash the base64 PNG each time.
+impl std::hash::Hash for PluginListing {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.bundle_id.hash(state);
+        self.sha256.hash(state);
+    }
+}
+
+impl PluginListing {
+    pub fn local(app: &AppEntry) -> Option<PluginOffer> {
+        Some(Self {
+            name: app.name.clone(),
+            bundle_id: app.bundle_id.clone()?,
+            version: app.version.clone().unwrap_or_default(),
+            ..Self::default()
+        }.into())
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -73,7 +100,7 @@ impl SearchHit {
     pub fn is_extension(&self, catalog: &[PluginOffer]) -> bool {
         match self {
             Self::InstallPlugin(_) | Self::Plugin(_) => true,
-            Self::App(app) => catalog.iter().any(|item| app.bundle_id.as_deref() == Some(item.bundle_id)),
+            Self::App(app) => catalog.iter().any(|item| app.bundle_id.as_deref() == Some(item.bundle_id.as_str())),
             _ => false,
         }
     }
@@ -96,7 +123,7 @@ impl SearchHit {
 pub struct SearchEngine {
     apps: Vec<AppEntry>,
     plugins: Vec<PluginCommand>,
-    catalog: &'static [PluginOffer],
+    catalog: Vec<PluginOffer>,
     files: FileIndex,
     recent: RecentItems,
     aliases: Aliases,
@@ -108,7 +135,7 @@ impl SearchEngine {
         Self {
             apps,
             plugins: Vec::new(),
-            catalog: &[],
+            catalog: Vec::new(),
             files: FileIndex::default(),
             recent: RecentItems::default(),
             aliases: Aliases::default(),
@@ -164,14 +191,34 @@ impl SearchEngine {
         self.plugins = cast_indexing::plugin_directory()
             .map(|root| cast_indexing::plugin_commands(&self.apps, &root))
             .unwrap_or_default();
+        self.include_local_plugins();
     }
 
-    pub fn set_plugin_catalog(&mut self, catalog: &'static [PluginOffer]) {
+    pub fn set_plugin_catalog(&mut self, catalog: Vec<PluginOffer>) {
         self.catalog = catalog;
+        self.include_local_plugins();
     }
 
-    pub fn installed_plugin(&self, offer: PluginOffer) -> Option<&AppEntry> {
-        self.apps.iter().find(|app| app.bundle_id.as_deref() == Some(offer.bundle_id))
+    pub fn plugin_catalog(&self) -> &[PluginOffer] {
+        &self.catalog
+    }
+
+    fn include_local_plugins(&mut self) {
+        // A registry outage or removal must not hide already installed apps.
+        self.catalog.retain(|offer| !offer.sha256.is_empty());
+        for command in &self.plugins {
+            if let Some(id) = command.app.bundle_id.as_deref()
+                && !self.catalog.iter().any(|offer| offer.bundle_id == id)
+                && let Some(local) = PluginListing::local(&command.app)
+            {
+                self.catalog.push(local);
+            }
+        }
+    }
+
+    pub fn installed_plugin(&self, offer: &PluginOffer) -> Option<&AppEntry> {
+        self.plugins.iter().map(|cmd| &cmd.app)
+            .find(|app| app.bundle_id.as_deref() == Some(offer.bundle_id.as_str()))
     }
 
     /// The commands of every installed extension, grouped by extension.
@@ -179,30 +226,35 @@ impl SearchEngine {
         &self.plugins
     }
 
-    /// Recheck a single optional app on launcher activation and after installation.
-    /// This keeps manual installs/removals in sync without rescanning all apps.
-    pub fn refresh_plugin(&mut self, directory: &std::path::Path, plugin: PluginOffer) {
-        let path = directory.join(format!("{}.app", plugin.name));
-        let current = path.is_dir().then(|| cast_indexing::app_entry_from_bundle(&path)).flatten();
-        if self.apps.iter().find(|app| app.path == path) == current.as_ref() {
-            return;
+    /// Re-read manifests even if the version didn't change (development builds).
+    /// Only direct children of the plugin directory can register commands.
+    pub fn refresh_plugins(&mut self, directory: &std::path::Path) -> bool {
+        let mut apps = std::fs::read_dir(directory).into_iter().flatten().flatten()
+            .filter_map(|entry| {
+                let path = entry.path();
+                if path.extension()? != "app" || !entry.file_type().ok()?.is_dir() { return None; }
+                cast_indexing::app_entry_from_bundle(&path)
+            }).collect::<Vec<_>>();
+        apps.sort_by_cached_key(|app| app.name.to_lowercase());
+        let commands = cast_indexing::plugin_commands(&apps, directory);
+        let existing = self.apps.iter().filter(|app| app.path.parent() == Some(directory));
+        if commands == self.plugins && existing.clone().eq(&apps) { return false; }
+        for old in existing {
+            if !apps.iter().any(|app| app.path == old.path) { self.recent.forget(&old.path); }
         }
-        if current.is_none() {
-            self.recent.forget(&path);
-        }
-        self.drop_app(&path);
-        if let Some(app) = current {
-            self.plugins.extend(cast_indexing::plugin_commands(std::slice::from_ref(&app), directory));
-            let name = app.name.to_lowercase();
-            let index = self.apps.partition_point(|other| other.name.to_lowercase() < name);
-            self.apps.insert(index, app);
-        }
+        self.apps.retain(|app| app.path.parent() != Some(directory));
+        self.apps.extend(apps);
+        self.apps.sort_by_cached_key(|app| app.name.to_lowercase());
+        self.plugins = commands;
+        self.include_local_plugins();
+        true
     }
 
     /// The app at `path` was uninstalled: it and its commands leave every list.
     pub fn forget_app(&mut self, path: &std::path::Path) {
         self.recent.forget(path);
         self.drop_app(path);
+        self.include_local_plugins();
     }
 
     fn drop_app(&mut self, path: &std::path::Path) {
@@ -241,7 +293,7 @@ impl SearchEngine {
         let browse = matches!(fold(query.trim()).as_str(), "extensions" | "extension" | "tien ich");
         let extensions = browse.then(|| self.extension_hits("", limit)).into_iter().flatten();
         let matches = extensions.chain(self.apps_and_commands(query, language, true)
-            .filter(|hit| !browse || !hit.is_extension(self.catalog)));
+            .filter(|hit| !browse || !hit.is_extension(&self.catalog)));
         let files = if fold(query.trim()).chars().count() >= ROOT_FILE_MIN_QUERY {
             self.files.matches(query, FileMatch::Strong, |_| true, ROOT_FILE_LIMIT)
         } else {
@@ -252,8 +304,8 @@ impl SearchEngine {
         let mut hits: Vec<SearchHit> = scopes.chain(calculation).chain(matches).chain(files).take(room).collect();
         // Keep all extensions together at their best match, without displacing
         // an earlier app/alias or changing the ranking within either group.
-        if let Some(start) = hits.iter().position(|hit| hit.is_extension(self.catalog)) {
-            hits[start..].sort_by_key(|hit| !hit.is_extension(self.catalog));
+        if let Some(start) = hits.iter().position(|hit| hit.is_extension(&self.catalog)) {
+            hits[start..].sort_by_key(|hit| !hit.is_extension(&self.catalog));
         }
         if hits.len() < limit {
             hits.extend(web);
@@ -281,11 +333,11 @@ impl SearchEngine {
             if !include_plugins || query.trim().chars().count() < 3 {
                 return None;
             }
-            let score = match_score(query, offer.name)?;
-            if score < SCORE_WORD_PREFIX || self.installed_plugin(*offer).is_some() {
+            let score = match_score(query, &offer.name)?;
+            if score < SCORE_WORD_PREFIX || self.installed_plugin(offer).is_some() {
                 return None;
             }
-            Some((score, offer.name, Candidate::InstallPlugin(*offer)))
+            Some((score, offer.name.as_str(), Candidate::InstallPlugin(offer.clone())))
         });
         let mut scored: Vec<(u32, &str, Candidate<'_>)> = apps.chain(commands).chain(plugins).chain(offers).collect();
 
@@ -395,10 +447,10 @@ mod tests {
 
     #[test]
     fn plugin_offers_only_show_in_normal_search_until_installed() {
-        const PICKER: PluginOffer = PluginOffer { name: "Color Picker", bundle_id: "cast.picker" };
+        let picker: PluginOffer = PluginListing { name: "Color Picker".into(), bundle_id: "cast.picker".into(), sha256: "test".into(), ..Default::default() }.into();
         let mut engine = SearchEngine::new(vec![app("Color Picker Pro")]);
-        engine.set_plugin_catalog(&[PICKER]);
-        let offer = SearchHit::InstallPlugin(PICKER);
+        engine.set_plugin_catalog(vec![picker.clone()]);
+        let offer = SearchHit::InstallPlugin(picker.clone());
         assert_eq!(engine.search("color picker", 1, CommandLanguage::Vi), [offer.clone()]);
         for query in ["COLOR", "picker"] {
             assert!(engine.search(query, 10, CommandLanguage::En).contains(&offer));
@@ -407,7 +459,8 @@ mod tests {
         assert_eq!(names(&engine, "co").iter().filter(|name| *name == "Color Picker").count(), 0);
         assert_eq!(engine.search_aliasable("color picker", 5, CommandLanguage::En).len(), 1);
         let mut renamed = app("My picker");
-        renamed.bundle_id = Some(PICKER.bundle_id.into());
+        renamed.bundle_id = Some(picker.bundle_id.clone());
+        engine.plugins.push(PluginCommand { app: renamed.clone(), name: "Wheel".into(), id: "wheel".into() });
         engine.apps.push(renamed);
         assert_eq!(names(&engine, "color picker"), ["Color Picker Pro"]);
     }

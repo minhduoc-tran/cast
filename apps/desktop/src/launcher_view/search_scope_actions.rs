@@ -26,7 +26,7 @@ fn recent_file(settings_path: Option<&Path>) -> Option<PathBuf> {
 pub(super) fn startup_engine(settings_path: Option<&Path>, settings: &cast_config::LauncherSettings) -> SearchEngine {
     let mut engine = SearchEngine::from_installed_apps();
     if cast_indexing::plugin_directory().is_some() {
-        engine.set_plugin_catalog(crate::plugin_install::CATALOG);
+        engine.set_plugin_catalog(crate::plugin_registry::cached());
     }
     engine.set_aliases(settings.aliases.iter().map(|(alias, target)| (alias.as_str(), target.as_str())));
     if let Some(text) = recent_file(settings_path).and_then(|path| std::fs::read_to_string(path).ok()) {

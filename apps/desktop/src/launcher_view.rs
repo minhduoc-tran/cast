@@ -127,6 +127,7 @@ pub struct LauncherView {
     query_input: Entity<EditableTextState>,
     engine: SearchEngine,
     plugin_install: crate::plugin_install::InstallProgress,
+    registry_status: crate::plugin_registry::Status,
     /// While a name is typed in the bar: ⌘⇧A's alias, ⌘⇧D's bookmark name
     /// (see `alias_actions`).
     name_edit: Option<alias_actions::NameEdit>,
@@ -294,6 +295,9 @@ pub struct LauncherView {
     /// Newer releases found and the install in progress (see `app_update_actions`).
     app_update: app_update_actions::AppUpdate,
     _update_checks: Task<()>,
+    _plugin_checks: Task<()>,
+    #[cfg(target_os = "macos")]
+    _plugin_watch: Task<()>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -354,6 +358,7 @@ impl LauncherView {
             query_input,
             engine,
             plugin_install: Default::default(),
+            registry_status: Default::default(),
             bookmark_store,
             // Read in `show_launcher`, which runs right after.
             running_apps: Default::default(),
@@ -448,6 +453,9 @@ impl LauncherView {
             _home_refresh: Self::start_home_refresh(cx),
             app_update: Default::default(),
             _update_checks: Self::start_update_checks(cx),
+            _plugin_checks: Self::start_plugin_checks(window, cx),
+            #[cfg(target_os = "macos")]
+            _plugin_watch: Self::watch_plugins(window, cx),
             _subscriptions: vec![
                 on_query_changed,
                 on_font_filter_changed,

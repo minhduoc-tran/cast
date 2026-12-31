@@ -180,7 +180,7 @@ pub fn render_result_list_panel(props: ResultListProps<'_>) -> impl IntoElement 
             let is_selected = index == selected_index;
             let row = render_result_row(ResultRowProps {
                 hit,
-                plugin_install,
+                plugin_install: plugin_install.clone(),
                 armed_command,
                 armed_trash,
                 web_engine,
@@ -198,7 +198,7 @@ pub fn render_result_list_panel(props: ResultListProps<'_>) -> impl IntoElement 
     let clip_strings = ClipboardStrings::for_language(strings.language);
     let selected = results.get(selected_index);
     let enter_hint = match selected {
-        Some(SearchHit::InstallPlugin(offer)) => plugin_install.of(*offer).label(strings.language),
+        Some(SearchHit::InstallPlugin(offer)) => plugin_install.of(offer).label(strings.language),
         Some(SearchHit::Command(_) | SearchHit::Plugin(_)) => strings.hint_run,
         Some(SearchHit::Calculation(_) | SearchHit::Text(_)) if can_paste => clip_strings.hint_paste,
         Some(SearchHit::Calculation(_) | SearchHit::Text(_)) => clip_strings.hint_copy,

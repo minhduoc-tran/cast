@@ -1,8 +1,11 @@
 #!/bin/bash
-# Build one native plugin: build.sh <plugin folder> [--embed <output folder>].
+# Build one native plugin: build.sh <plugin folder> [--stage|--dev <output folder>].
 # No changes to the installed Cast app.
 set -euo pipefail
 plugin=$1
+[[ "$plugin" =~ ^[a-z0-9][a-z0-9-]*$ ]] || exit 2
+opt=-O
+if [[ "${2:-}" == --dev ]]; then opt=-Onone; fi
 bundle="$(cd "$(dirname "$0")/.." && pwd)/bundle"
 cd "$(dirname "$0")/$plugin"
 info() { /usr/libexec/PlistBuddy -c "Print $1" Info.plist; }
@@ -15,15 +18,15 @@ resources="$app/Contents/Resources"
 mkdir -p "$app/Contents/MacOS" "$resources" "$tmp/icon.iconset"
 cp Info.plist "$app/Contents/"
 cp CastCommands.plist "$resources/"
-swiftc -O -target arm64-apple-macos13.0 Sources/*.swift -o "$app/Contents/MacOS/$executable"
-if [[ $plugin == api-client ]]; then bash Bridge/build.sh "$app"; fi
+swiftc -parse-as-library "$opt" -target arm64-apple-macos13.0 Sources/*.swift -o "$app/Contents/MacOS/$executable"
+if [[ -f Bridge/build.sh ]]; then bash Bridge/build.sh "$app"; fi
 swift Icon.swift "$tmp/icon.iconset"
 iconutil -c icns "$tmp/icon.iconset" -o "$resources/$(info CFBundleIconFile)"
 codesign --force --sign - "$app"
 codesign --verify --strict "$app"
-if [[ "${2:-}" == "--embed" ]]; then
-    ditto -c -k --keepParent "$app" "$3/$plugin.zip"
-    cp "$tmp/icon.iconset/icon_128x128.png" "$3/$plugin.png"
+if [[ "${2:-}" == "--stage" || "${2:-}" == "--dev" ]]; then
+    ditto "$app" "$3/$name.app"
+    cp "$tmp/icon.iconset/icon_128x128.png" "$3/icon.png"
     exit 0
 fi
 out=$bundle

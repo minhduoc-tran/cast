@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+serde = { version = "1", features = ["derive"] }
 url = "2.5"
 cast-indexing = { version = "0.1.0", path = "../indexing" }
 cast-matching = { version = "0.1.0", path = "../matching" }

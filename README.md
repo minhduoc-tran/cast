@@ -32,7 +32,7 @@ Cast under System Settings → Privacy & Security → Accessibility.
 [Color Picker](plugins/color-picker/README.md) adds a system eyedropper,
 color conversion, a color library and image color extraction. On Apple
 Silicon, search for **Color Picker** in Cast and click **Install** or press
-Enter. Cast installs the bundled plugin offline for your user. Press Enter
+Enter. Cast downloads just that plugin for your user. Press Enter
 again to pick a color. The six plugin commands are searchable immediately.
 
 Extensions add no icons to the menu bar: each one is a submenu, with its
@@ -60,11 +60,30 @@ what it shows. On a display without a notch, use the small pill below the menu
 bar.
 
 Type `@extensions` to list extensions, or manage them in Settings →
-Extensions. When Cast ships a newer version of an installed extension, click
-**Update** there: Cast quits the extension and replaces it, keeping its saved
+Extensions. When a newer version is available, click
+**Update** there. Cast quits the extension and replaces it, keeping its saved
 data. To uninstall one, select it and press `⌃X` twice (also in its `⌘K`
 menu), or click **Uninstall** twice in Settings. Cast quits it and moves it to
 the Trash; its saved data stays for the next install.
+
+Cast refreshes its plugin registry on launch and every six hours. Use
+**Settings → Extensions → Refresh** to check now. An internet connection is
+needed to download a new plugin or update. Installed plugins continue to work
+offline, including ones installed with earlier versions of Cast.
+
+### Contribute a plugin
+
+From a checkout on an Apple Silicon Mac with Xcode Command Line Tools and
+Python 3.9 or later, try the native Swift starter.
+
+```bash
+./cast plugin create my-plugin
+./cast plugin dev my-plugin
+```
+
+Save a Swift file to rebuild and relaunch the development copy. Press
+Ctrl-C to end the session. See the [contributor guide](plugins/README.md)
+for local testing, registry entries and independent releases.
 
 ## The launcher
 
@@ -283,7 +302,7 @@ cargo test --workspace
 scripts/bundle-macos-app.sh --install # build Cast.app into /Applications
 ```
 
-Requires macOS and the Xcode Command Line Tools. Apple Silicon builds also require Go 1.24.1 or later to bundle the API Client helper. Without macOS 26 the windows fall back to plain translucency.
+Requires macOS and the Xcode Command Line Tools. Only building the optional API Client plugin requires Go 1.24.1 or later. Without macOS 26 the windows fall back to plain translucency.
 
 ## Layout
 

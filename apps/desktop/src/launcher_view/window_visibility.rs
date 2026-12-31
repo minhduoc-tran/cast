@@ -156,10 +156,9 @@ impl LauncherView {
         self.has_been_active_since_show = false;
         self.refresh_running_apps();
         if let Some(root) = cast_indexing::plugin_directory() {
-            for &plugin in crate::plugin_install::CATALOG {
-                self.engine.refresh_plugin(&root, plugin);
+            if self.engine.refresh_plugins(&root) {
+                self.sync_menu_bar_extensions();
             }
-            self.sync_menu_bar_extensions();
         }
         self.restore_dismissed_search(window, cx);
         let bar = (self.card_surface() == crate::launcher_layout::CardSurface::BarOnly).then(|| {
