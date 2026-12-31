@@ -187,9 +187,14 @@ import SwiftUI
         let c = PanelController(placement: Placement(NSScreen.screens[0]), preferences: Preferences(defaults: UserDefaults(suiteName: suite)!))
         let model = c.model
         defer { c.panel.orderOut(nil) }
-        func wait(_ delay: Double = 0.55) {
-            RunLoop.main.run(until: Date().addingTimeInterval(delay))
-            precondition(c.panel.frame == model.frame)
+        func wait(forTick: Bool = false, line: UInt = #line) {
+            // A busy runner can start the resize task after the first run loop turn.
+            // Wait for the actual end state, including the first timer tick if requested.
+            let deadline = Date().addingTimeInterval(3)
+            repeat {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.03))
+            } while (c.panel.frame != model.frame || (forTick && model.focus.fraction == 1)) && Date() < deadline
+            precondition(c.panel.frame == model.frame, "Expected \(model.frame), got \(c.panel.frame)", line: line)
         }
         c.show(.focus)
         wait()
@@ -217,7 +222,7 @@ import SwiftUI
         c.show(.focus)
         model.toggle()
         c.close()
-        wait(1.1)
+        wait(forTick: true)
         precondition(model.glance == .focus && model.focus.fraction < 1)
         c.show()
         precondition(model.page == .overview)
