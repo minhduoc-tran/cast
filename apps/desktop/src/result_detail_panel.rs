@@ -11,6 +11,7 @@ use gpui::{AnyElement, FontWeight, SharedString, div, prelude::*, px};
 
 use crate::alias_strings::AliasStrings;
 use crate::app_icon_cache::AppIconCache;
+use crate::app_update_strings::AppUpdateStrings;
 use crate::bookmark_strings::BookmarkStrings;
 use crate::calculation_detail_view::render_calculation_detail;
 use crate::clipboard_detail_panel::render_text_preview;
@@ -22,6 +23,7 @@ use crate::extension_strings::ExtensionStrings;
 use crate::launcher_theme::LauncherTheme;
 use crate::result_icon::render_hit_icon;
 use crate::search_scope_strings::ScopeStrings;
+use crate::update_detail_view::{impact, render_update_detail};
 use crate::web_search_strings::WebSearchStrings;
 use crate::ui_strings::UiStrings;
 
@@ -75,6 +77,11 @@ pub fn render_result_detail_panel(props: ResultDetailProps<'_>) -> gpui::Div {
                 .child(extension_strings.description(offer))
                 .child(render_property_row(strings.detail_version, version.into(), theme));
             (offer.name.clone().into(), extension_strings.badge, properties.into_any_element())
+        }
+        SearchHit::Update(update) => {
+            let update_strings = AppUpdateStrings::for_language(strings.language);
+            let badge = update_strings.impact(impact(update));
+            (update.name.clone().into(), badge, render_update_detail(update, theme, strings, update_strings))
         }
         SearchHit::Plugin(cmd) => (
             cmd.name.clone().into(),

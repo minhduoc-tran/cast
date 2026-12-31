@@ -91,8 +91,7 @@ impl LauncherView {
                 return;
             }
             CommandId::CheckForUpdates => {
-                self.clear_query(cx);
-                self.update_now(cx);
+                self.review_updates(window, cx);
                 return;
             }
             CommandId::ReloadConfig => match self.reload_settings(window, cx) {

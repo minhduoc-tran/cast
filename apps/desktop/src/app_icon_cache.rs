@@ -40,6 +40,7 @@ fn icon_key(hit: &SearchHit) -> Option<IconKey> {
             let extension = file.path.extension().and_then(|ext| ext.to_str()).unwrap_or_default();
             Some(IconKey::FileType(extension.to_lowercase()))
         }
+        SearchHit::Update(update) => update.app.clone().map(IconKey::App),
         SearchHit::InstallPlugin(offer) => Some(IconKey::Offer(offer.clone())),
         SearchHit::Command(_)
         | SearchHit::Calculation(_)

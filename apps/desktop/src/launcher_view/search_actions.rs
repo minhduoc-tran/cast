@@ -39,6 +39,7 @@ impl LauncherView {
         if self.make_chip_from_typed(query, cx) {
             return;
         }
+        let surface = self.card_surface();
         let query = self.full_query(query);
         // Apps open and quit while the launcher is up too (dots, the strip).
         self.running_apps.refresh_if_stale();
@@ -52,9 +53,11 @@ impl LauncherView {
         self.disarm_command();
         self.scroll_offset = 0;
 
-        let should_expand = !query.trim().is_empty();
-        if should_expand != self.is_expanded {
-            self.is_expanded = should_expand;
+        if self.is_root_search(cx) {
+            self.results = self.prompts.rows();
+        }
+        self.is_expanded = !query.trim().is_empty() || !self.results.is_empty();
+        if self.card_surface() != surface {
             self.sync_card_glass(window, cx);
         }
         cx.notify();
@@ -194,6 +197,7 @@ impl LauncherView {
                 Err(error) => eprintln!("cast: could not open {}: {error}", app.path.display()),
             },
             Some(SearchHit::InstallPlugin(plugin)) => self.install_plugin(plugin.clone(), window, cx),
+            Some(SearchHit::Update(update)) => self.install_update(&update.clone(), window, cx),
             Some(SearchHit::Plugin(cmd)) => {
                 match crate::app_launcher::open_with(cmd.url(), &cmd.app.path) {
                     Ok(()) => self.hide_launcher(window, cx),

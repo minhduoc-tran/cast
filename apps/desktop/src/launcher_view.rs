@@ -6,6 +6,8 @@ mod ai_cleanup_actions;
 mod alias_actions;
 mod alias_manager_actions;
 mod app_update_actions;
+mod cast_update_render;
+mod update_prompts;
 mod appearance_actions;
 mod background_app_actions;
 mod bookmark_actions;
@@ -294,6 +296,7 @@ pub struct LauncherView {
     _home_refresh: Task<()>,
     /// Newer releases found and the install in progress (see `app_update_actions`).
     app_update: app_update_actions::AppUpdate,
+    prompts: update_prompts::Prompts,
     _update_checks: Task<()>,
     _plugin_checks: Task<()>,
     #[cfg(target_os = "macos")]
@@ -416,6 +419,7 @@ impl LauncherView {
             emoji_picker: None,
             recent_emojis: RecentEmojis::default(),
             settings,
+            prompts: update_prompts::Prompts::load(settings_path.as_deref()),
             settings_path,
             hotkey,
             is_settings_open: false,
@@ -452,7 +456,7 @@ impl LauncherView {
             weather_city_input,
             _home_refresh: Self::start_home_refresh(cx),
             app_update: Default::default(),
-            _update_checks: Self::start_update_checks(cx),
+            _update_checks: Self::start_update_checks(window, cx),
             _plugin_checks: Self::start_plugin_checks(window, cx),
             #[cfg(target_os = "macos")]
             _plugin_watch: Self::watch_plugins(window, cx),

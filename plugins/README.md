@@ -76,6 +76,23 @@ and ZIP for manual installation. The API Client helper needs Go 1.24.1+.
 
 ## Releases
 
+When bumping a plugin version, update its notes in `plugin.json`. For example,
+add these optional fields alongside `description` and `description_vi`.
+
+```json
+{
+  "changes": "Save palettes by project.\nCopy colors from history.",
+  "changes_vi": "Lưu bảng màu theo dự án.\nSao chép mã màu từ lịch sử.",
+  "impact": "minor"
+}
+```
+
+Each line becomes a bullet. Keep each language under 4096 UTF-8 bytes.
+Cast uses the other language if only one is available. If both are omitted,
+the publisher uses the latest commit title for this plugin. Omit `impact` to
+infer the level from the version change, or supply `patch`, `minor` or
+`major`. The registry computes the download size from the ZIP.
+
 1. Keep the folder slug, bundle ID and app name stable. Increment
    `CFBundleShortVersionString` for each release. Test locally and submit
    a PR with the plugin source, tests, permissions and any dependencies.

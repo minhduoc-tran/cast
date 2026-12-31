@@ -97,6 +97,7 @@ mod result_detail_panel;
 mod result_icon;
 mod result_list_panel;
 mod result_row;
+mod update_detail_view;
 mod selection_motion;
 mod running_app_strip;
 mod running_apps;

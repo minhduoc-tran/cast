@@ -51,6 +51,7 @@ impl LauncherView {
                     if !this.plugin_install.is_busy() && this.engine.refresh_plugins(&root) {
                         this.sync_menu_bar_extensions();
                         this.registry_changed(window, cx);
+                        this.present_updates(false, window, cx);
                     }
                 });
                 if updated.is_err() { break; }
@@ -93,13 +94,14 @@ impl LauncherView {
                         Status::Offline
                     }
                 };
+                this.update_check_finished(window, cx);
                 cx.notify();
             });
         }).detach();
     }
 
     pub(crate) fn install_plugin(&mut self, plugin: PluginOffer, window: &mut Window, cx: &mut Context<Self>) {
-        if self.plugin_install.is_busy() {
+        if self.plugin_install.is_busy() || self.app_update.is_installing {
             return;
         }
         let Some(root) = cast_indexing::plugin_directory() else { return };
@@ -149,7 +151,7 @@ impl LauncherView {
     }
 
     fn uninstall_extension(&mut self, offer: PluginOffer, window: &mut Window, cx: &mut Context<Self>) {
-        if self.plugin_install.is_busy() {
+        if self.plugin_install.is_busy() || self.app_update.is_installing {
             return;
         }
         let Some(path) = self.engine.installed_plugin(&offer).map(|app| app.path.clone()) else { return };
@@ -178,14 +180,15 @@ impl LauncherView {
                     }
                 }
                 this.refresh_extension_results(offer, window, cx);
+                this.present_updates(false, window, cx);
             });
         })
         .detach();
     }
 
-    /// Settings' Update button: replaces the installed extension with the newer one Cast ships.
+    /// From an update row, or Settings' Update button.
     pub(crate) fn update_extension(&mut self, offer: PluginOffer, window: &mut Window, cx: &mut Context<Self>) {
-        if self.plugin_install.is_busy() {
+        if self.plugin_install.is_busy() || self.app_update.is_installing {
             return;
         }
         let Some(path) = self.engine.installed_plugin(&offer).map(|app| app.path.clone()) else { return };
@@ -210,13 +213,14 @@ impl LauncherView {
                 };
                 this.show_hud(message, cx);
                 this.refresh_extension_results(offer, window, cx);
+                this.present_updates(false, window, cx);
             });
         })
         .detach();
     }
 
     pub(crate) fn open_extension(&mut self, offer: PluginOffer, window: &mut Window, cx: &mut Context<Self>) {
-        if self.plugin_install.is_busy() {
+        if self.plugin_install.is_busy() || self.app_update.is_installing {
             return;
         }
         let Some(app) = self.engine.installed_plugin(&offer).cloned() else { return };

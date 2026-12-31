@@ -160,7 +160,12 @@ impl LauncherView {
                 self.sync_menu_bar_extensions();
             }
         }
+        // Before the search: its rows go under an empty one.
+        self.present_updates(false, window, cx);
         self.restore_dismissed_search(window, cx);
+        self.list_updates(window, cx);
+        // They open with the launcher, not dropping from the bar after it.
+        self.shown_surface.set(self.card_surface());
         let bar = (self.card_surface() == crate::launcher_layout::CardSurface::BarOnly).then(|| {
             let theme = self.theme();
             (theme.geometry.bar_height.into(), theme.search_radius().into())
@@ -215,6 +220,7 @@ impl LauncherView {
         }
         self.selection_motion.reset();
         self.is_visible = false;
+        self.cancel_review();
         self.notes_paste_target = None;
         self.hide_all_glass();
         cx.notify();

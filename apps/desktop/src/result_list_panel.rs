@@ -199,6 +199,7 @@ pub fn render_result_list_panel(props: ResultListProps<'_>) -> impl IntoElement 
     let selected = results.get(selected_index);
     let enter_hint = match selected {
         Some(SearchHit::InstallPlugin(offer)) => plugin_install.of(offer).label(strings.language),
+        Some(SearchHit::Update(update)) => plugin_install.update_label(update, strings.language),
         Some(SearchHit::Command(_) | SearchHit::Plugin(_)) => strings.hint_run,
         Some(SearchHit::Calculation(_) | SearchHit::Text(_)) if can_paste => clip_strings.hint_paste,
         Some(SearchHit::Calculation(_) | SearchHit::Text(_)) => clip_strings.hint_copy,
@@ -212,6 +213,9 @@ pub fn render_result_list_panel(props: ResultListProps<'_>) -> impl IntoElement 
     // answer that Enter pastes; ⌘K lists a file's actions.
     let second = match selected {
         Some(SearchHit::Calculation(_)) if can_paste => Some((&["⌘", KEY_ENTER][..], clip_strings.hint_copy)),
+        Some(SearchHit::Update(_)) => {
+            Some((&["⌘", "K"][..], crate::app_update_strings::AppUpdateStrings::for_language(strings.language).later))
+        }
         Some(SearchHit::File(_) | SearchHit::App(_) | SearchHit::Command(_) | SearchHit::Text(_)) => {
             Some((&["⌘", "K"][..], FileActionStrings::for_language(strings.language).hint_actions))
         }
@@ -228,6 +232,10 @@ pub fn render_result_list_panel(props: ResultListProps<'_>) -> impl IntoElement 
             render_key_hint(&["⌃", "X"], alias_strings.hint_remove, theme),
             render_key_hint(&[KEY_ESCAPE], strings.settings_back_hint, theme),
         ],
+        // No room for a third in Vietnamese on Glass.
+        Some((keys, hint)) if matches!(selected, Some(SearchHit::Update(_))) => {
+            vec![enter, render_key_hint(keys, hint, theme)]
+        }
         Some((keys, hint)) => vec![enter, render_key_hint(keys, hint, theme), close],
         None => vec![render_key_hint(&[KEY_UP, KEY_DOWN], strings.hint_select, theme), enter, close],
     };

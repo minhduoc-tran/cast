@@ -47,6 +47,8 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Test
@@ -86,4 +88,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.version.outputs.tag }}
         run: |
-          gh release create "$TAG" bundle/Cast-*.zip --target "$GITHUB_SHA" --title "Cast $TAG" --generate-notes
+          notes="releases/$TAG.md"
+          if [[ ! -s "$notes" ]]; then
+            notes="$RUNNER_TEMP/notes.md"
+            previous=$(git describe --tags --match 'v[0-9]*' --abbrev=0 HEAD^ 2>/dev/null || true)
+            git log --no-merges --format='- %s' "${previous:+$previous..}HEAD" -- . ':(exclude)plugins' > "$notes"
+          fi
+          gh release create "$TAG" bundle/Cast-*.zip --target "$GITHUB_SHA" --title "Cast $TAG" --notes-file "$notes"

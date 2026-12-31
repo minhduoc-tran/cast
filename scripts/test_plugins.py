@@ -26,6 +26,16 @@ class Plugins(unittest.TestCase):
         self.assertEqual(index["plugins"][1], second)
         self.assertEqual(index["plugins"][0]["version"], "1.0.1")
 
+    def test_plugin_specific_notes_fallback(self):
+        with patch("subprocess.run", return_value=subprocess.CompletedProcess([], 0, "Improve history\n")) as git:
+            entry = {"changes_vi": "Cải tiến lịch sử"}
+            plugin_registry.add_release_notes(entry, "demo")
+            git.assert_not_called()
+            other = {}
+            plugin_registry.add_release_notes(other, "demo")
+            self.assertEqual(git.call_args.args[0][-1], "plugins/demo")
+            self.assertEqual(other["changes"], "Improve history")
+
     def test_scope(self):
         with self.assertRaises(ValueError):
             plugins.folder("../another")
@@ -48,10 +58,17 @@ class Plugins(unittest.TestCase):
                 return [root / "cast", "plugin", action, "demo"]
 
             subprocess.run(cmd("create"), env=env, check=True)
+            manifest = root / "plugins/demo/plugin.json"
+            data = json.loads(manifest.read_text())
+            data.update(changes="Fix search", changes_vi="Sửa tìm kiếm\nThêm bộ lọc", impact="minor")
+            manifest.write_text(json.dumps(data))
             subprocess.run(cmd("build"), env=env, check=True)
             with patch.object(plugins, "PLUGINS", root / "plugins"):
                 item, archive = plugin_registry.verify("demo", root / "bundle/plugins")
                 self.assertEqual(item["name"], "Demo")
+                self.assertEqual(item["size"], archive.stat().st_size)
+                for key in ("changes", "changes_vi", "impact"):
+                    self.assertEqual(item[key], data[key])
                 archive.write_bytes(b"corrupt")
                 with self.assertRaises(ValueError):
                     plugin_registry.verify("demo", archive.parent)

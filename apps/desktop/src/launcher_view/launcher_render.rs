@@ -102,7 +102,7 @@ impl LauncherView {
             .gap(px(theme.inner_gap))
             .child(render_result_list_panel(ResultListProps {
                 results: &self.results,
-                plugin_install: self.plugin_install.clone(),
+                plugin_install: self.plugin_install.clone().updating_cast(self.app_update.is_installing),
                 selection,
                 scroll_offset: self.scroll_offset,
                 visible_rows,
@@ -233,6 +233,8 @@ impl Render for LauncherView {
 
         } else if self.is_clipboard_mode() {
             Some(self.render_clipboard_panels(&theme, strings, window, cx).into_any_element())
+        } else if let Some(update) = self.cast_update().cloned() {
+            Some(self.render_cast_update(&update, &theme, cx))
         } else if self.is_expanded {
             let is_scoped_to_files = self.is_scoped_to_files(cx);
             Some(self.render_result_panels(is_scoped_to_files, window, &theme, strings, cx).into_any_element())
@@ -251,6 +253,7 @@ impl Render for LauncherView {
 
         let panel_id = match self.mode {
             _ if self.is_settings_open => "settings",
+            LauncherMode::Search if self.cast_update().is_some() => "cast-update",
             LauncherMode::Search if self.is_expanded => "results",
             LauncherMode::Search => "home",
             LauncherMode::Clipboard { .. } => "clipboard",

@@ -12,12 +12,12 @@ impl LauncherView {
         self.running_apps = RunningApps::read();
     }
 
-    /// In the empty main bar only: typing takes the room back, and there
+    /// In the empty main bar only (updates may be listed under it): typing takes the room back, and there
     /// ⌘ digits mean nothing else yet.
     pub(super) fn shows_running_apps(&self) -> bool {
         self.mode == LauncherMode::Search
             && !self.is_settings_open
-            && !self.is_expanded
+            && (!self.is_expanded || self.lists_updates())
             && self.scope.is_none()
             && self.name_edit.is_none()
             && !self.running_apps.strip().is_empty()

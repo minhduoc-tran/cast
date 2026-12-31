@@ -1,7 +1,7 @@
 //! Only explicit Install and Update actions may download an extension.
 use crate::plugin_registry;
 use cast_config::Language;
-use cast_engine::{PluginListing, PluginOffer, SearchHit};
+use cast_engine::{PluginListing, PluginOffer, SearchHit, UpdateOffer};
 use cast_indexing::AppEntry;
 use std::{io, path::Path};
 
@@ -10,11 +10,13 @@ use std::{io, path::Path};
 pub struct InstallProgress {
     offer: Option<PluginOffer>,
     state: InstallState,
+    /// Cast itself is being updated.
+    pub updates_cast: bool,
 }
 
 impl InstallProgress {
     pub fn new(offer: &PluginOffer, state: InstallState) -> Self {
-        Self { offer: Some(offer.clone()), state }
+        Self { offer: Some(offer.clone()), state, updates_cast: false }
     }
 
     /// Another install, update or uninstall must wait.
@@ -27,6 +29,23 @@ impl InstallProgress {
             self.state
         } else {
             InstallState::Ready
+        }
+    }
+
+    pub fn updating_cast(self, updates_cast: bool) -> Self {
+        Self { updates_cast, ..self }
+    }
+
+    /// The button on an update's row.
+    pub fn update_label(&self, update: &UpdateOffer, language: Language) -> &'static str {
+        let is_updating = match &update.plugin {
+            Some(offer) => self.of(offer) == InstallState::Updating,
+            None => self.updates_cast,
+        };
+        if is_updating {
+            InstallState::Updating.label(language)
+        } else {
+            crate::extension_strings::ExtensionStrings::for_language(language).update
         }
     }
 }

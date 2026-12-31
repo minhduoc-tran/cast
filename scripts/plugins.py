@@ -78,6 +78,15 @@ def metadata(slug):
         value = desc.get(key, "")
         require(len(value.encode()) <= 800 and value.isprintable(), "Invalid " + key)
         result[key] = value
+    for key in ("changes", "changes_vi"):
+        if key in desc:
+            value = desc[key]
+            require(isinstance(value, str) and value.strip() and len(value.encode()) <= 4096
+                    and value.replace("\n", "").isprintable(), "Invalid " + key)
+            result[key] = value
+    if "impact" in desc:
+        require(desc["impact"] in ("patch", "minor", "major"), "Invalid impact")
+        result["impact"] = desc["impact"]
     return result
 
 
@@ -101,6 +110,7 @@ def package(slug, out):
                     writer.write(file, file.relative_to(stage))
         item["icon"] = base64.b64encode((stage / "icon.png").read_bytes()).decode()
         require(len(item["icon"]) <= 100000, "Icon too large")
+        item["size"] = archive.stat().st_size
         item["sha256"] = hashlib.sha256(archive.read_bytes()).hexdigest()
         out.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(archive, out / (item["sha256"] + ".zip"))

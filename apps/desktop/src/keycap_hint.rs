@@ -1,6 +1,6 @@
 //! Footer shortcut hints drawn as keycaps, Raycast-style: `[↑][↓] Select`.
 
-use gpui::{Div, FontWeight, div, prelude::*, px, svg};
+use gpui::{Div, FontWeight, Pixels, Rgba, Svg, div, prelude::*, px, svg};
 
 use crate::launcher_theme::LauncherTheme;
 
@@ -10,6 +10,10 @@ pub const KEY_DOWN: &str = "↓";
 pub const KEY_ENTER: &str = "enter";
 const ENTER_ICON_SVG: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M18 5h2v8a3 3 0 0 1-3 3H8.83l2.58 2.59L10 20l-5-5 5-5 1.41 1.41L8.83 14H17a1 1 0 0 0 1-1V5z"/></svg>"#;
 pub const KEY_ESCAPE: &str = "esc";
+
+pub fn render_enter_icon(size: Pixels, color: Rgba) -> Svg {
+    svg().data(ENTER_ICON_SVG).flex_none().size(size).text_color(color)
+}
 
 /// One small rounded key, sized from the theme's small text.
 pub fn render_keycap(key: &'static str, theme: &LauncherTheme) -> Div {
@@ -30,7 +34,7 @@ pub fn render_keycap(key: &'static str, theme: &LauncherTheme) -> Div {
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(theme.text_primary)
         .map(|cap| match key {
-            KEY_ENTER => cap.child(svg().data(ENTER_ICON_SVG).size(theme.text_tiny() + px(2.)).text_color(theme.text_primary)),
+            KEY_ENTER => cap.child(render_enter_icon(theme.text_tiny() + px(2.), theme.text_primary)),
             _ => cap.child(key),
         })
 }

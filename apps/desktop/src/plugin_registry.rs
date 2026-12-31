@@ -29,6 +29,7 @@ pub fn valid(item: &PluginListing) -> bool {
         && item.sha256.len() == 64
         && item.sha256.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
         && item.icon.len() <= 100_000
+        && [&item.changes, &item.changes_vi].iter().all(|s| s.len() <= 4096 && !s.contains(|c: char| c.is_control() && c != '\n'))
         && [&item.description, &item.description_vi].iter().all(|s| s.len() <= 800 && !s.contains(char::is_control))
 }
 
@@ -171,6 +172,17 @@ mod tests {
         let items = parse(data.to_string().as_bytes()).unwrap();
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].name, "First");
+        assert!(items[0].changes.is_empty());
+        assert_eq!(items[0].size, 0);
+        let mut newer = good.clone();
+        newer["changes_vi"] = "Dòng một\nDòng hai".into();
+        newer["impact"] = "minor".into();
+        newer["size"] = 980_000.into();
+        let updated = serde_json::json!({"schema":1, "plugins":[newer]});
+        let parsed = parse(updated.to_string().as_bytes()).unwrap();
+        assert_eq!(parsed[0].changes_vi, "Dòng một\nDòng hai");
+        assert_eq!(parsed[0].impact, "minor");
+        assert_eq!(parsed[0].size, 980_000);
         assert!(!valid_id("com.apple.Finder"));
         assert!(!valid_name("/outside"));
         assert!(parse(br#"{"schema":2,"plugins":[]}"#).is_err());

@@ -17,12 +17,14 @@ pub struct AppRelease {
     pub zip_url: String,
     /// The release's page, for its notes.
     pub page_url: String,
+    pub notes: String,
+    pub size: u64,
 }
 
 #[derive(Deserialize)]
 struct ReleaseJson {
     tag_name: String,
-    html_url: String,
+    body: Option<String>,
     #[serde(default)]
     assets: Vec<AssetJson>,
 }
@@ -31,6 +33,8 @@ struct ReleaseJson {
 struct AssetJson {
     name: String,
     browser_download_url: String,
+    #[serde(default)]
+    size: u64,
 }
 
 /// Asks GitHub for the latest release. Blocking; a few seconds at most.
@@ -55,20 +59,26 @@ pub fn fetch_latest_release() -> Result<AppRelease, String> {
 
 /// The release in GitHub's JSON, if it has this Mac's zip.
 pub(crate) fn parse_latest_release(json: &str) -> Result<AppRelease, String> {
-    let release: ReleaseJson = serde_json::from_str(json).map_err(|error| format!("unexpected release data: {error}"))?;
+    let release: ReleaseJson =
+        serde_json::from_str(json).map_err(|error| format!("unexpected release data: {error}"))?;
     let version = release.tag_name.trim().trim_start_matches('v').to_owned();
     if parse_version(&version).is_none() {
         return Err(format!("unexpected release tag {:?}", release.tag_name));
     }
     let zip_name = format!("Cast-{version}-arm64.zip");
-    let zip_url = release
+    let asset = release
         .assets
         .into_iter()
         .find(|asset| asset.name == zip_name)
-        .map(|asset| asset.browser_download_url)
-        .filter(|url| url.starts_with(DOWNLOAD_PREFIX))
+        .filter(|asset| asset.browser_download_url.starts_with(DOWNLOAD_PREFIX))
         .ok_or_else(|| format!("release {version} has no {zip_name}"))?;
-    Ok(AppRelease { version, zip_url, page_url: release.html_url })
+    Ok(AppRelease {
+        page_url: format!("https://github.com/minhduoc-tran/cast/releases/tag/{}", release.tag_name.trim()),
+        version,
+        zip_url: asset.browser_download_url,
+        size: asset.size,
+        notes: release.body.unwrap_or_default(),
+    })
 }
 
 /// `1.2.10` > `1.2.9`; a version that isn't plain numbers is never newer.
@@ -115,10 +125,17 @@ mod tests {
     #[test]
     fn reads_the_zip_of_the_release() {
         let json = r#"{"tag_name":"v0.1.27","html_url":"https://github.com/minhduoc-tran/cast/releases/tag/v0.1.27",
-            "assets":[{"name":"notes.txt","browser_download_url":"https://github.com/minhduoc-tran/cast/releases/download/v0.1.27/notes.txt"},
-            {"name":"Cast-0.1.27-arm64.zip","browser_download_url":"https://github.com/minhduoc-tran/cast/releases/download/v0.1.27/Cast-0.1.27-arm64.zip"}]}"#;
+            "body":"- Fixed search","assets":[{"name":"notes.txt","browser_download_url":"https://github.com/minhduoc-tran/cast/releases/download/v0.1.27/notes.txt"},
+            {"name":"Cast-0.1.27-arm64.zip","size":8910,"browser_download_url":"https://github.com/minhduoc-tran/cast/releases/download/v0.1.27/Cast-0.1.27-arm64.zip"}]}"#;
         let release = parse_latest_release(json).unwrap();
         assert_eq!(release.version, "0.1.27");
+        assert_eq!(release.notes, "- Fixed search");
+        assert_eq!(release.size, 8910);
+        let legacy =
+            parse_latest_release(&json.replace(r#""body":"- Fixed search","#, "").replace(r#""size":8910,"#, ""))
+                .unwrap();
+        assert!(legacy.notes.is_empty());
+        assert_eq!(legacy.size, 0);
         assert!(release.zip_url.ends_with("/v0.1.27/Cast-0.1.27-arm64.zip"));
         assert!(release.page_url.ends_with("/tag/v0.1.27"));
     }

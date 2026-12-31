@@ -59,6 +59,7 @@ impl LauncherView {
     /// Back to app search (Esc after opening the history from the command).
     pub(super) fn close_clipboard_history(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.leave_clipboard_mode(cx);
+        self.list_updates(window, cx);
         self.sync_card_glass(window, cx);
         cx.notify();
     }

@@ -84,7 +84,12 @@ impl LauncherView {
                 }
             }
             MenuBarCommand::Welcome => self.open_welcome_window(window, cx),
-            MenuBarCommand::CheckForUpdates => self.update_now(cx),
+            MenuBarCommand::CheckForUpdates => {
+                if !is_in_front {
+                    self.show_launcher(window, cx);
+                }
+                self.review_updates(window, cx);
+            }
             MenuBarCommand::Quit => cx.quit(),
         }
     }

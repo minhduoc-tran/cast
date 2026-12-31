@@ -30,7 +30,9 @@ impl LauncherView {
             return None;
         }
         let apps = hit.as_file().map(|file| apps_to_open(&file.path)).unwrap_or_default();
-        Some(FileActionMenu { selected: 0, apps, app_selected: None })
+        // Cast's own update shows its Update button anyway: start on the first reminder.
+        let selected = usize::from(self.cast_update().is_some());
+        Some(FileActionMenu { selected, apps, app_selected: None })
     }
 
     /// The open menu's rows, for the selected row.
@@ -131,6 +133,9 @@ impl LauncherView {
                 self.close_file_action_menu(cx);
                 return self.start_bookmark_rename(cx);
             }
+            FileAction::RemindInHour => return self.remind_later(1, window, cx),
+            FileAction::RemindTomorrow => return self.remind_later(24, window, cx),
+            FileAction::RemindInThreeDays => return self.remind_later(72, window, cx),
             FileAction::Uninstall => return self.uninstall_selected_extension(window, cx),
             // An app or a command: as Enter, now that the menu is closed.
             FileAction::Open if self.selected_file().is_none() => {
@@ -199,7 +204,12 @@ impl LauncherView {
                 }
             }
             FileAction::MoveToTrash => self.trash_selected_file(file.path, cx),
-            FileAction::Bookmark | FileAction::NameBookmark | FileAction::Uninstall => {}
+            FileAction::Bookmark
+            | FileAction::NameBookmark
+            | FileAction::Uninstall
+            | FileAction::RemindInHour
+            | FileAction::RemindTomorrow
+            | FileAction::RemindInThreeDays => {}
         }
     }
 

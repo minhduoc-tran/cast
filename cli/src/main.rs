@@ -44,6 +44,7 @@ fn main() {
                 println!("  {:<32} {:<12} {}", app.name, version, app.path.display());
             }
             SearchHit::InstallPlugin(offer) => println!("  {:<32} install in Cast", offer.name),
+            SearchHit::Update(update) => println!("  {:<32} {:<12} update in Cast", update.name, update.version),
             SearchHit::Plugin(cmd) => println!("  {:<32} {:<12} {}", cmd.name, "plugin", cmd.app.name),
             SearchHit::Command(id) => println!("  {:<32} {:<12} {}", id.spec().en.name, "command", id.spec().en.description),
             SearchHit::Text(text) => println!("  {:<32} {:<12}", cast_engine::text_title(&text), "text"),

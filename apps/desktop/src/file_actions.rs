@@ -34,6 +34,10 @@ pub enum FileAction {
     MoveToTrash,
     /// An installed extension; asks for a second ⌃X first, like the Trash.
     Uninstall,
+    /// An update: takes its row away until then.
+    RemindInHour,
+    RemindTomorrow,
+    RemindInThreeDays,
 }
 
 impl FileAction {
@@ -57,12 +61,16 @@ impl FileAction {
 
     const EXTENSION: [FileAction; 4] = [Self::Open, Self::Bookmark, Self::NameBookmark, Self::Uninstall];
 
+    /// An update's, whose Open installs it.
+    const UPDATE: [FileAction; 4] = [Self::Open, Self::RemindInHour, Self::RemindTomorrow, Self::RemindInThreeDays];
+
     /// The ⌘K menu's rows for `hit`; none for what has no menu.
     pub fn rows_for(hit: &SearchHit) -> &'static [FileAction] {
         match hit {
             SearchHit::File(_) => &Self::ALL,
             SearchHit::App(_) if crate::plugin_install::installed_offer(hit).is_some() => &Self::EXTENSION,
             SearchHit::App(_) | SearchHit::Command(_) | SearchHit::Text(_) => &Self::APP_OR_COMMAND,
+            SearchHit::Update(_) => &Self::UPDATE,
             SearchHit::Plugin(_) | SearchHit::InstallPlugin(_) | SearchHit::Calculation(_) | SearchHit::Scope(_) | SearchHit::OpenUrl(_) | SearchHit::WebSearch(_) => &[],
         }
     }
@@ -75,7 +83,7 @@ impl FileAction {
             Self::RevealInFinder => &["⌘", KEY_ENTER],
             Self::CopyPath => &["⌘", "⇧", "C"],
             Self::CopyFile => &["⌘", "⇧", "F"],
-            Self::CopyName => &[],
+            Self::CopyName | Self::RemindInHour | Self::RemindTomorrow | Self::RemindInThreeDays => &[],
             Self::OpenInTerminal => &["⌘", "T"],
             Self::QuickLook => &["⌘", "Y"],
             Self::Bookmark => &["⌘", "D"],
@@ -108,7 +116,26 @@ impl FileAction {
             (Self::NameBookmark, Language::En) => "Name Bookmark…",
             (Self::MoveToTrash, Language::Vi) => "Chuyển vào Thùng rác",
             (Self::MoveToTrash, Language::En) => "Move to Trash",
+            (Self::RemindInHour, Language::Vi) => "Nhắc lại sau 1 giờ",
+            (Self::RemindInHour, Language::En) => "Remind Me in 1 Hour",
+            (Self::RemindTomorrow, Language::Vi) => "Nhắc lại ngày mai",
+            (Self::RemindTomorrow, Language::En) => "Remind Me Tomorrow",
+            (Self::RemindInThreeDays, Language::Vi) => "Nhắc lại sau 3 ngày",
+            (Self::RemindInThreeDays, Language::En) => "Remind Me in 3 Days",
             (Self::Uninstall, language) => ExtensionStrings::for_language(language).uninstall,
+        }
+    }
+
+    /// A reminder's delay alone, after "Remind me in".
+    pub fn delay_label(self, language: Language) -> &'static str {
+        match (self, language) {
+            (Self::RemindInHour, Language::Vi) => "1 giờ",
+            (Self::RemindInHour, Language::En) => "1 hour",
+            (Self::RemindTomorrow, Language::Vi) => "1 ngày",
+            (Self::RemindTomorrow, Language::En) => "1 day",
+            (Self::RemindInThreeDays, Language::Vi) => "3 ngày",
+            (Self::RemindInThreeDays, Language::En) => "3 days",
+            _ => self.label(language),
         }
     }
 

@@ -141,6 +141,7 @@ impl LauncherView {
     /// Back to the main search (Esc with an empty query).
     pub(super) fn close_file_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.leave_file_mode(cx);
+        self.list_updates(window, cx);
         self.sync_card_glass(window, cx);
         cx.notify();
     }

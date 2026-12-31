@@ -70,6 +70,7 @@ pub fn render_file_action_menu(props: FileActionMenuProps<'_>) -> impl IntoEleme
     let clip_strings = ClipboardStrings::for_language(language);
     let open_label = match hit {
         SearchHit::Command(_) => Some(UiStrings::for_language(language).hint_run),
+        SearchHit::Update(_) => Some(ExtensionStrings::for_language(language).update),
         SearchHit::Text(_) if can_paste => Some(clip_strings.hint_paste),
         SearchHit::Text(_) => Some(clip_strings.hint_copy),
         _ => None,

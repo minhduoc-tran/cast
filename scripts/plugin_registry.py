@@ -56,7 +56,20 @@ def verify(slug, directory):
             path = "Resources/" + name if name == "CastCommands.plist" else name
             require(plistlib.loads(files.read(prefix + path)) == plistlib.loads((folder(slug) / name).read_bytes()),
                     "Manifest differs from the reviewed source")
-    return dict(expected, sha256=digest, icon=entry["icon"]), archive
+    return dict(expected, sha256=digest, icon=entry["icon"], size=archive.stat().st_size), archive
+
+
+def add_release_notes(entry, slug):
+    """Use a plugin-specific commit summary when the author omitted release notes."""
+    if entry.get("changes") or entry.get("changes_vi"):
+        return
+    result = subprocess.run(
+        ["git", "log", "-1", "--format=%s", "--", "plugins/" + slug],
+        capture_output=True, text=True, errors="replace",
+    )
+    subject = result.stdout.strip()[:420]
+    if result.returncode == 0 and subject and subject.isprintable():
+        entry["changes"] = subject
 
 
 def publish(slugs, downloads, stage):
@@ -86,6 +99,7 @@ def publish(slugs, downloads, stage):
             if any(p["bundle_id"] == entry["bundle_id"] and p["version"] == entry["version"] for p in index["plugins"]):
                 print("Already published", slug, entry["version"])
                 continue
+            add_release_notes(entry, slug)
             merge(index, entry, release=True)
             updates.append(archive)
         except Exception as error:

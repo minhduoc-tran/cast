@@ -16,12 +16,25 @@ Apple Silicon only.
 
 ### Updates
 
-Cast checks GitHub for a new version shortly after it starts and every six
-hours. When one is out, the menu bar menu shows `Update to Cast X…`. Click it,
-or run `Check for Updates` in the launcher, and Cast downloads the release,
-makes sure it is signed with the same certificate as the Cast you are
-running, replaces itself and opens again. `brew upgrade --cask cast` works
-too.
+Cast checks for app and installed plugin updates at startup and every six
+hours. A newer Cast fills the space under the empty search bar when you
+open the launcher, with what changed and an **Update** button (`Enter`);
+updates to extensions are listed there as results. `⌘K` postpones one for an
+hour, a day or three days. Typing searches as usual.
+
+Reminders are saved next to your config in `update-reminders.json` and only
+apply to that version. **Check for Updates** also lists postponed updates.
+
+Cast verifies the app signature before replacing itself and reopening.
+Plugin updates only replace the selected extension. You can also update
+Cast with `brew upgrade --cask cast`.
+
+For app releases, add optional notes in `releases/v<version>.md`. Use
+`## English` and `## Tiếng Việt` for translated sections and an optional
+`<!-- cast:minor -->` line to override the impact inferred from the version
+(`major`, `minor` or `patch`). Without a file, the release workflow uses
+commit titles since the last app tag. For extensions see the
+[plugin release guide](plugins/README.md#releases).
 
 Cast runs in the background: no Dock icon, just the menu bar icon and the
 hotkey. To let it paste (clipboard history, emoji, calculator answers), allow

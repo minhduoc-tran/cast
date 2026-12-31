@@ -1,13 +1,10 @@
-//! Cast keeping itself up to date: a check shortly after launch and every
-//! few hours turns the menu bar's "Check for Updates…" into "Update to Cast
-//! X…". Clicking it, or running `Check for Updates`, installs the newer
-//! release (download, signature check and swap in `cast_system`), then Cast
-//! quits and reopens as the new version.
+//! Background checks for a newer Cast, `Check for Updates`, and installing
+//! what was found once its row is picked (see `update_prompts`).
 
 use std::time::Duration;
 
 use cast_system::AppRelease;
-use gpui::{Context, Task};
+use gpui::{Context, Task, Window};
 
 use super::LauncherView;
 use crate::app_update_strings::{AppUpdateStrings, with_version};
@@ -16,24 +13,24 @@ use crate::app_update_strings::{AppUpdateStrings, with_version};
 const FIRST_CHECK_DELAY: Duration = Duration::from_secs(10);
 const CHECK_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
 /// The running Cast's version (the workspace's).
-const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
+pub(super) const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 #[derive(Default)]
 pub(super) struct AppUpdate {
     /// A release newer than this Cast, once a check found one.
-    available: Option<AppRelease>,
+    pub(super) available: Option<AppRelease>,
     is_checking: bool,
-    /// `update_now` came while the periodic check ran: install what it finds.
-    install_when_found: bool,
-    is_installing: bool,
+    pub(super) review_requested: bool,
+    check_failed: bool,
+    pub(super) is_installing: bool,
 }
 
 impl LauncherView {
-    pub(super) fn start_update_checks(cx: &mut Context<Self>) -> Task<()> {
-        cx.spawn(async move |this, cx| {
+    pub(super) fn start_update_checks(window: &mut Window, cx: &mut Context<Self>) -> Task<()> {
+        cx.spawn_in(window, async move |this, cx| {
             cx.background_executor().timer(FIRST_CHECK_DELAY).await;
             loop {
-                if this.update(cx, |this, cx| this.check_for_updates(false, cx)).is_err() {
+                if this.update_in(cx, |this, window, cx| this.check_for_updates(window, cx)).is_err() {
                     return;
                 }
                 cx.background_executor().timer(CHECK_INTERVAL).await;
@@ -41,69 +38,71 @@ impl LauncherView {
         })
     }
 
-    /// `Check for Updates` and the menu bar row: install a newer release
-    /// right away, else say in the HUD that Cast is up to date.
-    pub(super) fn update_now(&mut self, cx: &mut Context<Self>) {
-        if self.app_update.available.is_some() {
-            self.install_available_update(cx);
-        } else if self.app_update.is_checking {
-            self.app_update.install_when_found = true;
-            self.show_hud(self.update_strings().checking, cx);
-        } else {
-            self.check_for_updates(true, cx);
+    /// `Check for Updates`: looks for both kinds, then lists what is newer,
+    /// postponed ones too.
+    pub(super) fn review_updates(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.app_update.is_installing || self.plugin_install.is_busy() {
+            return;
         }
+        self.close_settings(window, cx);
+        self.leave_every_mode(cx);
+        self.clear_query(cx);
+        self.app_update.review_requested = true;
+        self.show_hud(self.update_strings().checking, cx);
+        self.refresh_registry(window, cx);
+        self.check_for_updates(window, cx);
     }
 
-    /// `asked`: from `update_now`, which installs what it finds and reports
-    /// in the HUD; the periodic check only updates the menu bar row.
-    fn check_for_updates(&mut self, asked: bool, cx: &mut Context<Self>) {
+    fn check_for_updates(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.app_update.is_checking || self.app_update.is_installing {
             return;
         }
         self.app_update.is_checking = true;
-        if asked {
-            self.show_hud(self.update_strings().checking, cx);
-        }
         let task = cx.background_executor().spawn(async { cast_system::fetch_latest_release() });
-        cx.spawn(async move |this, cx| {
+        cx.spawn_in(window, async move |this, cx| {
             let result = task.await;
-            let _ = this.update(cx, |this, cx| this.on_release_checked(result, asked, cx));
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.app_update.is_checking = false;
+                this.app_update.check_failed = result.is_err();
+                match result {
+                    Ok(release) => {
+                        this.app_update.available =
+                            cast_system::is_newer_version(&release.version, CURRENT_VERSION).then_some(release);
+                    }
+                    Err(error) => eprintln!("cast: update check: {error}"),
+                }
+                this.sync_menu_bar_update();
+                this.update_check_finished(window, cx);
+            });
         })
         .detach();
     }
 
-    fn on_release_checked(&mut self, result: Result<AppRelease, String>, asked: bool, cx: &mut Context<Self>) {
-        self.app_update.is_checking = false;
-        let asked = asked || std::mem::take(&mut self.app_update.install_when_found);
-        let strings = self.update_strings();
-        match result {
-            Ok(release) if cast_system::is_newer_version(&release.version, CURRENT_VERSION) => {
-                self.app_update.available = Some(release);
-                if asked {
-                    self.install_available_update(cx);
-                    return;
-                }
+    /// Manual checks cover both feeds, even when one was already refreshing.
+    pub(super) fn update_check_finished(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        use crate::plugin_registry::Status;
+        if self.app_update.review_requested {
+            if self.app_update.is_checking || self.registry_status == Status::Refreshing {
+                return;
             }
-            Ok(_) => {
-                self.app_update.available = None;
-                if asked {
+            self.app_update.review_requested = false;
+            if !self.present_updates(true, window, cx) {
+                let strings = self.update_strings();
+                if self.app_update.check_failed || self.registry_status == Status::Offline {
+                    self.show_hud(strings.check_failed, cx);
+                } else {
                     self.show_hud(&with_version(strings.up_to_date, CURRENT_VERSION), cx);
                 }
             }
-            Err(error) => {
-                eprintln!("cast: update check: {error}");
-                if asked {
-                    self.show_hud(strings.check_failed, cx);
-                }
-            }
+        } else {
+            self.present_updates(false, window, cx);
         }
-        self.sync_menu_bar_update();
         cx.notify();
     }
 
     /// Downloads and installs the newer release, then quits; the new Cast
     /// opens once this one has exited. On failure the old app stays.
-    fn install_available_update(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn install_available_update(&mut self, cx: &mut Context<Self>) {
         if self.app_update.is_installing {
             return;
         }
@@ -140,8 +139,7 @@ impl LauncherView {
                 }
                 Err(error) => {
                     eprintln!("cast: update failed: {error}");
-                    // Checked again next time: the release may have changed.
-                    this.app_update.available = None;
+                    // Its row stays, to try again.
                     this.app_update.is_installing = false;
                     this.show_hud(this.update_strings().install_failed, cx);
                     this.sync_menu_bar_update();
@@ -166,7 +164,7 @@ impl LauncherView {
         }
     }
 
-    fn update_strings(&self) -> &'static AppUpdateStrings {
+    pub(super) fn update_strings(&self) -> &'static AppUpdateStrings {
         AppUpdateStrings::for_language(self.settings.language)
     }
 }

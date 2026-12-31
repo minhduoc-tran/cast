@@ -15,7 +15,7 @@ use crate::launcher_layout::{CardRect, CardSurface, card_rects, home_tile_rect};
 
 impl LauncherView {
     pub(super) fn card_surface(&self) -> CardSurface {
-        if self.is_settings_open || self.is_emoji_mode() {
+        if self.is_settings_open || self.is_emoji_mode() || self.cast_update().is_some() {
             CardSurface::FullPanel
         } else if self.is_expanded {
             CardSurface::ResultPanels

@@ -63,6 +63,7 @@ pub fn render_result_row(props: ResultRowProps<'_>) -> impl IntoElement {
     let is_extension = extension.is_some();
     let (name, kind): (SharedString, _) = match hit {
         SearchHit::InstallPlugin(offer) => (offer.name.clone().into(), plugin_install.of(offer).label(strings.language)),
+        SearchHit::Update(update) => (update.name.clone().into(), plugin_install.update_label(update, strings.language)),
         SearchHit::Plugin(cmd) => (cmd.name.clone().into(), extension_strings.row_kind),
         SearchHit::App(app) if is_extension => {
             let state = extension.map_or(InstallState::Ready, |offer| plugin_install.of(&offer));
@@ -88,6 +89,7 @@ pub fn render_result_row(props: ResultRowProps<'_>) -> impl IntoElement {
     // prefix says what it keeps.
     let note: Option<SharedString> = match hit {
         SearchHit::InstallPlugin(_) => Some(extension_strings.row_kind.into()),
+        SearchHit::Update(update) => Some(format!("{} → {}", update.installed, update.version).into()),
         SearchHit::Plugin(cmd) => Some(cmd.app.name.clone().into()),
         SearchHit::File(file) => Some(parent_folder(&file.path).into()),
         SearchHit::Scope(scope) => Some(ScopeStrings::for_language(strings.language).description(*scope).into()),
@@ -110,7 +112,7 @@ pub fn render_result_row(props: ResultRowProps<'_>) -> impl IntoElement {
     let is_armed = matches!(hit, SearchHit::Command(command) if armed_command == Some(*command));
     let is_trash_armed = crate::plugin_install::is_removal_armed(hit, armed_trash);
     let kind_label = div().flex_none().text_size(theme.text_small());
-    let kind_label = if matches!(hit, SearchHit::InstallPlugin(_)) {
+    let kind_label = if matches!(hit, SearchHit::InstallPlugin(_) | SearchHit::Update(_)) {
         // The containing clickable row dispatches this action, just like Enter.
         kind_label
             .px(px(12.))
@@ -119,7 +121,7 @@ pub fn render_result_row(props: ResultRowProps<'_>) -> impl IntoElement {
             .bg(gpui::rgb(0x1768d9))
             .text_color(gpui::rgb(0xffffff))
             .font_weight(FontWeight::SEMIBOLD)
-            .when(plugin_install.is_busy(), |button| button.opacity(0.7))
+            .when(plugin_install.is_busy() || plugin_install.updates_cast, |button| button.opacity(0.7))
             .hover(|button| button.bg(gpui::rgb(0x1255b6)))
             .child(kind)
     } else if is_armed {

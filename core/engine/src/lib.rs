@@ -51,8 +51,38 @@ pub struct PluginListing {
     pub description: String,
     #[serde(default)]
     pub description_vi: String,
+    #[serde(default)]
+    pub changes: String,
+    #[serde(default)]
+    pub changes_vi: String,
+    #[serde(default)]
+    pub impact: String,
+    #[serde(default)]
+    pub size: u64,
     pub sha256: String,
     pub icon: String,
+}
+
+/// A newer version of Cast itself or of an installed extension. Like
+/// `PluginListing`, supplied by the desktop client; never found by a search.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct UpdateOffer {
+    /// "cast", or the extension's bundle id.
+    pub id: String,
+    pub name: String,
+    pub installed: String,
+    pub version: String,
+    /// The download, in bytes; 0 when unknown.
+    pub size: u64,
+    /// "major", "minor" or "patch" when the release says so itself.
+    pub impact: String,
+    pub notes: String,
+    pub notes_vi: String,
+    pub page_url: String,
+    /// The app being replaced, for its icon.
+    pub app: Option<std::path::PathBuf>,
+    /// The extension's offer; `None` for Cast.
+    pub plugin: Option<PluginOffer>,
 }
 
 // Icon lookups run during every render. Do not hash the base64 PNG each time.
@@ -79,6 +109,8 @@ pub enum SearchHit {
     App(AppEntry),
     Plugin(PluginCommand),
     InstallPlugin(PluginOffer),
+    /// Listed under the empty bar: Enter installs it.
+    Update(std::sync::Arc<UpdateOffer>),
     Command(CommandId),
     /// The query worked out: always the first hit when there is one.
     Calculation(Calculation),
@@ -108,14 +140,14 @@ impl SearchHit {
     pub fn as_app(&self) -> Option<&AppEntry> {
         match self {
             Self::App(app) => Some(app),
-            Self::Plugin(_) | Self::InstallPlugin(_) | Self::Command(_) | Self::Calculation(_) | Self::File(_) | Self::Scope(_) | Self::OpenUrl(_) | Self::WebSearch(_) | Self::Text(_) => None,
+            Self::Plugin(_) | Self::InstallPlugin(_) | Self::Update(_) | Self::Command(_) | Self::Calculation(_) | Self::File(_) | Self::Scope(_) | Self::OpenUrl(_) | Self::WebSearch(_) | Self::Text(_) => None,
         }
     }
 
     pub fn as_file(&self) -> Option<&FileEntry> {
         match self {
             Self::File(file) => Some(file),
-            Self::App(_) | Self::Plugin(_) | Self::InstallPlugin(_) | Self::Command(_) | Self::Calculation(_) | Self::Scope(_) | Self::OpenUrl(_) | Self::WebSearch(_) | Self::Text(_) => None,
+            Self::App(_) | Self::Plugin(_) | Self::InstallPlugin(_) | Self::Update(_) | Self::Command(_) | Self::Calculation(_) | Self::Scope(_) | Self::OpenUrl(_) | Self::WebSearch(_) | Self::Text(_) => None,
         }
     }
 }
@@ -424,6 +456,7 @@ mod tests {
                 SearchHit::App(app) => app.name,
                 SearchHit::Plugin(cmd) => cmd.name,
                 SearchHit::InstallPlugin(offer) => offer.name.to_owned(),
+                SearchHit::Update(update) => update.name.clone(),
                 SearchHit::Command(id) => id.spec().en.name.to_owned(),
                 SearchHit::Calculation(calc) => format!("= {}", calc.display),
                 SearchHit::File(file) => format!("file {}", file.name),
@@ -618,6 +651,7 @@ mod tests {
                     SearchHit::App(app) => app.name,
                 SearchHit::Plugin(cmd) => cmd.name,
                 SearchHit::InstallPlugin(offer) => offer.name.to_owned(),
+                SearchHit::Update(update) => update.name.clone(),
                     SearchHit::Command(id) => id.spec().en.name.to_owned(),
                     other => format!("{other:?}"),
                 })
