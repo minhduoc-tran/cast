@@ -9,13 +9,15 @@ use gpui::{Context, FontWeight, Pixels, Window, div, prelude::*, px, relative, r
 use gpui_ce_elements::editable_text::{text_area, text_input};
 
 use super::editor_mode::EditorMode;
-use super::markdown_editor_style::EDITOR_MONO_FONT;
 use super::markdown_preview::{DiagramLookup, DiagramPalette, render_preview};
-use super::notes_window_chrome::column_divider;
+use super::notes_window_chrome::{column_divider, nav_color};
 use super::{NotesWindow, OpenNote};
 
-/// Room for the line numbers left of the text.
-const GUTTER_WIDTH: Pixels = px(40.);
+/// Left and right of the note.
+const SIDE: Pixels = px(32.);
+/// The code blocks' panels, from the pane's sides; and where their line numbers end, in the left side.
+const PANEL_INSET: Pixels = px(6.);
+const NUMBERS_END: Pixels = px(26.);
 
 impl NotesWindow {
     pub(super) fn render_editor_pane(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -27,6 +29,9 @@ impl NotesWindow {
         let mut gutter = rgb_to_hsla(theme.text_muted);
         gutter.alpha *= 0.55;
         let current_gutter = rgb_to_hsla(theme.text_muted);
+
+        // Grey, not the selection's tint: a block must not look selected.
+        let code_panel = rgb_to_hsla(nav_color(theme));
 
         let toolbar = self.render_editor_toolbar(open.is_some(), cx);
 
@@ -62,6 +67,7 @@ impl NotesWindow {
                     ),
                 )
                 .child(self.render_meta_row(note, cx))
+                .children(self.render_find_bar(cx))
                 .child(
                     div()
                         .flex_1()
@@ -79,13 +85,11 @@ impl NotesWindow {
                                     .flex_1()
                                     .min_w_0()
                                     .min_h_0()
-                                    .line_numbers(gutter, current_gutter, GUTTER_WIDTH)
-                                    .pl(GUTTER_WIDTH + px(32.))
-                                    .pr(px(32.))
+                                    .text_panels(code_panel, gutter, current_gutter, PANEL_INSET, NUMBERS_END)
+                                    .px(SIDE)
                                     .pb(px(24.))
                                     .whitespace_normal()
                                     .overflow_y_scroll()
-                                    .font_family(EDITOR_MONO_FONT)
                                     .text_size(theme.text_body())
                                     .line_height(relative(1.6)),
                             )

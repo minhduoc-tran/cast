@@ -19,6 +19,10 @@ pub const INBOX: &[u8] =
 pub const NOTEBOOK: &[u8] =
     line_icon!(r#"<path d="M5 4a2 2 0 0 1 2-2h12v18H7a2 2 0 0 0-2 2zM5 4v18M9 7h6"/>"#);
 pub const PLUS: &[u8] = line_icon!(r#"<path d="M12 5v14M5 12h14"/>"#);
+/// One thing for another (Lucide `arrow-right-left`): the find bar's second line.
+pub const REPLACE: &[u8] = line_icon!(r#"<path d="M16 3l4 4-4 4M20 7H4M8 21l-4-4 4-4M4 17h16"/>"#);
+/// The match before, in the find bar.
+pub const CHEVRON_UP: &[u8] = line_icon!(r#"<path d="M6 15l6-6 6 6"/>"#);
 pub const CHEVRON_DOWN: &[u8] = line_icon!(r#"<path d="M6 9l6 6 6-6"/>"#);
 /// A window with its left column: the sidebar toggle.
 /// The editor alone (list hidden) and back: arrows out, arrows in.

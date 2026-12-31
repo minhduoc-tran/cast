@@ -3,14 +3,16 @@
 
 use std::rc::Rc;
 
-use cast_notes::{MarkdownSpanKind, highlight_spans};
+use cast_notes::{MarkdownSpanKind, code_panels, highlight_spans, mono_ranges};
 use gpui::{FontStyle, FontWeight, HighlightStyle, Hsla, Rgba, StrikethroughStyle, UnderlineStyle, px, rgb_to_hsla};
-use gpui_ce_elements::editable_text::Highlighter;
+use gpui_ce_elements::editable_text::{Highlighter, Highlights, TextPanel};
 
 use super::code_syntax_colors::code_token_style;
+use super::note_find_matches::find_matches;
+use super::notes_window_chrome::nav_color;
 use crate::launcher_theme::LauncherTheme;
 
-/// The monospace face of the note text (and of code in the preview).
+/// The face of code, in the note's text and in the preview.
 pub(super) const EDITOR_MONO_FONT: &str = "Menlo";
 
 /// The theme colours the styles are made of.
@@ -27,8 +29,9 @@ struct Palette {
 
 impl Palette {
     fn of(theme: &LauncherTheme) -> Self {
-        let mut code_bg = rgb_to_hsla(theme.badge_bg);
-        code_bg.alpha = code_bg.alpha.max(0.6);
+        // The grey of the code blocks, a little stronger for so small a patch.
+        let mut code_bg = rgb_to_hsla(nav_color(theme));
+        code_bg.alpha *= 1.75;
         Self {
             accent: rgb_to_hsla(theme.accent),
             strong: rgb_to_hsla(theme.danger),
@@ -87,11 +90,21 @@ fn style_of(kind: MarkdownSpanKind, palette: Palette) -> HighlightStyle {
     }
 }
 
-/// The editor's highlighter for `theme`.
-pub(super) fn markdown_highlighter(theme: &LauncherTheme) -> Highlighter {
+/// The editor's highlighter for `theme`: colours, the code font and the code blocks' panels, and the
+/// words `find` marked.
+pub(super) fn markdown_highlighter(theme: &LauncherTheme, find: String) -> Highlighter {
     let palette = Palette::of(theme);
+    let found = HighlightStyle { background_color: Some(with_alpha(theme.accent, 0.28)), ..HighlightStyle::default() };
     Rc::new(move |text| {
-        highlight_spans(text).into_iter().map(|span| (span.range, style_of(span.kind, palette))).collect()
+        let (marks, panels) = (highlight_spans(text), code_panels(text));
+        let alternate = mono_ranges(text, &marks, &panels);
+        let mut spans: Vec<_> = marks.into_iter().map(|span| (span.range, style_of(span.kind, palette))).collect();
+        spans.extend(find_matches(text, &find).into_iter().map(|range| (range, found)));
+        let panels = panels
+            .into_iter()
+            .map(|panel| TextPanel { range: panel.range, numbered: panel.code, first_number: panel.first_line })
+            .collect();
+        Highlights { spans, alternate, alternate_font: Some(EDITOR_MONO_FONT.into()), panels }
     })
 }
 
@@ -102,8 +115,8 @@ mod tests {
     #[test]
     fn spans_of_a_note_are_all_styled_and_in_bounds() {
         let text = "# Title\n**b** *i* ~~s~~ `c` [l](u)\n- [x] t\n> q\n```\ncode\n```\n---\n";
-        let highlight = markdown_highlighter(&LauncherTheme::resolve(&Default::default()));
-        let spans = highlight(text);
+        let highlight = markdown_highlighter(&LauncherTheme::resolve(&Default::default()), "t".into());
+        let spans = highlight(text).spans;
         assert!(spans.len() >= 10);
         for (range, style) in spans {
             assert!(range.end <= text.len() && text.is_char_boundary(range.start) && text.is_char_boundary(range.end));

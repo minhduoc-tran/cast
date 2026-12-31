@@ -3,7 +3,7 @@
 
 use std::ops::Range;
 
-use super::{CodeFramework, CodeLanguage};
+use super::{CodeFramework, CodeLanguage, code_block_info};
 use crate::list_continuation::list_marker;
 use crate::quick_insert::Token;
 
@@ -45,6 +45,10 @@ pub(crate) fn fence_line(line: &str) -> Option<Fence> {
 pub(crate) struct FencedBlock {
     pub language: Option<CodeLanguage>,
     pub framework: Option<CodeFramework>,
+    /// Where the opening fence's line starts.
+    pub start: usize,
+    /// `line=N` on the fence: the number of the first line of code.
+    pub first_line: usize,
     /// From the start of the line after the opening fence to the start of the closing fence's line
     /// (or the text's end when it is not closed).
     pub body: Range<usize>,
@@ -52,6 +56,12 @@ pub(crate) struct FencedBlock {
 }
 
 impl FencedBlock {
+    fn new(opening: &Fence, start: usize, body: Range<usize>, closed: bool) -> Self {
+        let (language, framework) = block_info(&opening.info);
+        let first_line = code_block_info(&opening.info).start_line.unwrap_or(1);
+        Self { language, framework, start, first_line, body, closed }
+    }
+
     /// Whether byte `at` sits in the block's code (not on a fence line).
     pub(crate) fn holds(&self, at: usize) -> bool {
         self.body.start <= at && (at < self.body.end || (!self.closed && at == self.body.end))
@@ -61,18 +71,17 @@ impl FencedBlock {
 /// The fenced code blocks of `text`, in order.
 pub(crate) fn fenced_blocks(text: &str) -> Vec<FencedBlock> {
     let mut blocks = Vec::new();
-    let mut open: Option<(Fence, usize)> = None;
+    let mut open: Option<(Fence, usize, usize)> = None;
     let mut start = 0;
     for line in text.split_inclusive('\n') {
         let next = start + line.len();
         if let Some(fence) = fence_line(line.trim_end_matches(['\n', '\r'])) {
             match &open {
-                None => open = Some((fence, next)),
-                Some((opening, body_start))
+                None => open = Some((fence, start, next)),
+                Some((opening, opened_at, body_start))
                     if fence.marker == opening.marker && fence.count >= opening.count && fence.info.is_empty() =>
                 {
-                    let (language, framework) = block_info(&opening.info);
-                    blocks.push(FencedBlock { language, framework, body: *body_start..start, closed: true });
+                    blocks.push(FencedBlock::new(opening, *opened_at, *body_start..start, true));
                     open = None;
                 }
                 Some(_) => {}
@@ -80,10 +89,8 @@ pub(crate) fn fenced_blocks(text: &str) -> Vec<FencedBlock> {
         }
         start = next;
     }
-    if let Some((opening, body_start)) = open {
-        let (language, framework) = block_info(&opening.info);
-        let body = body_start.min(text.len())..text.len();
-        blocks.push(FencedBlock { language, framework, body, closed: false });
+    if let Some((opening, opened_at, body_start)) = open {
+        blocks.push(FencedBlock::new(&opening, opened_at, body_start.min(text.len())..text.len(), false));
     }
     blocks
 }

@@ -6,18 +6,10 @@ use std::ops::Range;
 
 use crate::code_syntax::{block_at, code_indent_at};
 use crate::list_continuation::list_marker;
+use crate::typing::TextEdit;
 
 /// Spaces per level outside code blocks (code blocks use their language's).
 const INDENT: usize = 4;
-
-/// What Tab does: replace `range` with `text`, then select `selection` (a caret when empty), in byte
-/// offsets of the new text.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct IndentEdit {
-    pub range: Range<usize>,
-    pub text: String,
-    pub selection: Range<usize>,
-}
 
 /// Leading spaces and tabs of `line`, in bytes.
 fn lead(line: &str) -> usize {
@@ -52,7 +44,7 @@ fn list_target(lines: &[&str], index: usize, out: bool) -> Option<usize> {
 }
 
 /// The edit for Tab (`out`: Shift+Tab) with `selection` in `text`, or `None` when nothing changes.
-pub fn indent_lines(text: &str, selection: Range<usize>, out: bool) -> Option<IndentEdit> {
+pub fn indent_lines(text: &str, selection: Range<usize>, out: bool) -> Option<TextEdit> {
     let valid = selection.start <= selection.end && selection.end <= text.len();
     if !valid || !text.is_char_boundary(selection.start) || !text.is_char_boundary(selection.end) {
         return None;
@@ -70,7 +62,7 @@ pub fn indent_lines(text: &str, selection: Range<usize>, out: bool) -> Option<In
         let column = text[first..selection.start].chars().count();
         let spaces = " ".repeat(unit - column % unit);
         let caret = selection.start + spaces.len();
-        return Some(IndentEdit { range: selection.clone(), text: spaces, selection: caret..caret });
+        return Some(TextEdit { range: selection.clone(), text: spaces, selection: caret..caret });
     }
 
     let all: Vec<&str> = text[..last].split('\n').collect();
@@ -118,7 +110,7 @@ pub fn indent_lines(text: &str, selection: Range<usize>, out: bool) -> Option<In
         }
         new_start
     };
-    Some(IndentEdit { range: first..last, text: new_text, selection: map(selection.start)..map(selection.end) })
+    Some(TextEdit { range: first..last, text: new_text, selection: map(selection.start)..map(selection.end) })
 }
 
 #[cfg(test)]

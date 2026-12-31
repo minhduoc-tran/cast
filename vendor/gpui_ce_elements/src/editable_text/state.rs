@@ -88,6 +88,8 @@ pub struct EditableTextState {
     pub(super) typing_motion: Option<super::typing_motion::TypingMotion>,
     /// Opt-in syntax highlighter and its cached spans (cast).
     pub(super) highlights: crate::editable_text::highlights::HighlightCache,
+    /// Opt-in rewrite of typed text (cast); see [`EditableTextState::set_typing_rule`].
+    typing_rule: Option<super::programmatic_edit::TypingRule>,
 }
 
 impl EventEmitter<CaretNotify> for EditableTextState {}
@@ -189,6 +191,7 @@ impl EditableTextState {
             scroll_after_layout: false,
             typing_motion: None,
             highlights: Default::default(),
+            typing_rule: None,
         }
     }
 
@@ -1034,6 +1037,27 @@ impl EditableTextState {
         self.edit_range_inner(range, text, Some(caret_byte), cx)
     }
 
+    /// Sets (or clears) what typed text goes through first: given the text, the selection (UTF-8) and what
+    /// was typed, it may return an edit to make instead. Not asked while an input method is composing.
+    pub fn set_typing_rule(&mut self, rule: Option<super::programmatic_edit::TypingRule>) {
+        self.typing_rule = rule;
+    }
+
+    fn apply_typing_rule(&mut self, typed: &str, cx: &mut Context<Self>) -> bool {
+        let rule = self.typing_rule.clone().filter(|_| self.marked_range.is_none());
+        let Some(edit) = rule.and_then(|rule| rule(self.as_str(), self.selected_byte_range(), typed)) else {
+            return false;
+        };
+        // Stepping over a closer changes no text, so it is no undo step.
+        if !(edit.range.is_empty() && edit.text.is_empty())
+            && !self.edit_range_and_place_caret(edit.range, &edit.text, edit.selection.start, cx)
+        {
+            return false;
+        }
+        self.select_byte_range(edit.selection, cx);
+        true
+    }
+
     fn edit_range_inner(
         &mut self,
         range: Range<usize>,
@@ -1197,6 +1221,9 @@ impl EntityInputHandler for EditableTextState {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if range_utf16.is_none() && self.apply_typing_rule(text_to_insert, cx) {
+            return;
+        }
         let range_utf8 = self.ime_resolve_range(range_utf16);
         let text_to_insert = self.validate_incoming_text(&range_utf8, text_to_insert);
         let motion = super::typing_motion::TypingMotion::before_edit(self, &range_utf8, &text_to_insert);

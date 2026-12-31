@@ -5,10 +5,12 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use cast_notes::paste_link;
 use gpui::{Context, Entity, Focusable, Window};
 use gpui_ce_elements::editable_text::EditableTextState;
 
 use super::NotesWindow;
+use super::note_text_keys::apply_edit;
 
 const IMAGE_FOLDER: &str = "note-images";
 
@@ -67,7 +69,12 @@ impl NotesWindow {
             Some(PasteboardClip::Text(text)) => {
                 let text = text.replace("\r\n", "\n").replace('\r', "\n");
                 let text = if body { text } else { text.replace('\n', " ") };
-                insert(&input, &text, cx)
+                let state = input.read(cx);
+                let link = body.then(|| paste_link(state.as_str(), state.selection_byte_range(), &text)).flatten();
+                match link {
+                    Some(link) => apply_edit(&input, link, cx),
+                    None => insert(&input, &text, cx),
+                }
             }
             // New notes start in the title. A picture belongs in the
             // empty body, never in the single-line title.

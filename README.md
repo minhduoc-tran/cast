@@ -158,7 +158,7 @@ save as you type.
 - **Status and tags**: give a note a status (`⌘⇧S`: active, on hold,
   completed, dropped, or your own) and tags (`⌘⇧T`). The left column lists
   them; click one to see its notes. Pin a note to the top with `⌘⇧P`.
-- **Search**: `⌘F` searches your notes.
+- **Search**: `⌘⇧F` (or `⌘F` from the list) searches your notes.
 - The left column's Notebooks, Status and Tags sections each scroll on their
   own; click the Status or Tags title to fold it.
 - **Trash**: `⌘⌫` moves a note to the Trash, where you can restore it or delete
@@ -176,7 +176,15 @@ open Clipboard History from Notes and press Enter on a clip.
 - **`/` commands**: type `/` for headings 1–4, bulleted, numbered and todo
   lists, code, quote, divider, table, alerts, a Mermaid diagram, a link, a
   link to another note (`[[`) and today's date.
-- **Lists**: `Tab` / `⇧Tab` nest and un-nest list items (or indent lines).
+- **Formatting**: `⌘B` bold, `⌘I` italic, `⌘⇧X` strikethrough, `⌘⇧C` inline code, on
+  the selection or the word at the caret; the same key takes it off. `⌘K` makes
+  a link, and an address pasted over selected words links them. Typing `*`, `` ` ``,
+  `"` or a bracket over a selection wraps it.
+- **Find and replace**: `⌘F` while writing finds in the open note (`tieng` finds
+  `tiếng` too). `Enter` / `⇧Enter` go through the matches; `Tab` (or `⌥⌘F`) opens the
+  line to replace them; one `⌘Z` undoes Replace All.
+- **Lines**: `⌥↑` / `⌥↓` move the line (or selected lines), `⌘⇧D` doubles it.
+- **Lists**: `⌘Enter` ticks a to-do, or makes the line one. `Tab` / `⇧Tab` nest and un-nest list items (or indent lines).
   Todo items (`- [ ]`) show as checkboxes in the preview; click one to tick it,
   and the note list shows how many are done.
 - **Diagrams**: a ```` ```mermaid ```` block renders as a flowchart or
@@ -196,6 +204,12 @@ NestJS, Django, Flask, FastAPI, Laravel, Rails, Spring Boot, Flutter,
 SwiftUI). Code is coloured in the editor and the preview (JSX and Vue/Svelte
 `<script>`/`<style>` too), and words complete from the language's keywords, the
 framework's API and the names already in the note.
+
+Brackets, quotes and HTML/JSX tags close themselves, `Enter` between two
+brackets opens an indented line, a closing bracket lines up with its opener, and
+`⌫` takes an empty pair or one indent at a time. `⌘/` comments the selected lines
+in the language's own way; `⌘Enter` starts a line below. Only code is set in the
+code font, with its own line numbers.
 
 After the language, a space suggests two settings for the block's header:
 
@@ -253,7 +267,15 @@ is checked again just before it goes, and a message says how much was freed.
 | `⌘⇧M` | Move the note to a notebook |
 | `⌘⇧L` | Hide or show the notebook column |
 | `⌘\` | Hide or show the note list too: the editor alone (also the button left of ← →) |
-| `⌘F` | Search |
+| `⌘F` | Find in the note (from the list: search the notes) |
+| `⌥⌘F` | Find and replace in the note |
+| `⌘⇧F` | Search the notes |
+| `⌘G` / `⌘⇧G` | Next / previous match |
+| `⌘B` / `⌘I` / `⌘⇧X` / `⌘⇧C` | Bold / italic / strikethrough / inline code |
+| `⌘K` | Link |
+| `⌥↑` / `⌥↓`, `⌘⇧D` | Move / double the line |
+| `⌘Enter` | Tick a to-do; in code, a line below |
+| `⌘/` | Comment code |
 | `↑` `↓`, `Enter` | Pick a note, edit it |
 | `⌘E` | Cycle Edit, Split, Preview |
 | `⌘⇧P` | Pin or unpin |

@@ -12,6 +12,7 @@ mod code_grammar_tables_compiled;
 mod code_language;
 mod code_tokenizer;
 mod code_tokenizer_formats;
+mod code_typing_rules;
 mod fence_attributes;
 mod fenced_code_blocks;
 
@@ -23,4 +24,5 @@ pub use code_language::CodeLanguage;
 pub use code_tokenizer::{CodeToken, CodeTokenKind, code_tokens};
 pub use fence_attributes::{FenceAttribute, fence_attribute_choices, find_fence_attribute_token};
 pub use fenced_code_blocks::{FenceChoice, fence_choices, fence_insertion, find_fence_token};
-pub(crate) use fenced_code_blocks::block_at;
+pub(crate) use code_typing_rules::{code_comment, code_has_tags, code_quotes};
+pub(crate) use fenced_code_blocks::{FencedBlock, block_at, fenced_blocks};

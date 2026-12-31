@@ -50,6 +50,7 @@ impl NotesWindow {
         }
         self.theme = theme;
         self.language = language;
+        self.restyle_text(cx);
         cx.notify();
     }
 }

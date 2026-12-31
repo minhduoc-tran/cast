@@ -10,6 +10,9 @@
 //! - [`code_tokens`] colours a code block; [`find_code_word`] and [`code_completions`] complete words
 //!   in one; [`find_fence_token`] offers languages after a typed fence.
 //! - [`indent_lines`] is Tab and Shift+Tab: list nesting, or spaces.
+//! - [`typed_edit`] and its neighbours are the other keys: closing pairs, bold, links, whole lines.
+//! - [`mono_ranges`] and [`code_panels`] say which text the editor sets in the code font, and where
+//!   its code blocks are.
 //! - [`utf16_to_byte`] and [`byte_to_utf16`] bridge editor and Rust offsets.
 //!
 //! All offsets in this crate's types are UTF-8 byte offsets unless a name
@@ -25,9 +28,11 @@ mod markdown_highlight_code;
 mod markdown_inline_collector;
 mod markdown_parser;
 mod markdown_parser_frames;
+mod mono_text;
 mod note_digest;
 mod quick_insert;
 mod task_toggle;
+mod typing;
 mod utf16_offsets;
 
 pub use code_syntax::{
@@ -35,7 +40,12 @@ pub use code_syntax::{
     FenceAttribute, FenceChoice, code_block_info, code_completions, code_indent_at, code_tokens, continue_code_indent,
     fence_attribute_choices, fence_choices, fence_insertion, find_code_word, find_fence_attribute_token, find_fence_token,
 };
-pub use line_indent::{IndentEdit, indent_lines};
+pub use line_indent::indent_lines;
+pub use mono_text::{CodePanel, code_panels, mono_ranges};
+pub use typing::{
+    InlineFormat, TextEdit, backspace_edit, duplicate_lines, move_lines, open_code_line_below, paste_link, toggle_comment,
+    toggle_format, toggle_tasks, typed_edit, wrap_link,
+};
 pub use list_continuation::{ListEdit, continue_list};
 pub use markdown_blocks::{AlertKind, Align, Block, InlineSpan, ListItem, SpanStyle, TaskMarker};
 pub use markdown_highlight::{MarkdownSpan, MarkdownSpanKind, highlight_spans};

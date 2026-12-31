@@ -1,6 +1,17 @@
 // Modified for cast: new file. Pure caret math for `EditableTextState::edit_range`.
 
-use std::ops::Range;
+use std::{ops::Range, rc::Rc};
+
+/// An edit to make instead of typing: replace `range` with `text`, then select `selection` (UTF-8 bytes of
+/// the new text; a caret when empty).
+pub struct TypedEdit {
+    pub range: Range<usize>,
+    pub text: String,
+    pub selection: Range<usize>,
+}
+
+/// See `EditableTextState::set_typing_rule`.
+pub type TypingRule = Rc<dyn Fn(&str, Range<usize>, &str) -> Option<TypedEdit>>;
 
 /// Where byte `index` lands after `replaced` is swapped for `new_len` bytes. Indices at or before the edit start stay;
 /// indices at or after its end shift by the length change; indices inside move to the end of the new text.

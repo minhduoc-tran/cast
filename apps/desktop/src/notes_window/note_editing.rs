@@ -72,6 +72,7 @@ impl NotesWindow {
             _changes: changes,
         });
         self.reset_quick_insert();
+        self.refresh_find(cx);
         match cause {
             SelectCause::User => self.history.visit(id),
             SelectCause::Auto => self.history.replace(id),

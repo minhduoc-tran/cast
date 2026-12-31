@@ -4,7 +4,7 @@ use crate::editable_text::{
     actions::{DEFAULT_INPUT_CONTEXT, EditableTextActionElement, EditableTextActionHandler},
     highlights::{FlatSpans, highlighted_runs},
     layout::{EditableTextLayoutKey, EditableTextLayoutResult, EditableTextLayoutState},
-    line_number_gutter::{GutterLabel, LineNumbers, build_gutter, paint_gutter},
+    line_number_gutter::{GutterLabel, PanelStyle, build_panels, paint_gutter},
 };
 use gpui::{
     A11ySubtreeBuilder, App, Bounds, CaretPosition, CursorStyle, DefiniteLength, DispatchPhase,
@@ -37,7 +37,7 @@ pub fn editable_text(id: impl Into<ElementId>) -> EditableTextElement {
         caret_blink_interval: None,
         caret_width: px(2.),
         caret_height: relative(1.).into(),
-        line_numbers: None,
+        text_panels: None,
     };
     this.interactivity.element_id = Some(id.into());
 
@@ -138,9 +138,9 @@ pub struct EditableTextElement {
     /// `relative(1.)`, which makes the caret as tall as the line.
     #[setters(generate, rename = "caret_h", into)]
     caret_height: DefiniteLength,
-    /// Opt-in line-number gutter (cast); see [`EditableTextElement::line_numbers`].
+    /// Opt-in panels behind code blocks (cast); see [`EditableTextElement::text_panels`].
     #[setters(skip)]
-    line_numbers: Option<LineNumbers>,
+    text_panels: Option<PanelStyle>,
 }
 
 /// EditableText styling that goes beyond what Style/StyleRefinement supports
@@ -184,11 +184,18 @@ impl EditableTextElement {
         self
     }
 
-    /// Paints logical line numbers in the left `width` of the element, so pad the element's left by at
-    /// least that much. Wrapped lines are numbered once, at their first row; the caret's line uses
-    /// `current_color`. The numbers scroll with the text.
-    pub fn line_numbers(mut self, color: Hsla, current_color: Hsla, width: Pixels) -> Self {
-        self.line_numbers = Some(LineNumbers { color, current_color, width });
+    /// Paints a panel behind each of the highlighter's `panels`, `inset` from the element's sides, and
+    /// numbers its lines in the left `number_width` of the element, so pad the element's left by at least
+    /// that much. Wrapped lines are numbered once; the caret's line uses `current_number_color`.
+    pub fn text_panels(
+        mut self,
+        background: Hsla,
+        number_color: Hsla,
+        current_number_color: Hsla,
+        inset: Pixels,
+        number_width: Pixels,
+    ) -> Self {
+        self.text_panels = Some(PanelStyle { background, number_color, current_number_color, inset, number_width });
         self
     }
 
@@ -282,6 +289,7 @@ pub struct LayoutState {
     state: Entity<EditableTextState>,
     caret: Entity<Caret>,
     typing_remaining: f32,
+    highlights: Option<FlatSpans>,
 }
 
 struct InteractivityPrepaint {
@@ -396,6 +404,7 @@ impl Element for EditableTextElement {
             let enabled = self.accepts_input && !cx.reduce_motion() && state.focus_handle(cx).is_focused(window);
             (state.highlight_snapshot(), state.typing_frame(enabled))
         });
+        let shown_highlights = highlights.clone();
         if typing_remaining > 0. {
             window.request_animation_frame();
         }
@@ -474,6 +483,7 @@ impl Element for EditableTextElement {
                 state: entity,
                 caret,
                 typing_remaining,
+                highlights: shown_highlights,
             },
         )
     }
@@ -575,13 +585,14 @@ impl Element for EditableTextElement {
             request_layout.typing_remaining,
             window,
         );
-        if let Some(config) = self.line_numbers {
-            elements.gutter = build_gutter(
-                config,
+        if let (Some(style), Some(highlights)) = (self.text_panels, &request_layout.highlights) {
+            (elements.panels, elements.gutter) = build_panels(
+                style,
+                &highlights.panels,
                 state,
                 prepaint.document_origin(),
                 prepaint.inner_bounds,
-                bounds.left(),
+                bounds,
                 window,
             );
         }
@@ -612,7 +623,7 @@ impl Element for EditableTextElement {
         }
 
         let accepts_input = self.accepts_input;
-        let gutter_width = self.line_numbers.map(|n| n.width);
+        let gutter_width = self.text_panels.map(|panels| panels.number_width);
         let hitbox = prepaint.interactivity.hitbox.clone();
         let line_height = request_layout.state.read(cx).layout_data.line_height;
         let perform_paint = |style: &Style, window: &mut Window, cx: &mut App| {
@@ -625,8 +636,21 @@ impl Element for EditableTextElement {
                 Self::process_frame_events(prepaint, bounds, &request_layout.state, window, cx);
             }
 
+            for quad in prepaint.elements.panels.drain(..) {
+                window.paint_quad(quad);
+            }
+
             // Actually draw the elements we constructed during prepaint
             if let Some(document) = prepaint.elements.document.take() {
+                // The runs' own backgrounds (inline code, found words); upstream left them out.
+                let _ = document.paint_background(
+                    prepaint.interactivity.document_origin(),
+                    line_height,
+                    TextAlign::Left,
+                    Some(bounds),
+                    window,
+                    cx,
+                );
                 let _ = document.paint(
                     prepaint.interactivity.document_origin(),
                     line_height,
@@ -955,6 +979,7 @@ struct PrepaintElements {
     ime_marked: SmallVec<[PaintQuad; 2]>,
     caret: Option<PaintQuad>,
     gutter: Vec<GutterLabel>,
+    panels: Vec<PaintQuad>,
 }
 
 impl PrepaintElements {

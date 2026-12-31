@@ -1,8 +1,9 @@
 //! The notes window's root: the key actions, then the navigation column
 //! (unless hidden), the note list and the editor side by side.
 
+use cast_notes::{InlineFormat, duplicate_lines, move_lines, toggle_comment, wrap_link};
 use gpui::{Context, DispatchPhase, Window, div, prelude::*};
-use gpui_ce_elements::editable_text::actions::{Enter, Escape, NavDown, NavUp, Tab};
+use gpui_ce_elements::editable_text::actions::{DeleteLeft, Enter, Escape, NavDown, NavUp, Tab};
 
 use super::notes_window_chrome::column_divider;
 use super::notes_window_keys::*;
@@ -59,19 +60,59 @@ impl Render for NotesWindow {
                     if this.commit_quick_insert(window, cx) {
                         cx.stop_propagation();
                     }
-                } else if this.commit_popover(cx) || this.continue_list_on_enter(window, cx) {
+                } else if this.commit_popover(cx)
+                    || this.find_on_enter(false, window, cx)
+                    || this.continue_list_on_enter(window, cx)
+                {
                     cx.stop_propagation();
                 }
             }))
             // Tab takes the "/" menu's entry, else nests or indents (the field itself would type a tab).
             .capture_action(cx.listener(|this, _: &Tab, window, cx| {
                 let committed = this.quick_insert_visible(window, cx) && this.commit_quick_insert(window, cx);
-                if committed || this.indent_on_tab(false, window, cx) {
+                if committed || this.find_on_tab(window, cx) || this.indent_on_tab(false, window, cx) {
                     cx.stop_propagation();
                 }
             }))
+            .capture_action(cx.listener(|this, _: &DeleteLeft, window, cx| {
+                if this.backspace_pair(window, cx) {
+                    cx.stop_propagation();
+                }
+            }))
+            .on_action(cx.listener(|this, _: &ToggleBold, window, cx| this.toggle_format(InlineFormat::Bold, window, cx)))
+            .on_action(cx.listener(|this, _: &ToggleItalic, window, cx| {
+                this.toggle_format(InlineFormat::Italic, window, cx)
+            }))
+            .on_action(cx.listener(|this, _: &ToggleStrike, window, cx| {
+                this.toggle_format(InlineFormat::Strike, window, cx)
+            }))
+            .on_action(cx.listener(|this, _: &ToggleInlineCode, window, cx| {
+                this.toggle_format(InlineFormat::Code, window, cx)
+            }))
+            .on_action(cx.listener(|this, _: &InsertLink, window, cx| {
+                this.edit_text(window, cx, wrap_link);
+            }))
+            .on_action(cx.listener(|this, _: &MoveLinesUp, window, cx| {
+                this.edit_text(window, cx, |text, selection| move_lines(text, selection, false));
+            }))
+            .on_action(cx.listener(|this, _: &MoveLinesDown, window, cx| {
+                this.edit_text(window, cx, |text, selection| move_lines(text, selection, true));
+            }))
+            .on_action(cx.listener(|this, _: &DuplicateLines, window, cx| {
+                this.edit_text(window, cx, duplicate_lines);
+            }))
+            .on_action(cx.listener(|this, _: &ToggleComment, window, cx| {
+                this.edit_text(window, cx, toggle_comment);
+            }))
+            .on_action(cx.listener(|this, _: &ToggleTask, window, cx| this.tick_or_open_line(window, cx)))
+            .on_action(cx.listener(|this, _: &Find, window, cx| this.find(window, cx)))
+            .on_action(cx.listener(|this, _: &FindAndReplace, window, cx| this.toggle_replace(window, cx)))
+            .on_action(cx.listener(|this, _: &FindNext, _, cx| this.step_find(false, cx)))
+            .on_action(cx.listener(|this, _: &FindPrevious, _, cx| this.step_find(true, cx)))
             .on_action(cx.listener(|this, _: &Outdent, window, cx| {
-                this.indent_on_tab(true, window, cx);
+                if !this.find_on_tab(window, cx) {
+                    this.indent_on_tab(true, window, cx);
+                }
             }))
             .on_action(cx.listener(|this, _: &Enter, window, cx| this.on_enter(window, cx)))
             .on_action(cx.listener(|this, _: &EditNote, window, cx| {

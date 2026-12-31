@@ -5,17 +5,46 @@
 // cached per storage version and highlighter generation.
 
 use crate::editable_text::EditableTextState;
-use gpui::{Context, HighlightStyle, TextRun, TextStyle};
+use gpui::{Context, HighlightStyle, SharedString, TextRun, TextStyle};
 use std::{collections::BTreeSet, ops::Range, rc::Rc, sync::Arc};
 
 /// Styled byte ranges of a text. Ranges may overlap; later entries win on conflicting fields.
 pub type HighlightSpans = Vec<(Range<usize>, HighlightStyle)>;
 
-/// Computes the highlight spans for a whole text.
-pub type Highlighter = Rc<dyn Fn(&str) -> HighlightSpans>;
+/// A run of lines with a panel behind it and line numbers of its own: a code block.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TextPanel {
+    /// The bytes the panel covers, in whole lines.
+    pub range: Range<usize>,
+    /// The bytes whose lines are numbered.
+    pub numbered: Range<usize>,
+    /// The number of the first of them.
+    pub first_number: usize,
+}
 
-/// Sorted, non-overlapping, char-boundary-valid spans ready to become text runs.
-pub(super) type FlatSpans = Arc<[(Range<usize>, HighlightStyle)]>;
+/// How a whole text looks.
+#[derive(Clone, Default)]
+pub struct Highlights {
+    pub spans: HighlightSpans,
+    /// Sorted, disjoint byte ranges set in `alternate_font` (the same size, so lines stay even).
+    pub alternate: Vec<Range<usize>>,
+    pub alternate_font: Option<SharedString>,
+    /// In text order.
+    pub panels: Vec<TextPanel>,
+}
+
+/// Computes the look of a whole text.
+pub type Highlighter = Rc<dyn Fn(&str) -> Highlights>;
+
+/// `Highlights` ready to become text runs: its spans sorted, apart and on char boundaries.
+pub(super) struct FlatHighlights {
+    pub spans: Vec<(Range<usize>, HighlightStyle)>,
+    alternate: Vec<Range<usize>>,
+    alternate_font: Option<SharedString>,
+    pub panels: Vec<TextPanel>,
+}
+
+pub(super) type FlatSpans = Arc<FlatHighlights>;
 
 #[derive(Default)]
 pub(super) struct HighlightCache {
@@ -49,7 +78,8 @@ impl HighlightCache {
         {
             return Some(c.spans.clone());
         }
-        let spans: FlatSpans = flatten_spans(text, highlighter(text)).into();
+        let Highlights { spans, alternate, alternate_font, panels } = highlighter(text);
+        let spans = Arc::new(FlatHighlights { spans: flatten_spans(text, spans), alternate, alternate_font, panels });
         self.cached = Some(CachedSpans {
             text_revision: self.text_revision,
             len: text.len(),
@@ -149,22 +179,68 @@ pub(super) fn highlighted_runs(
     base: &TextRun,
     style: &TextStyle,
     len: usize,
-    segments: &[(Range<usize>, HighlightStyle)],
+    highlights: &FlatHighlights,
 ) -> Vec<TextRun> {
-    segment_runs(len, segments, |highlight, n| match highlight {
+    let runs = segment_runs(len, &highlights.spans, |highlight, n| match highlight {
         None => TextRun { len: n, ..base.clone() },
         Some(h) => {
             let mut run = style.clone().highlight(*h).to_run(n);
             run.letter_spacing = base.letter_spacing;
             run
         }
-    })
+    });
+    match &highlights.alternate_font {
+        Some(family) => with_font(runs, &highlights.alternate, family),
+        None => runs,
+    }
+}
+
+/// `runs` with the bytes in `ranges` (sorted, disjoint) set in `family`, split where a range starts or ends.
+fn with_font(runs: Vec<TextRun>, ranges: &[Range<usize>], family: &SharedString) -> Vec<TextRun> {
+    let mut out = Vec::with_capacity(runs.len() + ranges.len());
+    let mut ranges = ranges.iter().filter(|range| !range.is_empty()).peekable();
+    let mut start = 0;
+    for run in runs {
+        let end = start + run.len;
+        while start < end {
+            while ranges.next_if(|range| range.end <= start).is_some() {}
+            let (next, inside) = match ranges.peek() {
+                Some(range) if range.start <= start => (range.end.min(end), true),
+                Some(range) => (range.start.min(end), false),
+                None => (end, false),
+            };
+            let mut part = TextRun { len: next - start, ..run.clone() };
+            if inside {
+                part.font.family = family.clone();
+            }
+            out.push(part);
+            start = next;
+        }
+    }
+    out
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use gpui::{FontWeight, hsla};
+
+    #[test]
+    fn runs_split_where_the_other_font_starts_and_ends() {
+        let run = |len| TextRun {
+            len,
+            font: gpui::font("Text"),
+            color: hsla(0., 0., 0., 1.),
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+            letter_spacing: None,
+        };
+        let runs = with_font(vec![run(4), run(6)], &[2..5, 7..7, 8..10], &"Code".into());
+        let parts: Vec<_> = runs.iter().map(|run| (run.len, run.font.family.as_ref())).collect();
+        assert_eq!(parts, [(2, "Text"), (2, "Code"), (1, "Code"), (3, "Text"), (2, "Code")]);
+        assert_eq!(with_font(vec![run(3)], &[], &"Code".into()).len(), 1);
+    }
 
     fn bold() -> HighlightStyle {
         HighlightStyle { font_weight: Some(FontWeight::BOLD), ..Default::default() }
@@ -225,7 +301,7 @@ mod tests {
         let mut cache = HighlightCache {
             highlighter: Some(Rc::new(move |_| {
                 counter.set(counter.get() + 1);
-                Vec::new()
+                Highlights::default()
             })),
             ..Default::default()
         };

@@ -2,12 +2,12 @@
 //! navigation column (All Notes, the nested notebooks with icons,
 //! Trash), the note list beside it (search, pins, status, tags), the open
 //! note on the right: a title field over a Markdown source editor with
-//! syntax highlighting and line numbers, shown as Edit, Split or Preview.
+//! syntax highlighting (line numbers in code only), shown as Edit, Split or Preview.
 //! Notes are saved as you type (see `cast_storage::NoteStore`, kept in
 //! `notes-library.db`); a note left without title and text is dropped.
 //!
 //! Keys: ⌘N new note, ⌘⇧N new notebook, ⌘⇧M move the note to a notebook,
-//! ⌘⇧L hide or show the navigation column, ⌘F search, ↑↓ through the list,
+//! ⌘⇧L hide or show the navigation column, ⌘F find in the note (⌘⇧F in all of them), ↑↓ through the list,
 //! Enter (or a click in the text) to edit, ⌘E cycle Edit/Split/Preview,
 //! ⌘⇧P pin, ⌘⇧S status, ⌘⇧T tags, ⌘[ ⌘] back and forward through the notes
 //! opened, ⌘⌫ moves the selected note to the Trash (in the Trash, deletes
@@ -29,6 +29,9 @@ mod notes_bench_report;
 mod notes_bench_seed;
 mod note_edit_saving;
 mod note_external_changes;
+mod note_find;
+mod note_find_bar;
+mod note_find_matches;
 mod note_flush_saving;
 mod note_editing;
 mod note_editor_toolbar;
@@ -201,6 +204,8 @@ pub struct NotesWindow {
     /// The search, folded (see `note_text_summary::note_matches`).
     query: String,
     open_note: Option<OpenNote>,
+    /// The find bar over the note's text, while it is open.
+    find: Option<note_find::NoteFind>,
     /// The list's: focused, ↑↓ Enter and ⌫ act on the selected note.
     focus: FocusHandle,
     /// The preview's, after a press in it: ⌘C copies what is selected there, ⌘A selects all of it.
@@ -292,6 +297,7 @@ impl NotesWindow {
             tags_section_open: true,
             search_input,
             query: String::new(),
+            find: None,
             open_note: None,
             focus: cx.focus_handle(),
             preview_focus: cx.focus_handle(),
@@ -362,6 +368,8 @@ impl NotesWindow {
         } else if self.draft_is_focused(window, cx) {
             self.cancel_notebook_draft();
             window.focus(&self.focus, cx);
+        } else if !in_search && !self.focus.is_focused(window) && self.close_find(window, cx) {
+            // The text has the keys again.
         } else if in_search && !self.search_input.read(cx).as_str().is_empty() {
             self.search_input.update(cx, |input, cx| input.emplace("", cx));
         } else {

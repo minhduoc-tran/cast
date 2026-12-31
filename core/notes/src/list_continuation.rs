@@ -31,7 +31,9 @@ pub fn continue_list(text: &str, caret: usize) -> Option<ListEdit> {
     if line[marker.len..].trim().is_empty() {
         // An empty item: Enter ends the list, keeping the quote around it (if any); an empty
         // quote line ends the quote.
-        let keep = if marker.list.is_some() { &line[..marker.quote_len] } else { "" };
+        // A nested item's indent goes too: nothing is left to indent.
+        let quote = &line[..marker.quote_len];
+        let keep = if marker.list.is_some() && quote.contains('>') { quote } else { "" };
         return Some(ListEdit {
             range: line_start..line_end,
             text: keep.to_owned(),
@@ -105,6 +107,17 @@ impl Marker {
         }
         next
     }
+}
+
+/// Bytes of indent, quote and list markers (with a to-do's box) before `line`'s words.
+pub(crate) fn prefix_len(line: &str) -> usize {
+    Marker::read(line).map_or(0, |marker| marker.len)
+}
+
+/// Where `line`'s to-do box (`[ ]`, `[x]`) starts, if it is a to-do.
+pub(crate) fn task_box(line: &str) -> Option<usize> {
+    let list = Marker::read(line).filter(|marker| marker.has_task)?.list?;
+    Some(list.end + 1)
 }
 
 /// The length of a list marker at the start of `rest` when a space follows it: `-`, `*`, `+`,
