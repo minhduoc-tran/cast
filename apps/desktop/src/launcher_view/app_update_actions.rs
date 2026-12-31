@@ -11,9 +11,9 @@ use crate::app_update_strings::{AppUpdateStrings, with_version};
 
 /// After launch, once the launcher has settled.
 const FIRST_CHECK_DELAY: Duration = Duration::from_secs(10);
-const CHECK_INTERVAL: Duration = Duration::from_secs(60 * 60);
+const CHECK_INTERVAL: Duration = Duration::from_secs(15 * 60);
 /// Opening the launcher looks again after this long, so a new version shows up by itself.
-const FRESH_FOR: Duration = Duration::from_secs(10 * 60);
+const FRESH_FOR: Duration = Duration::from_secs(2 * 60);
 /// The running Cast's version (the workspace's).
 pub(super) const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 
