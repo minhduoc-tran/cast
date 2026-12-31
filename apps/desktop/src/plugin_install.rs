@@ -142,12 +142,22 @@ pub fn install(plugin: &PluginOffer, root: &Path) -> io::Result<()> {
     if !plugin_registry::valid(plugin) {
         return Err(io::Error::other("unknown plugin"));
     }
+    // Before a download that could not be used.
+    if root.join(format!("{}.app", plugin.name)).try_exists()? {
+        return Err(io::ErrorKind::AlreadyExists.into());
+    }
+    install_archive(plugin, root, &plugin_registry::archive(plugin)?)
+}
+
+/// `install` from the archive's `bytes`, which must be the one `plugin` names.
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+pub fn install_archive(plugin: &PluginOffer, root: &Path, bytes: &[u8]) -> io::Result<()> {
     std::fs::create_dir_all(root)?;
     let target = root.join(format!("{}.app", plugin.name));
     if target.try_exists()? {
         return Err(io::ErrorKind::AlreadyExists.into());
     }
-    let (_stage, app) = unpack(plugin, root)?;
+    let (_stage, app) = verify_and_extract(plugin, root, bytes)?;
     // RENAME_EXCL also protects an app created after the check above.
     rename(&app, &target, libc::RENAME_EXCL)
 }
@@ -160,7 +170,7 @@ pub fn update(plugin: &PluginOffer, app: &Path) -> io::Result<()> {
         return Err(io::Error::other("not the extension"));
     }
     let root = app.parent().ok_or(io::ErrorKind::InvalidInput)?;
-    let (_stage, new) = unpack(plugin, root)?;
+    let (_stage, new) = verify_and_extract(plugin, root, &plugin_registry::archive(plugin)?)?;
     if !managed(plugin, app)
         || cast_indexing::app_entry_from_bundle(app).and_then(|entry| available_update(plugin, &entry)).is_none()
     {
@@ -171,12 +181,6 @@ pub fn update(plugin: &PluginOffer, app: &Path) -> io::Result<()> {
     }
     // Swapped in one step; the old version goes away with the stage.
     rename(&new, app, libc::RENAME_SWAP)
-}
-
-#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-fn unpack(plugin: &PluginOffer, root: &Path) -> io::Result<(tempfile::TempDir, std::path::PathBuf)> {
-    let bytes = plugin_registry::archive(plugin)?;
-    verify_and_extract(plugin, root, &bytes)
 }
 
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
@@ -247,6 +251,11 @@ fn rename(from: &Path, to: &Path, flags: libc::c_uint) -> io::Result<()> {
 
 #[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
 pub fn install(_: &PluginOffer, _: &Path) -> io::Result<()> {
+    Err(io::ErrorKind::Unsupported.into())
+}
+
+#[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
+pub fn install_archive(_: &PluginOffer, _: &Path, _: &[u8]) -> io::Result<()> {
     Err(io::ErrorKind::Unsupported.into())
 }
 
@@ -402,7 +411,8 @@ mod tests {
             for cmd in commands {
                 assert!(engine.search(&cmd.name, 512, En).contains(&SearchHit::Plugin(cmd)));
             }
-            let (_stage, new) = unpack(&item, dir.path()).unwrap();
+            let bytes = plugin_registry::archive(&item).unwrap();
+            let (_stage, new) = verify_and_extract(&item, dir.path(), &bytes).unwrap();
             rename(&new, &app.path, libc::RENAME_SWAP).unwrap();
             assert!(is_bundle_of(&item, &app.path));
             println!("Verified {} {}", item.name, item.version);

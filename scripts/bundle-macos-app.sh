@@ -26,6 +26,9 @@ cp "$BIN" "$APP/Contents/MacOS/cast"
 # The MCP server AI chats run (see README); signed with the app below, --deep covers it.
 cp "$RELEASE_DIR/cast-mcp" "$APP/Contents/MacOS/cast-mcp"
 cp apps/desktop/assets/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+# Extensions every Cast has: installed from here at the first start, without a download.
+python3 scripts/plugins.py plugin build quick-notes --out "$APP/Contents/Resources/Extensions"
+rm -f "$APP/Contents/Resources/Extensions/.registry.lock"
 
 # The usage descriptions are what macOS shows when it asks for access. A
 # bundled app touching a protected service without its key is killed on the

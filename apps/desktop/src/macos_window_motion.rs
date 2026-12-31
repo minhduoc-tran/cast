@@ -39,14 +39,12 @@ impl Entrance {
     fn duration(self) -> f64 {
         match self {
             Self::Launcher { .. } => 0.30,
-            Self::Notes => 0.34,
             Self::Utility => 0.22,
         }
     }
 
     fn fade_duration(self) -> f64 {
         match self {
-            Self::Notes => 0.19,
             Self::Launcher { .. } | Self::Utility => 0.13,
         }
     }
@@ -71,30 +69,15 @@ pub fn finish_bar_reveal(window: &gpui::Window) {
 pub fn enter(window: &gpui::Window, reduced: bool, entrance: Entrance) -> Result<(), String> {
     if !matches!(entrance, Entrance::Utility) {
         // Avoid a second, system-provided entrance showing the full window
-        // around our animated content. Notes also has a native window frame.
+        // around our animated content.
         let native = native_window(window)?;
         const NS_WINDOW_ANIMATION_BEHAVIOR_NONE: isize = 2;
         // SAFETY: this is GPUI's live NSWindow on the main thread.
         unsafe {
             let _: () = msg_send![native, setAnimationBehavior: NS_WINDOW_ANIMATION_BEHAVIOR_NONE];
-            if matches!(entrance, Entrance::Notes) {
-                let color = objc2::runtime::AnyClass::get(c"NSColor").ok_or("NSColor unavailable")?;
-                let clear: *mut AnyObject = msg_send![color, clearColor];
-                let _: () = msg_send![native, setOpaque: Bool::NO];
-                let _: () = msg_send![native, setBackgroundColor: clear];
-            }
         }
     }
     let (layer, flipped) = content_layer(window)?;
-    // A titled Notes window has a frame view above its content view. Reveal
-    // the traffic lights and title bar with the editor when their frames match.
-    let layer = match entrance {
-        Entrance::Notes => layer
-            .superlayer()
-            .filter(|parent| parent.bounds() == layer.frame())
-            .unwrap_or(layer),
-        Entrance::Launcher { .. } | Entrance::Utility => layer,
-    };
     if matches!(entrance, Entrance::Launcher { .. }) {
         clear_reveal(&layer, false);
     }
@@ -152,7 +135,7 @@ pub fn enter(window: &gpui::Window, reduced: bool, entrance: Entrance) -> Result
                         reveal_width(&layer, &mask, entrance);
                     }
                 }
-                Entrance::Notes | Entrance::Utility => apply_zoom(&layer, entrance, &scale_key, &position_key),
+                Entrance::Utility => apply_zoom(&layer, entrance, &scale_key, &position_key),
             }
             layer.addAnimation_forKey(&fade, Some(&fade_key));
             CATransaction::commit();
@@ -289,10 +272,10 @@ fn zoom_origin(position: NSPoint, anchor: NSPoint, bounds: NSRect, from: f64) ->
     )
 }
 
-// Notes grows as one complete window on both axes. Position and scale use
+// Position and scale use
 // the same curve to keep the centre fixed for any AppKit layer anchor.
 fn apply_zoom(layer: &CALayer, entrance: Entrance, scale_key: &NSString, position_key: &NSString) {
-    let from = if matches!(entrance, Entrance::Notes) { 0. } else { 0.94 };
+    let from = 0.94;
     let start = zoom_origin(layer.position(), layer.anchorPoint(), layer.bounds(), from);
     let scale = grow("transform.scale", entrance);
     let position = grow("position", entrance);

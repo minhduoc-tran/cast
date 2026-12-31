@@ -5,6 +5,20 @@ use std::{io::Read, path::Path};
 
 const MAX_COMMAND_BYTES: u64 = 32 * 1024;
 
+/// Other words an extension's app is found by: its Info.plist's `CastKeywords`.
+pub fn plugin_keywords(app: &Path) -> Vec<String> {
+    let Ok(plist::Value::Dictionary(info)) = plist::Value::from_file(app.join("Contents/Info.plist")) else {
+        return Vec::new();
+    };
+    let words = info.get("CastKeywords").and_then(plist::Value::as_array).into_iter().flatten();
+    words
+        .filter_map(|word| word.as_string().map(str::trim))
+        .filter(|word| !word.is_empty() && word.len() <= 80 && !word.contains(char::is_control))
+        .take(32)
+        .map(str::to_owned)
+        .collect()
+}
+
 pub fn plugin_directory() -> Option<std::path::PathBuf> {
     std::env::var_os("HOME")
         .filter(|home| !home.is_empty())

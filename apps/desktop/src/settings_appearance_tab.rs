@@ -4,13 +4,12 @@
 //! Sliders show the preset's value until moved; picking a preset resets the
 //! colours, Reset clears every override.
 
-use cast_config::{LauncherSize, ThemeId};
+use cast_config::{LauncherSize, ThemeId, theme_preset};
 use gpui::{ClickEvent, Context, Div, FontWeight, Rgba, SharedString, div, prelude::*, px};
 
 use crate::appearance_sliders::{AppearanceSlider, CHANNELS};
 use crate::font_picker::{FontSelectProps, render_font_select};
-use crate::launcher_theme::LauncherTheme;
-use crate::launcher_theme_presets::theme_preset;
+use crate::launcher_theme::{LauncherTheme, color};
 use crate::launcher_view::LauncherView;
 use crate::settings_panel::{SettingsPanelProps, choice_chip, setting_row};
 use crate::settings_slider::{SliderColors, SliderEvent, render_slider};
@@ -152,8 +151,8 @@ fn render_theme_choices(
             .size(px(SWATCH_SIZE))
             .rounded_full()
             .border_3()
-            .border_color(preview.badge_bg)
-            .bg(preview.accent);
+            .border_color(color(preview.badge_bg))
+            .bg(color(preview.accent));
         choice_chip(("theme", index), theme_id == current, theme)
             .child(swatch)
             .child(strings.theme_name(theme_id))

@@ -10,8 +10,6 @@ pub enum Entrance {
     /// Reveal horizontally. A standalone search bar keeps its rounded ends.
     Launcher { bar: Option<(f64, f64)> },
     Utility,
-    /// Grows from its centre in all four directions (the Notes window).
-    Notes,
 }
 
 /// New windows start hidden so the first visible frame already has

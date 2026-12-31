@@ -27,7 +27,6 @@ pub enum CommandId {
     SearchEmoji,
     SearchFiles,
     OpenCamera,
-    OpenNotes,
     ManageAliases,
     Welcome,
     OpenSettings,

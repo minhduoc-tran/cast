@@ -37,7 +37,7 @@ impl LauncherView {
     }
 
     pub(super) fn can_paste(&self) -> bool {
-        self.has_global_hotkey() || self.notes_paste_target.is_some()
+        self.has_global_hotkey()
     }
 
     /// The clipboard hotkey or the "Clipboard History" command.
@@ -180,27 +180,9 @@ impl LauncherView {
     pub(super) fn paste_or_announce_copy(&mut self, paste: bool, window: &mut Window, cx: &mut Context<Self>) {
         let strings = ClipboardStrings::for_language(self.settings.language);
         let paste = paste && self.can_paste();
-        let notes_target = self.notes_paste_target.take();
         self.hide_launcher(window, cx);
         if !paste {
             self.show_hud(strings.hud_copied, cx);
-            return;
-        }
-        // Waiting for another PID would time out inside Cast. Send Paste to
-        // the same field only if it still has focus in the same window.
-        if let Some((notes, focus)) = notes_target {
-            let pasted = notes.update(cx, |_, window, cx| {
-                use gpui_ce_elements::editable_text::actions::Paste;
-                window.activate();
-                if !focus.is_focused(window) || !window.is_action_available_in(&Paste, &focus) {
-                    return false;
-                }
-                window.dispatch_action(Box::new(Paste), cx);
-                true
-            });
-            if !pasted.unwrap_or(false) {
-                self.show_hud(strings.hud_copied, cx);
-            }
             return;
         }
         #[cfg(target_os = "macos")]

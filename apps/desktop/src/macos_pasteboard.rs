@@ -62,41 +62,25 @@ pub fn change_count() -> Option<isize> {
 /// checked might belong to the previous copy (a secret could slip through);
 /// the next poll reads the new one properly.
 pub fn read_clip(max_text_bytes: usize) -> Option<PasteboardClip> {
-    read_pasteboard(Some(max_text_bytes))
-}
-
-/// A deliberate paste. Only passive history capture applies the privacy
-/// filters and text limit. Neither path records the other's reads.
-pub fn read_for_paste() -> Option<PasteboardClip> {
-    read_pasteboard(None)
-}
-
-fn read_pasteboard(history_limit: Option<usize>) -> Option<PasteboardClip> {
     let before = change_count()?;
     let clip = autoreleasepool(|_| {
         let pasteboard = general_pasteboard()?;
         let types = pasteboard_types(pasteboard);
         let has = |wanted: &str| types.iter().any(|kind| kind == wanted);
-        if history_limit.is_some()
-            && (has(FILE_URL_TYPE) || types.iter().any(|kind| PRIVATE_TYPES.contains(&kind.as_str())))
-        {
+        if has(FILE_URL_TYPE) || types.iter().any(|kind| PRIVATE_TYPES.contains(&kind.as_str())) {
             return None;
         }
 
-        // For explicit paste let AppKit perform string conversions even
-        // when the app that copied the text didn't advertise UTF-8.
         let mut text = None;
-        if has(TEXT_TYPE) || history_limit.is_none() {
+        if has(TEXT_TYPE) {
             // SAFETY: stringForType returns nil or a live autoreleased NSString.
             let string: *mut AnyObject =
                 unsafe { msg_send![pasteboard, stringForType: &*NSString::from_str(TEXT_TYPE)] };
             if !string.is_null() {
-                if let Some(limit) = history_limit {
-                    // SAFETY: length on a live NSString. UTF-16 units are a lower bound on UTF-8 bytes.
-                    let utf16_len: usize = unsafe { msg_send![string, length] };
-                    if utf16_len > limit {
-                        return None;
-                    }
+                // SAFETY: length on a live NSString. UTF-16 units are a lower bound on UTF-8 bytes.
+                let utf16_len: usize = unsafe { msg_send![string, length] };
+                if utf16_len > max_text_bytes {
+                    return None;
                 }
                 text = ns_string_to_rust(string).filter(|s| !s.is_empty());
             }
@@ -107,7 +91,7 @@ fn read_pasteboard(history_limit: Option<usize>) -> Option<PasteboardClip> {
             && text.as_deref().is_some_and(|s| {
                 (s.starts_with("https://") || s.starts_with("http://")) && !s.contains(char::is_whitespace)
             });
-        if (text.is_none() || url_only) && !has(FILE_URL_TYPE) {
+        if text.is_none() || url_only {
             for kind in IMAGE_TYPES {
                 if has(kind)
                     && let Some(bytes) = data_for_type(pasteboard, kind)

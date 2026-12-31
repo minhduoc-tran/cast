@@ -5,7 +5,7 @@ mod file_scanner;
 mod macos_app_scanner;
 mod plugin;
 
-pub use plugin::{PluginCommand, plugin_commands, plugin_directory};
+pub use plugin::{PluginCommand, plugin_commands, plugin_directory, plugin_keywords};
 
 pub use file_scanner::{
     DEFAULT_FILE_FOLDERS, FileEntry, FileScan, FileScanOptions, FolderProblem, MAX_FILE_ENTRIES, check_new_folder,

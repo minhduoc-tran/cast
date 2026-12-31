@@ -32,12 +32,6 @@ pub fn prepare_clip_image(bytes: &[u8]) -> Option<ClipImage> {
     Some(ClipImage { png, preview_png, width: decoded.width(), height: decoded.height() })
 }
 
-/// A validated full-size PNG for Notes, without a history thumbnail.
-pub fn attachment_png(bytes: Vec<u8>) -> Option<Vec<u8>> {
-    let (format, decoded) = decode_clip_image(&bytes)?;
-    if format == ImageFormat::Png { Some(bytes) } else { encode_png(&decoded) }
-}
-
 fn decode_clip_image(bytes: &[u8]) -> Option<(ImageFormat, DynamicImage)> {
     let mut limits = image::Limits::default();
     limits.max_image_width = Some(MAX_SIDE);

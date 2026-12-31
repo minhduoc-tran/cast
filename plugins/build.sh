@@ -18,7 +18,10 @@ resources="$app/Contents/Resources"
 mkdir -p "$app/Contents/MacOS" "$resources" "$tmp/icon.iconset"
 cp Info.plist "$app/Contents/"
 cp CastCommands.plist "$resources/"
-swiftc -parse-as-library "$opt" -target arm64-apple-macos13.0 Sources/*.swift -o "$app/Contents/MacOS/$executable"
+# A Rust library the app calls (Quick Notes), linked in.
+library=()
+if [[ -f Bridge/library.sh ]]; then library=("$(bash Bridge/library.sh)" -Xlinker -dead_strip -Xlinker -x); fi
+swiftc -parse-as-library "$opt" -target arm64-apple-macos13.0 Sources/*.swift ${library[@]+"${library[@]}"} -o "$app/Contents/MacOS/$executable"
 if [[ -f Bridge/build.sh ]]; then bash Bridge/build.sh "$app"; fi
 swift Icon.swift "$tmp/icon.iconset"
 iconutil -c icns "$tmp/icon.iconset" -o "$resources/$(info CFBundleIconFile)"

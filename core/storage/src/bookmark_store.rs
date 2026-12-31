@@ -139,6 +139,15 @@ impl BookmarkStore {
         Ok(removed > 0)
     }
 
+    /// The bookmark of `old`, with its name, becomes one of `new`: what it stood for moved.
+    pub fn retarget(&self, old: &BookmarkKey, new: &BookmarkKey) -> rusqlite::Result<()> {
+        self.connection.execute(
+            "UPDATE OR IGNORE bookmarks SET kind = ?3, target = ?4 WHERE kind = ?1 AND target = ?2",
+            params![old.kind.as_str(), old.target, new.kind.as_str(), new.target],
+        )?;
+        Ok(())
+    }
+
     /// Names `key`'s bookmark, making it first if there is none. A blank
     /// name clears it (the thing's own name shows again).
     pub fn rename(&self, key: &BookmarkKey, name: &str) -> rusqlite::Result<()> {
@@ -155,6 +164,18 @@ impl BookmarkStore {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_retargeted_bookmark_keeps_its_name() {
+        let store = BookmarkStore::open_in_memory().unwrap();
+        let (old, new) = (key(BookmarkKind::Command, "OpenNotes"), key(BookmarkKind::App, "/Quick Notes.app"));
+        store.retarget(&old, &new).unwrap();
+        assert!(store.list().unwrap().is_empty());
+        store.rename(&old, "ideas").unwrap();
+        store.retarget(&old, &new).unwrap();
+        let saved = store.list().unwrap();
+        assert_eq!((saved.len(), &saved[0].key, saved[0].name.as_deref()), (1, &new, Some("ideas")));
+    }
 
     fn key(kind: BookmarkKind, target: &str) -> BookmarkKey {
         BookmarkKey { kind, target: target.to_owned() }

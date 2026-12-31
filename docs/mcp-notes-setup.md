@@ -1,8 +1,8 @@
 # Cho AI ghi chú vào Cast Notes (MCP)
 
 `Cast.app` có kèm `cast-mcp`, một [MCP server](https://modelcontextprotocol.io) chạy qua stdio. Cài một lần là
-Claude Code, Claude Desktop và Codex (CLI lẫn desktop) có thể **tạo, ghi thêm, tìm và đọc** ghi chú trong Notes
-của Cast. AI **không** xoá hay ghi đè được ghi chú.
+Claude Code, Claude Desktop và Codex (CLI lẫn desktop) có thể **tạo, sửa, tìm và đọc** ghi chú trong Quick
+Notes. AI chỉ xoá được vào Thùng rác, luôn lấy lại được.
 
 Mục lục:
 1. [Chuẩn bị](#1-chuẩn-bị)
@@ -36,7 +36,7 @@ Thấy file (khoảng 5 MB) là được. Từ đây trở đi, đường dẫn 
 /Applications/Cast.app/Contents/MacOS/cast-mcp
 ```
 
-**Bước 1.3 — Mở Notes của Cast ít nhất một lần** (không bắt buộc). Nếu chưa có `notes-library.db`, `cast-mcp`
+**Bước 1.3 — Mở Quick Notes ít nhất một lần** (không bắt buộc). Nếu chưa có `notes-library.db`, `cast-mcp`
 cũng tự tạo, và tự chép ghi chú từ `notes.db` cũ sang như app.
 
 ---
@@ -58,7 +58,7 @@ claude mcp list
 Phải thấy dòng `cast: /Applications/Cast.app/Contents/MacOS/cast-mcp - ✔ Connected`.
 
 **Bước 2.3 — Mở một phiên Claude Code mới** (phiên đang chạy không tự nhận). Trong phiên, gõ `/mcp` để xem
-`cast` và 7 công cụ của nó.
+`cast` và 15 công cụ của nó.
 
 ---
 
@@ -137,7 +137,7 @@ Nói tự nhiên trong chat, tiếng Việt hay tiếng Anh đều được:
 | "xoá note nháp hôm qua" | `delete_note` (vào Thùng rác, `restore_note` lấy lại được) |
 | "đổi tên notebook Học tập thành Study" | `rename_notebook` |
 
-Thay đổi **tự hiện trong cửa sổ Notes sau 1–2 giây** (Cast hỏi thư viện mỗi giây xem có ai khác ghi không), không cần
+Thay đổi **tự hiện trong cửa sổ Notes sau 1–2 giây** (Quick Notes hỏi thư viện mỗi giây xem có ai khác ghi không), không cần
 bấm vào cửa sổ hay khởi động lại Cast. Đang gõ dở thì Notes chờ bạn lưu xong rồi mới đọc lại.
 
 Các công cụ:

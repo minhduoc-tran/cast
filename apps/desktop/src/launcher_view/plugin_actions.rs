@@ -3,10 +3,13 @@
 
 use cast_engine::{PluginOffer, SearchHit};
 use gpui::{Context, Task, Window};
+use cast_storage::{BookmarkKey, BookmarkKind};
+use std::path::Path;
 use std::time::Duration;
 
 use super::{LauncherMode, LauncherView};
 use crate::app_launcher::open_path;
+use crate::default_extensions;
 use crate::extension_strings::ExtensionStrings;
 use crate::plugin_install::{self, InstallProgress, InstallState, installed_offer};
 use crate::settings_extensions_tab::ExtensionRow;
@@ -30,6 +33,41 @@ impl LauncherView {
                 cx.background_executor().timer(Duration::from_secs(6 * 3600)).await;
             }
         })
+    }
+
+    /// What comes with Cast is installed at the first start that has it (see `default_extensions`).
+    pub(super) fn install_default_extensions(settings_path: Option<&Path>, window: &mut Window, cx: &mut Context<Self>) {
+        let (Some(source), Some(root)) = (default_extensions::bundled(), cast_indexing::plugin_directory()) else { return };
+        let Some(folder) = settings_path.and_then(Path::parent).map(Path::to_owned) else { return };
+        let task = cx.background_executor().spawn(async move { (default_extensions::install_missing(&source, &root, &folder), root) });
+        cx.spawn_in(window, async move |this, cx| {
+            let (result, root) = task.await;
+            let added = match result {
+                Ok(added) if added.is_empty() => return,
+                Ok(added) => added,
+                Err(error) => return eprintln!("cast: default extensions: {error}"),
+            };
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.engine.refresh_plugins(&root);
+                if added.iter().any(|id| id == default_extensions::QUICK_NOTES) {
+                    this.move_notes_bookmark(&root.join("Quick Notes.app"));
+                }
+                this.sync_menu_bar_extensions();
+                this.registry_changed(window, cx);
+            });
+        })
+        .detach();
+    }
+
+    /// Notes was a command of Cast's until 0.1.56: a bookmark of it becomes one of the extension.
+    fn move_notes_bookmark(&mut self, app: &Path) {
+        let Some(store) = &self.bookmark_store else { return };
+        let old = BookmarkKey { kind: BookmarkKind::Command, target: "OpenNotes".into() };
+        let new = BookmarkKey { kind: BookmarkKind::App, target: app.to_string_lossy().into_owned() };
+        match store.retarget(&old, &new).and_then(|()| store.list()) {
+            Ok(saved) => self.engine.set_bookmarks(&saved),
+            Err(error) => eprintln!("cast: could not move the Notes bookmark: {error}"),
+        }
     }
 
     #[cfg(target_os = "macos")]

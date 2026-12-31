@@ -21,6 +21,7 @@ mod clipboard_list_panel;
 mod clipboard_strings;
 mod command_hud_text;
 mod command_icons;
+mod default_extensions;
 mod emoji_grid_layout;
 mod emoji_grid_panel;
 mod emoji_strings;
@@ -45,14 +46,11 @@ mod keycap_hint;
 mod launcher_chrome;
 mod launcher_layout;
 mod launcher_theme;
-mod launcher_theme_presets;
 mod launcher_view;
 mod list_wheel_scroll;
 mod local_clock;
 mod memory_relief;
 mod motion;
-mod notes_strings;
-mod notes_window;
 #[cfg(target_os = "macos")]
 mod macos_app_icon;
 #[cfg(target_os = "macos")]
@@ -72,7 +70,6 @@ mod macos_open_with;
 #[cfg(target_os = "macos")]
 mod macos_glass_backdrop;
 #[cfg(target_os = "macos")]
-mod macos_window_glass;
 #[cfg(target_os = "macos")]
 mod macos_window_motion;
 #[cfg(target_os = "macos")]
@@ -159,7 +156,6 @@ fn open_launcher_window(cx: &mut App) {
         KeyBinding::new("cmd-shift-d", NameBookmark, Some(LAUNCHER_KEY_CONTEXT)),
     ]);
     cx.bind_keys(camera_window::camera_key_bindings());
-    cx.bind_keys(notes_window::notes_key_bindings());
 
     // Always full size: with an empty query only the bar is drawn and the rest
     // of the transparent window shows nothing, so typing never resizes it.
@@ -213,8 +209,6 @@ fn open_launcher_window(cx: &mut App) {
     let _ = window_handle.update(cx, |view, window, cx| view.start_scroll_bench(window, cx));
     #[cfg(feature = "scroll-bench")]
     let _ = window_handle.update(cx, |view, window, cx| view.start_typing_bench(window, cx));
-    #[cfg(feature = "scroll-bench")]
-    let _ = window_handle.update(cx, |view, window, cx| view.start_notes_bench(window, cx));
 }
 
 /// Frameless window, glass under the cards, theme appearance, and no Dock

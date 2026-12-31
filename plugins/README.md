@@ -40,12 +40,13 @@ and hyphens for the slug. Use an ASCII display name unique across plugins.
 
 | File | Purpose |
 | --- | --- |
-| `Info.plist` | Stable name, bundle ID `io.github.minhduoc-tran.cast.<slug>`, executable, version in `x.y.z` format and any macOS usage strings |
+| `Info.plist` | Optional `CastKeywords`, an array of up to 32 other words the app is found by. Stable name, bundle ID `io.github.minhduoc-tran.cast.<slug>`, executable, version in `x.y.z` format and any macOS usage strings |
 | `plugin.json` | English `description` and optional Vietnamese `description_vi` |
 | `CastCommands.plist` | Dictionary of up to 32 stable command IDs and human-readable titles, up to 32 KiB |
 | `Sources/*.swift` | Swift sources with one `@main` entry point |
 | `Icon.swift` | Draws the app icon set into the directory passed as its first argument |
 | `Bridge/build.sh` | Optional helper build, receives the staged app path |
+| `Bridge/library.sh` | Optional static library for `Sources`: builds it and prints its path (Quick Notes links Cast's Rust code) |
 | `test.sh` | Optional tests run by the plugin workflow |
 
 Cast opens `cast-plugin://command/<id>` with that specific app. Validate

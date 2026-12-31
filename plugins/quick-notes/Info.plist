@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+    <key>CFBundleName</key><string>Quick Notes</string>
+    <key>CFBundleDisplayName</key><string>Quick Notes</string>
+    <key>CFBundleExecutable</key><string>QuickNotes</string>
+    <key>CFBundleIdentifier</key><string>io.github.minhduoc-tran.cast.quick-notes</string>
+    <key>CFBundleShortVersionString</key><string>1.0.0</string>
+    <key>CFBundleVersion</key><string>1</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleIconFile</key><string>QuickNotes.icns</string>
+    <key>LSMinimumSystemVersion</key><string>13.0</string>
+    <key>NSHighResolutionCapable</key><true/>
+    <key>NSPrincipalClass</key><string>NSApplication</string>
+    <key>CastKeywords</key><array>
+        <string>note</string><string>notes</string><string>memo</string><string>notepad</string><string>jot</string>
+        <string>write</string><string>ghi chú nhanh</string><string>ghi chú</string><string>ghi nhớ</string>
+        <string>sổ tay</string><string>viết</string>
+    </array>
+</dict></plist>

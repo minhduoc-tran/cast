@@ -155,6 +155,8 @@ impl SearchHit {
 pub struct SearchEngine {
     apps: Vec<AppEntry>,
     plugins: Vec<PluginCommand>,
+    /// Other words an extension's app is found by, by its path.
+    app_keywords: std::collections::HashMap<std::path::PathBuf, Vec<String>>,
     catalog: Vec<PluginOffer>,
     files: FileIndex,
     recent: RecentItems,
@@ -167,6 +169,7 @@ impl SearchEngine {
         Self {
             apps,
             plugins: Vec::new(),
+            app_keywords: Default::default(),
             catalog: Vec::new(),
             files: FileIndex::default(),
             recent: RecentItems::default(),
@@ -223,7 +226,14 @@ impl SearchEngine {
         self.plugins = cast_indexing::plugin_directory()
             .map(|root| cast_indexing::plugin_commands(&self.apps, &root))
             .unwrap_or_default();
+        self.read_app_keywords();
         self.include_local_plugins();
+    }
+
+    fn read_app_keywords(&mut self) {
+        self.app_keywords = self.plugins.iter()
+            .map(|command| (command.app.path.clone(), cast_indexing::plugin_keywords(&command.app.path)))
+            .collect();
     }
 
     pub fn set_plugin_catalog(&mut self, catalog: Vec<PluginOffer>) {
@@ -278,6 +288,7 @@ impl SearchEngine {
         self.apps.extend(apps);
         self.apps.sort_by_cached_key(|app| app.name.to_lowercase());
         self.plugins = commands;
+        self.read_app_keywords();
         self.include_local_plugins();
         true
     }
@@ -350,7 +361,8 @@ impl SearchEngine {
     fn apps_and_commands(&self, query: &str, language: CommandLanguage, include_plugins: bool) -> impl Iterator<Item = SearchHit> + '_ {
         let aliases = self.aliases.hits(query);
         let apps = self.apps.iter().filter_map(|app| {
-            let score = match_score(query, &app.name).max(aliases.app_score(app))?;
+            let keywords = self.app_keywords.get(&app.path).into_iter().flatten().map(String::as_str);
+            let score = match_score(query, &app.name).max(aliases.app_score(app)).max(secondary_score(query, keywords))?;
             Some((score, app.name.as_str(), Candidate::App(app)))
         });
         let commands = COMMANDS.iter().filter_map(|spec| {
@@ -419,11 +431,11 @@ impl Candidate<'_> {
 /// keyword at a reduced one.
 fn command_score(query: &str, spec: &CommandSpec, language: CommandLanguage) -> Option<u32> {
     let shown = match_score(query, spec.text(language).name);
-    let secondary = std::iter::once(spec.other_name(language))
-        .chain(spec.keywords.iter().copied())
-        .filter_map(|text| match_score(query, text))
-        .map(|score| score.min(SCORE_WORD_PREFIX) - SECONDARY_PENALTY);
-    shown.into_iter().chain(secondary).max()
+    shown.max(secondary_score(query, std::iter::once(spec.other_name(language)).chain(spec.keywords.iter().copied())))
+}
+
+fn secondary_score<'a>(query: &str, texts: impl Iterator<Item = &'a str>) -> Option<u32> {
+    texts.filter_map(|text| match_score(query, text)).map(|score| score.min(SCORE_WORD_PREFIX) - SECONDARY_PENALTY).max()
 }
 
 #[cfg(test)]
@@ -475,6 +487,8 @@ mod tests {
             app: engine.apps[0].clone(), id: "wheel".into(), name: "Color Wheel".into(),
         });
         assert_eq!(names(&engine, "wheel"), vec!["Color Wheel"]);
+        engine.app_keywords.insert(engine.apps[0].path.clone(), vec!["bảng màu".into()]);
+        assert_eq!(names(&engine, "bang mau"), vec!["Color Picker"]);
         assert!(engine.search_aliasable("wheel", 10, CommandLanguage::En).is_empty());
     }
 
@@ -508,8 +522,7 @@ mod tests {
     #[test]
     fn ties_prefer_shorter_names() {
         let engine = SearchEngine::new(vec![app("Notes Helper"), app("Notes")]);
-        // The `Quick Notes` command matches at a word start only: after both.
-        assert_eq!(names(&engine, "no"), vec!["Notes", "Notes Helper", "Quick Notes"]);
+        assert_eq!(names(&engine, "no"), vec!["Notes", "Notes Helper"]);
     }
 
     #[test]
@@ -570,12 +583,12 @@ mod tests {
 
     #[test]
     fn files_follow_apps_and_commands_on_strong_matches_only() {
-        let mut engine = SearchEngine::new(vec![app("Notes")]);
-        engine.set_files(vec![file("notes.txt"), file("meeting notes.md"), file("footnotes.md")]);
-        assert_eq!(names(&engine, "notes"), ["Notes", "Quick Notes", "file notes.txt", "file meeting notes.md"]);
+        let mut engine = SearchEngine::new(vec![app("Camera")]);
+        engine.set_files(vec![file("camera.txt"), file("my camera.md"), file("incamera.md")]);
+        assert_eq!(names(&engine, "camera"), ["Camera", "Open Camera", "file camera.txt", "file my camera.md"]);
         // One letter matches too much to list files in the main search.
-        assert_eq!(names(&engine, "n")[..1], ["Notes"]);
-        assert!(!names(&engine, "n").iter().any(|name| name.starts_with("file ")));
+        assert_eq!(names(&engine, "c")[..1], ["Camera"]);
+        assert!(!names(&engine, "c").iter().any(|name| name.starts_with("file ")));
     }
 
     #[test]

@@ -1,5 +1,4 @@
-//! Cast runs in the menu bar. Opening Cast.app again brings Notes forward
-//! while it owns the Dock icon, otherwise it opens the launcher.
+//! Cast runs in the menu bar. Opening Cast.app again opens the launcher.
 
 use gpui::{Context, Window};
 
@@ -10,12 +9,6 @@ use crate::macos_menu_bar_item::{MenuBarClick, MenuBarCommand, MenuBarItem};
 
 impl LauncherView {
     pub fn on_reopen(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.activate_open_notes(window, cx) {
-            self.open_cast(window, cx);
-        }
-    }
-
-    fn open_cast(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         match self.welcome_window {
             Some(_) => self.open_welcome_window(window, cx),
             None => self.show_launcher(window, cx),
@@ -68,7 +61,7 @@ impl LauncherView {
         };
         let is_in_front = self.is_visible && window.is_window_active();
         match command {
-            MenuBarCommand::Open => self.open_cast(window, cx),
+            MenuBarCommand::Open => self.on_reopen(window, cx),
             MenuBarCommand::ClipboardHistory => {
                 if !is_in_front {
                     self.show_launcher(window, cx);

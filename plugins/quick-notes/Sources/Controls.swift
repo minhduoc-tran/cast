@@ -1,0 +1,175 @@
+import SwiftUI
+
+/// The views keys and menus have to find: the fields that take the focus, the buttons menus hang from.
+@MainActor
+final class Anchors {
+    enum Key: Hashable { case title, search, draft, tag, find, replace, notebook, status, row(Int) }
+    private struct Held { weak var view: NSView? }
+    private var held: [Key: Held] = [:]
+    subscript(key: Key) -> NSView? {
+        get { held[key]?.view }
+        set { held[key] = Held(view: newValue) }
+    }
+    /// Whether this field is being typed in.
+    func has(_ key: Key) -> Bool { (self[key] as? NSTextField)?.currentEditor() != nil }
+}
+
+/// Marks where a menu opens.
+struct Anchor: NSViewRepresentable {
+    let anchors: Anchors
+    let key: Anchors.Key
+    func makeNSView(context: Context) -> NSView { let view = NSView(); anchors[key] = view; return view }
+    func updateNSView(_ view: NSView, context: Context) { anchors[key] = view }
+}
+
+/// A one-line field without a frame of its own.
+struct PlainField: NSViewRepresentable {
+    @Binding var text: String
+    let placeholder: String
+    let font: NSFont
+    let theme: Theme
+    let anchors: Anchors
+    let key: Anchors.Key
+    var isEnabled = true
+    /// Enter, arrows, Tab, Esc; `true`: handled.
+    var onCommand: (Selector) -> Bool = { _ in false }
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+    func makeNSView(context: Context) -> Field {
+        let field = Field()
+        field.isBordered = false
+        field.drawsBackground = false
+        field.focusRingType = .none
+        field.usesSingleLineMode = true
+        field.lineBreakMode = .byTruncatingTail
+        field.cell?.isScrollable = true
+        field.delegate = context.coordinator
+        field.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        updateNSView(field, context: context)
+        return field
+    }
+    func updateNSView(_ field: Field, context: Context) {
+        context.coordinator.parent = self
+        anchors[key] = field
+        // Not under an input method that is still composing (Telex).
+        if field.stringValue != text, (field.currentEditor() as? NSTextView)?.hasMarkedText() != true { field.stringValue = text }
+        if field.font != font { field.font = font }
+        field.textColor = theme.text
+        field.caret = theme.accent
+        field.isEditable = isEnabled
+        let hint = NSAttributedString(string: placeholder, attributes: [.font: font, .foregroundColor: theme.muted])
+        if field.placeholderAttributedString != hint { field.placeholderAttributedString = hint }
+    }
+
+    final class Field: NSTextField {
+        var caret = NSColor.controlAccentColor
+        override func becomeFirstResponder() -> Bool {
+            guard super.becomeFirstResponder() else { return false }
+            (currentEditor() as? NSTextView)?.insertionPointColor = caret
+            return true
+        }
+    }
+
+    @MainActor final class Coordinator: NSObject, NSTextFieldDelegate {
+        var parent: PlainField
+        init(_ parent: PlainField) { self.parent = parent }
+        func controlTextDidChange(_ note: Notification) {
+            guard let field = note.object as? NSTextField else { return }
+            parent.text = field.stringValue
+        }
+        func control(_ control: NSControl, textView: NSTextView, doCommandBy command: Selector) -> Bool { parent.onCommand(command) }
+    }
+}
+
+/// Shows an AppKit view the window keeps for as long as it lives.
+struct Kept: NSViewRepresentable {
+    let view: NSView
+    func makeNSView(context: Context) -> NSView { view }
+    func updateNSView(_ view: NSView, context: Context) {}
+}
+
+/// The empty part of the top bar moves the window.
+struct WindowDragArea: NSViewRepresentable {
+    final class Area: NSView {
+        override func mouseDown(with event: NSEvent) {
+            if event.clickCount == 2 { window?.performZoom(nil) } else { window?.performDrag(with: event) }
+        }
+    }
+    func makeNSView(context: Context) -> Area { Area() }
+    func updateNSView(_ view: Area, context: Context) {}
+}
+
+/// An icon that lights up under the pointer.
+struct GlyphButton: View {
+    @EnvironmentObject var model: NotesModel
+    let glyph: Glyph
+    var size: CGFloat = 18, padding: CGFloat = 6
+    var isOn = false, isEnabled = true
+    var color: NSColor?
+    var tip = ""
+    let action: () -> Void
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: action) {
+            Icon(glyph, size, (color ?? (isOn ? model.theme.accent : model.theme.muted)).ui)
+                .padding(padding)
+                .background(RoundedRectangle(cornerRadius: 6).fill((isOn || isHovered && isEnabled ? model.theme.shade(0.09) : .clear).ui))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).focusable(false)
+        .disabled(!isEnabled).opacity(isEnabled ? 1 : 0.35)
+        .onHover { isHovered = $0 }
+        .help(tip)
+    }
+}
+
+/// A flat text button, as in the meta row and the find bar.
+struct FlatButton<Label: View>: View {
+    @EnvironmentObject var model: NotesModel
+    var isOn = false
+    var tip = ""
+    let action: () -> Void
+    @ViewBuilder let label: Label
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) { label }
+                .padding(.horizontal, 6).padding(.vertical, 3)
+                .background(RoundedRectangle(cornerRadius: 6).fill((isOn || isHovered ? model.theme.shade(0.09) : .clear).ui))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).focusable(false).onHover { isHovered = $0 }.help(tip)
+    }
+}
+
+struct TagChip<Trailing: View>: View {
+    let tag: Tag
+    let theme: Theme
+    var width: CGFloat = 120
+    @ViewBuilder var trailing: Trailing
+    private var isLong: Bool { (tag.name as NSString).size(withAttributes: [.font: theme.nsFont(theme.small)]).width + 14 > width }
+    var body: some View {
+        HStack(spacing: 3) { Text(tag.name).lineLimit(1); trailing }
+            .font(theme.font(theme.small)).foregroundColor(.white)
+            .padding(.horizontal, 7).padding(.vertical, 1)
+            .background(Capsule().fill(Theme.tagColor(tag.color).ui))
+            .frame(width: isLong ? width : nil).fixedSize()
+    }
+}
+
+/// A status's mark: an icon for the built-in ones, a dot for the user's.
+struct StatusMark: View {
+    @EnvironmentObject var model: NotesModel
+    let status: Status?
+    let size: CGFloat
+    var body: some View {
+        if let status, !status.builtin {
+            Circle().fill(model.color(status).ui).frame(width: size * 0.7, height: size * 0.7).frame(width: size, height: size)
+        } else {
+            Icon(.status(status?.id ?? 0), size, (status.map(model.color) ?? model.theme.muted).ui)
+        }
+    }
+}

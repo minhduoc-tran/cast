@@ -36,7 +36,7 @@ jobs:
       matrix:
         plugin: ${{ fromJSON(needs.select.outputs.plugins) }}
     runs-on: macos-15
-    timeout-minutes: 20
+    timeout-minutes: 40
     env:
       PLUGIN: ${{ matrix.plugin }}
     steps:
@@ -48,11 +48,16 @@ jobs:
         with:
           go-version: stable
           cache: false
+      - uses: dtolnay/rust-toolchain@stable
+        if: matrix.plugin == 'quick-notes'
+      - uses: Swatinem/rust-cache@v2
+        if: matrix.plugin == 'quick-notes'
       - name: Build and check only this plugin
         run: |
           ./cast plugin build "$PLUGIN"
           python3 scripts/plugin_registry.py verify "$PLUGIN" bundle/plugins
           if [[ -f "plugins/$PLUGIN/test.sh" ]]; then bash "plugins/$PLUGIN/test.sh"; fi
+          if [[ "$PLUGIN" == quick-notes ]]; then cargo test --locked -p cast-notes-bridge; fi
       - uses: actions/upload-artifact@v4
         if: github.event_name != 'pull_request'
         with:

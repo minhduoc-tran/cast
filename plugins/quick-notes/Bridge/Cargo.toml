@@ -1,0 +1,18 @@
+# The Quick Notes plugin's library: Cast's note store, Markdown and diagram code behind a small C
+# interface (see src/lib.rs). `plugins/build.sh` links it into the Swift app.
+[package]
+name = "cast-notes-bridge"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+cast-config = { path = "../../../core/config" }
+cast-matching = { path = "../../../core/matching" }
+cast-notes = { path = "../../../core/notes" }
+cast-storage = { path = "../../../core/storage" }
+mermaid-rs-renderer = { version = "0.3.1", default-features = false }
+serde_json = "1"

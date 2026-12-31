@@ -39,7 +39,7 @@ struct Registry {
     plugins: Vec<serde_json::Value>,
 }
 
-fn parse(data: &[u8]) -> io::Result<Vec<PluginOffer>> {
+pub fn parse(data: &[u8]) -> io::Result<Vec<PluginOffer>> {
     let index: Registry = serde_json::from_slice(data)?;
     if index.schema != 1 || index.plugins.len() > 512 {
         return Err(io::Error::other("unsupported plugin registry"));

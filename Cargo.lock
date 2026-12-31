@@ -844,7 +844,6 @@ dependencies = [
  "cast-indexing",
  "cast-lunar",
  "cast-matching",
- "cast-notes",
  "cast-storage",
  "cast-system",
  "global-hotkey",
@@ -854,7 +853,6 @@ dependencies = [
  "hdrhistogram",
  "image",
  "libc",
- "mermaid-rs-renderer",
  "notify",
  "objc2 0.6.5",
  "objc2-core-graphics",
@@ -926,6 +924,18 @@ name = "cast-notes"
 version = "0.1.56"
 dependencies = [
  "pulldown-cmark",
+]
+
+[[package]]
+name = "cast-notes-bridge"
+version = "0.1.56"
+dependencies = [
+ "cast-config",
+ "cast-matching",
+ "cast-notes",
+ "cast-storage",
+ "mermaid-rs-renderer",
+ "serde_json",
 ]
 
 [[package]]

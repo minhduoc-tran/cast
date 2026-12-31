@@ -6,22 +6,15 @@
 
 use std::ops::RangeInclusive;
 
-use cast_config::LauncherSettings;
+use cast_config::{Color, LauncherSettings, ThemePalette};
+pub use cast_config::{FONT_SIZE_RANGE, UNIT_RANGE};
 use gpui::{Pixels, Rgba, SharedString, px};
 
 use crate::launcher_layout::LauncherGeometry;
-use crate::launcher_theme_presets::theme_preset;
 
 /// Allowed ranges; hand-edited values outside them are clamped.
 pub const INNER_GAP_RANGE: RangeInclusive<f32> = 0.0..=24.0;
-pub const FONT_SIZE_RANGE: RangeInclusive<f32> = 11.0..=18.0;
-pub const UNIT_RANGE: RangeInclusive<f32> = 0.0..=1.0;
 pub const DEFAULT_INNER_GAP: f32 = 8.;
-pub const DEFAULT_FONT_SIZE: f32 = 14.;
-/// Muted text when the text colour is overridden: the same colour, fainter.
-const MUTED_TEXT_ALPHA: f32 = 0.6;
-/// The least card fill a preset gets where there is no Liquid Glass behind the cards.
-const MIN_OPACITY_WITHOUT_GLASS: f32 = 0.7;
 
 #[derive(Clone, PartialEq)]
 pub struct LauncherTheme {
@@ -54,53 +47,36 @@ pub struct LauncherTheme {
 
 impl LauncherTheme {
     pub fn resolve(settings: &LauncherSettings) -> Self {
-        let preset = theme_preset(settings.theme);
-        let overrides = &settings.appearance;
-        let unit = |value: f32| value.clamp(*UNIT_RANGE.start(), *UNIT_RANGE.end());
-        let unit3 = |[r, g, b]: [f32; 3]| [unit(r), unit(g), unit(b)];
-
-        let tint = overrides.tint.map(unit3).unwrap_or(preset.tint);
         // Without native glass under it (before macOS 26) a near-clear card (Glass) would leave its text on the bare
         // desktop: the presets' see-through is capped there.
-        let preset_opacity = if has_native_glass() {
-            preset.tint_opacity
-        } else {
-            preset.tint_opacity.max(MIN_OPACITY_WITHOUT_GLASS)
-        };
-        let tint_opacity = overrides.tint_opacity.map(unit).unwrap_or(preset_opacity);
-        let text_color = overrides.text_color.map(unit3).unwrap_or(preset.text);
-        let text_muted = match overrides.text_color {
-            Some(_) => color(text_color, MUTED_TEXT_ALPHA),
-            None => preset.text_muted,
-        };
-        let font_family = overrides
-            .font_name
-            .as_deref()
-            .map(str::trim)
-            .filter(|name| !name.is_empty() && *name != "system-ui")
-            .map(|name| SharedString::from(name.to_owned()));
-
-        let is_glass = settings.theme.is_glass();
+        let palette = ThemePalette::resolve(settings, has_native_glass());
+        let overrides = &settings.appearance;
         let geometry = LauncherGeometry::for_size(overrides.size.unwrap_or_default());
+        let [red, green, blue, tint_opacity] = palette.panel_bg;
+        let [text_red, text_green, text_blue, _] = palette.text_primary;
+        let [glass_red, glass_green, glass_blue, glass_alpha] = palette.glass_tint.map(f64::from);
         Self {
-            is_dark: preset.is_dark,
-            is_glass,
-            panel_bg: color(tint, tint_opacity),
-            panel_border: preset.panel_border,
-            text_primary: color(text_color, 1.),
-            text_muted,
-            row_selected_bg: preset.row_selected_bg,
-            accent: preset.accent,
-            badge_bg: preset.badge_bg,
-            danger: preset.danger,
-            glass_tint: (tint[0].into(), tint[1].into(), tint[2].into(), preset.glass_alpha.into()),
-            tint,
+            is_dark: palette.is_dark,
+            is_glass: palette.is_glass,
+            panel_bg: color(palette.panel_bg),
+            panel_border: color(palette.panel_border),
+            text_primary: color(palette.text_primary),
+            text_muted: color(palette.text_muted),
+            row_selected_bg: color(palette.row_selected_bg),
+            accent: color(palette.accent),
+            badge_bg: color(palette.badge_bg),
+            danger: color(palette.danger),
+            glass_tint: (glass_red, glass_green, glass_blue, glass_alpha),
+            tint: [red, green, blue],
             tint_opacity,
-            text_color,
-            inner_gap: clamp_to(overrides.inner_gap.unwrap_or(DEFAULT_INNER_GAP), INNER_GAP_RANGE),
-            font_family,
-            font_size: clamp_to(overrides.font_size.unwrap_or(DEFAULT_FONT_SIZE), FONT_SIZE_RANGE),
-            geometry: if is_glass { geometry.with_glass_bar() } else { geometry },
+            text_color: [text_red, text_green, text_blue],
+            inner_gap: overrides
+                .inner_gap
+                .unwrap_or(DEFAULT_INNER_GAP)
+                .clamp(*INNER_GAP_RANGE.start(), *INNER_GAP_RANGE.end()),
+            font_family: palette.font_family.map(SharedString::from),
+            font_size: palette.font_size,
+            geometry: if palette.is_glass { geometry.with_glass_bar() } else { geometry },
         }
     }
 
@@ -145,18 +121,14 @@ fn has_native_glass() -> bool {
     false
 }
 
-fn color([red, green, blue]: [f32; 3], alpha: f32) -> Rgba {
+pub(crate) fn color([red, green, blue, alpha]: Color) -> Rgba {
     Rgba::new(red, green, blue, alpha)
-}
-
-fn clamp_to(value: f32, range: RangeInclusive<f32>) -> f32 {
-    value.clamp(*range.start(), *range.end())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use cast_config::{AppearanceOverrides, ThemeId};
+    use cast_config::{AppearanceOverrides, ThemeId, theme_preset};
 
     #[test]
     fn no_overrides_means_the_preset() {

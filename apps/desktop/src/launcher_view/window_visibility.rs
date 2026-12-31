@@ -26,10 +26,6 @@ impl LauncherView {
             // Spotlight or Launchpad, like Raycast. (gpui's reopen callback
             // can't tell: the hidden launcher is a 1-point window, not gone.)
             if !self.is_visible {
-                // A Dock click can activate this hidden window before the reopen event.
-                if self.activate_open_notes(window, cx) {
-                    return;
-                }
                 self.show_launcher(window, cx);
             }
             self.is_visible = true;
@@ -145,11 +141,6 @@ impl LauncherView {
             window.focus(&self.query_input.focus_handle(cx), cx);
             return;
         }
-        self.notes_paste_target = self.notes_window.and_then(|notes| {
-            notes.update(cx, |_, window, cx| {
-                window.focused(cx).filter(|_| window.is_window_active()).map(|focus| (notes, focus))
-            }).ok().flatten()
-        });
         // Back to full size before anything is drawn (see `hide_launcher`).
         self.restore_window_size(window);
         self.is_visible = true;
@@ -221,7 +212,6 @@ impl LauncherView {
         self.selection_motion.reset();
         self.is_visible = false;
         self.cancel_review();
-        self.notes_paste_target = None;
         self.hide_all_glass();
         cx.notify();
 

@@ -147,8 +147,7 @@ pub(crate) unsafe fn place(view: *mut AnyObject, rect: Option<CardRect>, contain
     }
 }
 
-/// A glass view with rounded corners, added under GPUI's view (also the notes window's, see
-/// `macos_window_glass`).
+/// A glass view with rounded corners, added under GPUI's view.
 pub(crate) fn new_glass_view_below(
     glass_class: &AnyClass,
     container: *mut AnyObject,

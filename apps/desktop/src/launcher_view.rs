@@ -32,10 +32,7 @@ mod home_actions;
 mod home_settings_actions;
 mod icon_load_actions;
 mod launcher_render;
-mod notes_actions;
 mod plugin_actions;
-#[cfg(feature = "scroll-bench")]
-mod notes_bench_start;
 mod running_app_actions;
 #[cfg(feature = "scroll-bench")]
 mod scroll_bench;
@@ -204,8 +201,6 @@ pub struct LauncherView {
     _clipboard_watch: Task<()>,
     /// Waits for the previous app to come back, then types ⌘V.
     _paste_task: Option<Task<()>>,
-    /// The focused field when the launcher was invoked from our own Notes window.
-    notes_paste_target: Option<(gpui::WindowHandle<crate::notes_window::NotesWindow>, FocusHandle)>,
     /// `Open Camera`'s window, while open (see `camera_window`).
     camera_window: Option<gpui::WindowHandle<crate::camera_window::CameraWindow>>,
     /// The camera's events and photos (made on first use), and what each
@@ -218,19 +213,6 @@ pub struct LauncherView {
     /// The camera window's width when it last closed; until then, as wide
     /// as the launcher's cards, like Raycast's camera.
     camera_window_width: Option<f32>,
-    /// `Notes`'s window, while open (see `notes_window`), and where it was
-    /// when it last closed (it opens there again).
-    notes_window: Option<gpui::WindowHandle<crate::notes_window::NotesWindow>>,
-    notes_window_bounds: Option<gpui::Bounds<gpui::Pixels>>,
-    /// Whether its navigation column was hidden, for the next time.
-    notes_nav_collapsed: bool,
-    notes_list_collapsed: bool,
-    /// How the notes window showed its note when it last closed.
-    notes_editor_mode: crate::notes_window::EditorMode,
-    /// The notebooks folded in the notes window's tree, for this session.
-    notes_collapsed_notebooks: std::collections::HashSet<i64>,
-    /// The notes window's dragged list width, for this session.
-    notes_list_width: Option<f32>,
     /// The selected clip's ⌘K menu, while open.
     clip_action_menu: Option<crate::clip_action_menu::ClipActionMenu>,
     /// Only while the emoji picker is open.
@@ -356,6 +338,7 @@ impl LauncherView {
 
         window.focus(&query_input.focus_handle(cx), cx);
         Self::read_browser_search(settings.web.follows_browser(), cx);
+        Self::install_default_extensions(settings_path.as_deref(), window, cx);
 
         Self {
             query_input,
@@ -401,20 +384,12 @@ impl LauncherView {
             last_pasteboard_change: None,
             _clipboard_watch: Self::start_clipboard_watch(cx),
             _paste_task: None,
-            notes_paste_target: None,
             camera_window: None,
             camera_events: None,
             pending_photos: Default::default(),
             camera_mirrored: true,
             last_camera_id: None,
             camera_window_width: None,
-            notes_window: None,
-            notes_window_bounds: None,
-            notes_nav_collapsed: false,
-            notes_list_collapsed: false,
-            notes_editor_mode: Default::default(),
-            notes_collapsed_notebooks: std::collections::HashSet::new(),
-            notes_list_width: None,
             clip_action_menu: None,
             emoji_picker: None,
             recent_emojis: RecentEmojis::default(),
