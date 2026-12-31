@@ -84,7 +84,7 @@ final class NotesApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuI
     /// A picture pasted while the title is being typed goes into the text.
     @objc func pasteAnything() {
         if let model, model.anchors.has(.title), model.isEditable, model.mode.showsText, NoteImages.isPicture(.general) {
-            window?.makeFirstResponder(model.editor.view)
+            _ = window?.makeFirstResponder(model.editor.view)
         }
         NSApp.sendAction(#selector(NSText.paste(_:)), to: nil, from: nil)
     }
