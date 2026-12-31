@@ -30,7 +30,7 @@ impl LauncherView {
                 if this.update_in(cx, |this, window, cx| this.refresh_registry(window, cx)).is_err() {
                     return;
                 }
-                cx.background_executor().timer(Duration::from_secs(6 * 3600)).await;
+                cx.background_executor().timer(Duration::from_secs(3600)).await;
             }
         })
     }

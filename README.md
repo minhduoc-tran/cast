@@ -79,7 +79,7 @@ data. To uninstall one, select it and press `⌃X` twice (also in its `⌘K`
 menu), or click **Uninstall** twice in Settings. Cast quits it and moves it to
 the Trash; its saved data stays for the next install.
 
-Cast refreshes its plugin registry on launch and every six hours. Use
+Cast refreshes its plugin registry on launch, every hour, and when the launcher opens. Use
 **Settings → Extensions → Refresh** to check now. An internet connection is
 needed to download a new plugin or update. Installed plugins continue to work
 offline, including ones installed with earlier versions of Cast.

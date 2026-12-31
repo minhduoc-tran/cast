@@ -1,7 +1,7 @@
 //! Background checks for a newer Cast, `Check for Updates`, and installing
 //! what was found once its row is picked (see `update_prompts`).
 
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use cast_system::AppRelease;
 use gpui::{Context, Task, Window};
@@ -11,7 +11,9 @@ use crate::app_update_strings::{AppUpdateStrings, with_version};
 
 /// After launch, once the launcher has settled.
 const FIRST_CHECK_DELAY: Duration = Duration::from_secs(10);
-const CHECK_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
+const CHECK_INTERVAL: Duration = Duration::from_secs(60 * 60);
+/// Opening the launcher looks again after this long, so a new version shows up by itself.
+const FRESH_FOR: Duration = Duration::from_secs(10 * 60);
 /// The running Cast's version (the workspace's).
 pub(super) const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -20,9 +22,18 @@ pub(super) struct AppUpdate {
     /// A release newer than this Cast, once a check found one.
     pub(super) available: Option<AppRelease>,
     is_checking: bool,
+    /// When the last check that worked began; wall time, as timers stop while the Mac sleeps.
+    checked_at: Option<SystemTime>,
     pub(super) review_requested: bool,
     check_failed: bool,
     pub(super) is_installing: bool,
+}
+
+impl AppUpdate {
+    fn is_stale(&self, now: SystemTime) -> bool {
+        // A clock set back counts as stale too.
+        !self.checked_at.is_some_and(|at| now.duration_since(at).is_ok_and(|age| age < FRESH_FOR))
+    }
 }
 
 impl LauncherView {
@@ -53,11 +64,21 @@ impl LauncherView {
         self.check_for_updates(window, cx);
     }
 
+    /// The launcher opened: what is found is listed right then, if nothing is typed.
+    pub(super) fn check_for_updates_if_stale(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.app_update.is_stale(SystemTime::now()) || self.app_update.is_checking || self.plugin_install.is_busy() {
+            return;
+        }
+        self.refresh_registry(window, cx);
+        self.check_for_updates(window, cx);
+    }
+
     fn check_for_updates(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.app_update.is_checking || self.app_update.is_installing {
             return;
         }
         self.app_update.is_checking = true;
+        let began = SystemTime::now();
         let task = cx.background_executor().spawn(async { cast_system::fetch_latest_release() });
         cx.spawn_in(window, async move |this, cx| {
             let result = task.await;
@@ -66,6 +87,7 @@ impl LauncherView {
                 this.app_update.check_failed = result.is_err();
                 match result {
                     Ok(release) => {
+                        this.app_update.checked_at = Some(began);
                         this.app_update.available =
                             cast_system::is_newer_version(&release.version, CURRENT_VERSION).then_some(release);
                     }
@@ -166,5 +188,21 @@ impl LauncherView {
 
     pub(super) fn update_strings(&self) -> &'static AppUpdateStrings {
         AppUpdateStrings::for_language(self.settings.language)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn opening_looks_again_once_the_last_check_is_old() {
+        let at = SystemTime::now();
+        let mut update = AppUpdate::default();
+        assert!(update.is_stale(at));
+        update.checked_at = Some(at);
+        assert!(!update.is_stale(at + FRESH_FOR / 2));
+        assert!(update.is_stale(at + FRESH_FOR));
+        assert!(update.is_stale(at - Duration::from_secs(1)));
     }
 }
