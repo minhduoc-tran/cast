@@ -46,11 +46,10 @@ struct SettingsView: View {
             SettingsStage(model: model, pane: pane).frame(width: 372).padding(12)
         }
         .font(.system(size: 13))
-        .foregroundStyle(.white)
+        .foregroundStyle(Color.ink)
         .tint(model.preferences.accent.color)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(white: 0.075))
-        .environment(\.colorScheme, .dark)
+        .background(Color.desk)
         .ignoresSafeArea()
     }
 
@@ -63,9 +62,9 @@ struct SettingsView: View {
                         Text(item.name)
                         Spacer(minLength: 0)
                     }
-                    .foregroundStyle(pane == item ? .white : .muted)
+                    .foregroundStyle(pane == item ? Color.ink : .muted)
                     .padding(.horizontal, 10).frame(height: 30)
-                    .background(.white.opacity(pane == item ? 0.1 : 0), in: RoundedRectangle(cornerRadius: 8))
+                    .background(Color.ink.opacity(pane == item ? 0.1 : 0), in: RoundedRectangle(cornerRadius: 8))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).focusable(false).accessibilityAddTraits(pane == item ? .isSelected : [])
@@ -95,7 +94,6 @@ final class SettingsWindow: NSWindow {
         title = "Cast Notch Settings"
         titleVisibility = .hidden
         titlebarAppearsTransparent = true
-        appearance = NSAppearance(named: .darkAqua)
         isReleasedWhenClosed = false
         let host = NSHostingView(rootView: SettingsView(model: model))
         // Otherwise the hidden title bar's height is added to the window.

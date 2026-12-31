@@ -9,7 +9,8 @@ closed or on a Mac without a notch, a small pill sits below the main menu bar.
 Hover briefly or click to expand it. Move away to collapse, pin to keep it
 open or use the up chevron to collapse immediately. Right-click to open
 Settings, turn **Open on Hover** off or quit. The extension runs until quit, with
-no Dock or menu bar icon. It does not register a login item.
+no Dock or menu bar icon. The open panel and Settings follow the light or dark
+appearance of macOS. The pill stays black to match the camera. It does not register a login item.
 
 The panel opens on **Overview**: the timer on the left and a line for every other
 widget beside it. The **Focus** and **Files** tabs open the timer or the file shelf

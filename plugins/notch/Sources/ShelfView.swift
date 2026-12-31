@@ -39,11 +39,11 @@ struct FileItem: View {
             Image(nsImage: NSWorkspace.shared.icon(forFile: url.path))
                 .resizable().frame(width: 44, height: 44)
             Text(url.lastPathComponent).font(.system(size: 11)).lineLimit(1).truncationMode(.middle)
-                .foregroundStyle(hovered ? .white : .muted)
+                .foregroundStyle(hovered ? Color.ink : .muted)
         }
         .padding(.horizontal, 4)
         .frame(width: 74, height: 76)
-        .background(.white.opacity(hovered ? 0.09 : 0), in: RoundedRectangle(cornerRadius: 12))
+        .background(Color.ink.opacity(hovered ? 0.09 : 0), in: RoundedRectangle(cornerRadius: 12))
         .contentShape(Rectangle())
         .onDrag { NSItemProvider(object: url as NSURL) }
         .onTapGesture { NSWorkspace.shared.activateFileViewerSelecting([url]) }

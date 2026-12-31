@@ -37,6 +37,7 @@ struct SettingsStage: View {
         .background(LinearGradient(colors: [Color(red: 0.20, green: 0.27, blue: 0.47), Color(red: 0.36, green: 0.35, blue: 0.52),
                                             Color(red: 0.63, green: 0.45, blue: 0.47)], startPoint: .top, endPoint: .bottom))
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .foregroundStyle(.white)
         .allowsHitTesting(false)
         .accessibilityElement(children: .ignore).accessibilityLabel("Preview. \(caption)")
     }

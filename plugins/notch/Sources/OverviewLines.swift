@@ -14,7 +14,7 @@ private struct Line<Middle: View>: View {
         HStack(spacing: 10) {
             LineTitle(icon: icon, title: title, tint: tint)
             middle.frame(maxWidth: .infinity, alignment: .leading)
-            Text(value).font(.reading).foregroundStyle(alert ? .orange : .white).frame(width: 36, alignment: .trailing)
+            Text(value).font(.reading).foregroundStyle(alert ? Color.warn : .ink).frame(width: 36, alignment: .trailing)
             Text(note).font(.system(size: 11, weight: .medium)).foregroundStyle(Color.muted)
                 .minimumScaleFactor(0.85).frame(width: 84, alignment: .leading)
         }
@@ -46,7 +46,7 @@ struct LimitLine: View {
         Line(icon: window.minutes < 1440 ? "gauge.with.dots.needle.50percent" : "calendar",
              title: "Codex \(window.name.lowercased())", value: "\(Int(used.rounded()))%", alert: used >= 80,
              note: now >= window.resets ? "was reset" : "resets \(Self.short(window.resets, now))") {
-            Bar(fraction: used / 100, tint: used >= 80 ? .orange : .accent)
+            Bar(fraction: used / 100, tint: used >= 80 ? .warn : .accent)
         }
         .help("Used, as Codex last wrote it on this Mac: \(Self.short(updated, now)). Changes when you use Codex.")
     }
@@ -63,9 +63,9 @@ struct BatteryLine: View {
 
     var body: some View {
         let low = !battery.plugged && battery.percent <= 20
-        Line(icon: battery.symbol, title: "Battery", tint: battery.plugged ? .charge : low ? .orange : .muted,
+        Line(icon: battery.symbol, title: "Battery", tint: battery.plugged ? .charge : low ? .warn : .muted,
              value: "\(battery.percent)%", alert: low, note: note) {
-            Bar(fraction: Double(battery.percent) / 100, tint: battery.plugged ? .charge : low ? .orange : .white)
+            Bar(fraction: Double(battery.percent) / 100, tint: battery.plugged ? .charge : low ? .warn : .ink)
         }
     }
 
@@ -97,7 +97,7 @@ struct ActivityLine: View {
 
     private func shade(_ date: Date) -> Color {
         switch history.minutes(on: date) {
-        case 0: return .white.opacity(0.14)
+        case 0: return .ink.opacity(0.14)
         case ..<30: return .accent.opacity(0.4)
         case ..<60: return .accent.opacity(0.6)
         case ..<120: return .accent.opacity(0.8)

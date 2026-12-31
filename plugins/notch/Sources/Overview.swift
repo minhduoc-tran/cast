@@ -57,7 +57,7 @@ private struct Dial: View {
             VStack(spacing: 3) {
                 Text(timer.finished ? "Done" : timer.display)
                     .font(.system(size: 25, weight: .semibold)).monospacedDigit().tracking(-0.5)
-                    .foregroundStyle(timer.running || timer.idle ? .white : .muted)
+                    .foregroundStyle(timer.running || timer.idle ? Color.ink : .muted)
                 HStack(spacing: 0) {
                     IconButton(icon: timer.running ? "pause.fill" : "play.fill",
                                label: timer.running ? "Pause" : "Start or resume", bright: true) { model.toggle() }

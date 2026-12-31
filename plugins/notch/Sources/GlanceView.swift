@@ -13,7 +13,7 @@ struct GlanceView: View {
             } else {
                 HStack(spacing: 7) {
                     Ring(fraction: 0.67, size: 12, line: 2.5)
-                    Capsule().fill(.white.opacity(0.85)).frame(width: 15, height: 3.5)
+                    Capsule().fill(Color.ink.opacity(0.85)).frame(width: 15, height: 3.5)
                 }
             }
         } else if model.glance == .pins {
@@ -50,7 +50,7 @@ struct GlanceView: View {
         case .power:
             Image(systemName: model.battery?.plugged == true ? "bolt.fill" : "powerplug.fill")
                 .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(model.battery?.plugged == true ? Color.charge : .white)
+                .foregroundStyle(model.battery?.plugged == true ? Color.charge : .ink)
         case .files:
             if let first = model.shelf.items.first {
                 Image(nsImage: NSWorkspace.shared.icon(forFile: first.path)).resizable()
@@ -78,7 +78,7 @@ struct GlanceView: View {
         case .files: return Text("\(model.shelf.items.count)")
         default:
             return Text(model.focus.finished ? "Done" : model.focus.display)
-                .foregroundColor(model.focus.running || model.focus.finished ? .white : .muted)
+                .foregroundColor(model.focus.running || model.focus.finished ? Color.ink : .muted)
         }
     }
 }
@@ -93,7 +93,7 @@ struct PinView: View {
             switch widget {
             case .codex:
                 let used = model.limits?.windows.map { $0.used(at: Date()) }.max() ?? 0
-                Ring(fraction: used / 100, size: 14, line: 2.5, tint: used >= 80 ? .orange : .accent)
+                Ring(fraction: used / 100, size: 14, line: 2.5, tint: used >= 80 ? .warn : .accent)
                 Text("\(Int(used.rounded()))%")
             case .battery:
                 let plugged = model.battery?.plugged == true

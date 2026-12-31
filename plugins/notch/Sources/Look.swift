@@ -4,8 +4,20 @@ extension Color {
     /// Follows Settings. NotchView rebuilds its content when it changes.
     @MainActor static var accent = Accent.blue.color
     @MainActor static var glow = Accent.blue.glow
-    static let charge = Color(red: 0.24, green: 0.86, blue: 0.52)
-    static let muted = Color(white: 0.62)
+    /// The open panel and Settings follow the system like the other extensions. The pill is always dark.
+    static let desk = shade(light: 0xf7f7f7, dark: 0x202020)
+    static let ink = shade(light: 0x1c1c1e, dark: 0xffffff)
+    static let muted = shade(light: 0x6a6a6e, dark: 0x9e9e9e)
+    static let charge = shade(light: 0x1f9d55, dark: 0x3ddb85)
+    static let warn = shade(light: 0xe07000, dark: 0xff9f0a)
+
+    private static func shade(light: Int, dark: Int) -> Color {
+        Color(nsColor: NSColor(name: nil) { look in
+            let hex = look.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
+            return NSColor(srgbRed: CGFloat(hex >> 16 & 255) / 255, green: CGFloat(hex >> 8 & 255) / 255,
+                           blue: CGFloat(hex & 255) / 255, alpha: 1)
+        })
+    }
 }
 
 extension Accent {
@@ -70,7 +82,7 @@ struct Ring: View {
 
     var body: some View {
         ZStack {
-            Circle().stroke(.white.opacity(0.16), lineWidth: line)
+            Circle().stroke(Color.ink.opacity(0.16), lineWidth: line)
             Circle().trim(from: 0, to: fraction)
                 .stroke(tint ?? .accent, style: StrokeStyle(lineWidth: line, lineCap: .round))
                 .rotationEffect(.degrees(-90))
@@ -86,7 +98,7 @@ struct Bar: View {
 
     var body: some View {
         GeometryReader { area in
-            Capsule().fill(.white.opacity(0.16))
+            Capsule().fill(Color.ink.opacity(0.16))
             if fraction > 0 { Capsule().fill(tint).frame(width: max(4, area.size.width * fraction)) }
         }
         .frame(height: 4)
@@ -103,9 +115,9 @@ struct IconButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: icon).font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(bright || hovered ? .white : .muted)
+                .foregroundStyle(bright || hovered ? Color.ink : .muted)
                 .frame(width: 30, height: 24)
-                .background(.white.opacity(hovered ? 0.12 : 0), in: Capsule())
+                .background(Color.ink.opacity(hovered ? 0.12 : 0), in: Capsule())
                 .contentShape(Rectangle())
         }
         .focusable(false)

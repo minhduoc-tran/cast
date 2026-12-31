@@ -5,8 +5,8 @@
     <key>CFBundleDisplayName</key><string>Cast Notch</string>
     <key>CFBundleExecutable</key><string>CastNotch</string>
     <key>CFBundleIdentifier</key><string>io.github.minhduoc-tran.cast.notch</string>
-    <key>CFBundleShortVersionString</key><string>1.2.1</string>
-    <key>CFBundleVersion</key><string>4</string>
+    <key>CFBundleShortVersionString</key><string>1.2.2</string>
+    <key>CFBundleVersion</key><string>5</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleIconFile</key><string>CastNotch.icns</string>
     <key>LSMinimumSystemVersion</key><string>13.0</string>

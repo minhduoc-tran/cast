@@ -2,7 +2,7 @@ import SwiftUI
 
 private extension View {
     func group() -> some View {
-        background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        background(Color.ink.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 }
 
@@ -25,7 +25,7 @@ private struct Row<Control: View>: View {
 }
 
 private struct Rule: View {
-    var body: some View { Color.white.opacity(0.07).frame(height: 1).padding(.leading, 14) }
+    var body: some View { Color.ink.opacity(0.07).frame(height: 1).padding(.leading, 14) }
 }
 
 struct WidgetsPane: View {
@@ -52,7 +52,7 @@ struct WidgetsPane: View {
         .environment(\.defaultMinListRowHeight, 54)
         .frame(height: 54 * CGFloat(Widget.allCases.count))
         .group()
-        Text("Drag a row to change the order. Pins stay in the pill, also for a widget whose card is off. A running timer takes one side.")
+        Text("Drag a row to change the order. Pins stay in the pill, also for a widget that is off. A running timer takes one side.")
             .font(.system(size: 11)).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
             .padding(.top, 10)
     }
@@ -63,7 +63,7 @@ struct WidgetsPane: View {
         let last = shown && model.preferences.hidden.count == Widget.allCases.count - 1
         return HStack(spacing: 12) {
             Image(systemName: widget.icon).font(.system(size: 13, weight: .medium)).frame(width: 30, height: 30)
-                .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .background(Color.ink.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
                 Text(widget.name)
                 Text(widget.summary).font(.system(size: 11)).foregroundStyle(Color.muted).lineLimit(1)
@@ -94,7 +94,7 @@ struct WidgetsPane: View {
             }
             .foregroundStyle(side == nil ? Color.muted : model.preferences.accent.color)
             .padding(.horizontal, 8).frame(height: 22)
-            .background(.white.opacity(0.07), in: Capsule())
+            .background(Color.ink.opacity(0.07), in: Capsule())
         }
         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
         .help("Keep in the pill").accessibilityLabel("Pin \(widget.name)")
@@ -111,7 +111,7 @@ struct AppearancePane: View {
                     ForEach(Accent.allCases, id: \.self) { accent in
                         Button { preferences.accent = accent } label: {
                             Circle().fill(accent.color).frame(width: 18, height: 18).padding(3)
-                                .overlay(Circle().strokeBorder(.white.opacity(preferences.accent == accent ? 0.9 : 0), lineWidth: 1.5))
+                                .overlay(Circle().strokeBorder(Color.ink.opacity(preferences.accent == accent ? 0.9 : 0), lineWidth: 1.5))
                         }
                         .buttonStyle(.plain).focusable(false).help(accent.rawValue.capitalized)
                         .accessibilityLabel(accent.rawValue.capitalized)

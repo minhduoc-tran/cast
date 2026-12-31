@@ -13,7 +13,7 @@ struct NotchView: View {
         let shape = Outline(attached: model.placement.attached)
         // Only this outline changes size. What it uncovers is laid out once, at its own full size.
         ZStack(alignment: edge) {
-            shape.fill(.black)
+            shape.fill(expanded ? Color.desk : .black)
             if expanded {
                 VStack(spacing: 0) {
                     header.frame(height: model.placement.header)
@@ -30,10 +30,11 @@ struct NotchView: View {
                 .frame(width: frame.width, height: frame.height, alignment: .top)
                 .id(page)
                 .transition(.opacity.combined(with: .scale(scale: 0.94, anchor: .top)))
-                // SwiftUI draws a leaving view behind its siblings, where the black shape would hide it.
+                // SwiftUI draws a leaving view behind its siblings, where the filled shape would hide it.
                 .zIndex(1)
             } else {
                 GlanceView(model: model).frame(width: frame.width, height: frame.height)
+                    .environment(\.colorScheme, .dark)
                     .contentShape(Rectangle())
                     .onTapGesture { model.open() }
                     .transition(.opacity)
@@ -42,12 +43,15 @@ struct NotchView: View {
         }
         .frame(width: frame.width, height: frame.height, alignment: edge)
         .clipShape(shape)
-        // A black pill needs an edge on a dark desktop. Beside a camera it must blend into the bezel.
-        .overlay { if !model.placement.attached && model.preferences.edge { shape.strokeBorder(.white.opacity(0.14), lineWidth: 1) } }
+        // A black pill needs an edge on a dark desktop. Beside a camera it must blend into the bezel until it opens.
+        .overlay {
+            if model.preferences.edge && (expanded || !model.placement.attached) {
+                shape.strokeBorder(expanded ? Color.ink.opacity(0.14) : .white.opacity(0.14), lineWidth: 1)
+            }
+        }
         .id(model.preferences.accent)
-        .foregroundStyle(.white)
+        .foregroundStyle(Color.ink)
         .buttonStyle(.plain)
-        .environment(\.colorScheme, .dark)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: model.edge)
     }
 
@@ -73,7 +77,7 @@ struct NotchView: View {
         let selected = (preview == nil ? model.page : .overview) == page
         return Button { model.select(page) } label: {
             Text(title).font(.system(size: 12, weight: .semibold)).fixedSize()
-                .foregroundStyle(selected ? .white : .muted)
+                .foregroundStyle(selected ? Color.ink : .muted)
                 .frame(height: 28).contentShape(Rectangle())
         }
         .focusable(false).accessibilityAddTraits(selected ? .isSelected : [])

@@ -10,7 +10,7 @@ struct TimerFace: View {
         HStack(spacing: 16) {
             Button { model.toggle() } label: {
                 ZStack {
-                    Circle().fill(.white.opacity(hovered ? 0.14 : 0)).padding(10)
+                    Circle().fill(Color.ink.opacity(hovered ? 0.14 : 0)).padding(10)
                     Ring(fraction: timer.fraction, size: 68, line: 6, tint: timer.running || timer.idle ? .accent : .muted)
                     Image(systemName: timer.running ? "pause.fill" : "play.fill")
                         .font(.system(size: 21, weight: .semibold)).offset(x: timer.running ? 0 : 2)
@@ -23,7 +23,7 @@ struct TimerFace: View {
             .accessibilityLabel(timer.running ? "Pause" : "Start or resume")
             VStack(alignment: .leading, spacing: 0) {
                 Text(timer.display).font(.system(size: 36, weight: .semibold)).monospacedDigit().tracking(-0.8)
-                    .foregroundStyle(timer.running || timer.idle ? .white : .muted)
+                    .foregroundStyle(timer.running || timer.idle ? Color.ink : .muted)
                 caption(timer).font(.system(size: 12, weight: .medium)).foregroundStyle(Color.muted)
             }
             .fixedSize()
@@ -45,9 +45,9 @@ struct TimerFace: View {
         let selected = minutes == model.focus.minutes
         return Button { model.reset(to: minutes) } label: {
             Text("\(minutes)").font(.system(size: 13, weight: .semibold)).monospacedDigit()
-                .foregroundStyle(selected ? .white : .muted)
+                .foregroundStyle(selected ? Color.ink : .muted)
                 .frame(width: 34, height: 26)
-                .background(.white.opacity(selected ? 0.16 : 0), in: Capsule())
+                .background(Color.ink.opacity(selected ? 0.16 : 0), in: Capsule())
                 .contentShape(Rectangle())
         }
         .help("\(minutes) minutes").accessibilityLabel("\(minutes) minutes")
