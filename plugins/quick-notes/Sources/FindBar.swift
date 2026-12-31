@@ -36,7 +36,7 @@ struct FindBar: View {
                 }
                 line
             }
-            .padding(.horizontal, 32).padding(.bottom, 4)
+            .padding(.bottom, 4)
         }
     }
 

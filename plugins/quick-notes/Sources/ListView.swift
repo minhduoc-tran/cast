@@ -88,7 +88,7 @@ private struct NoteRow: View {
                 Text(title.isEmpty ? model.strings.untitled : title).font(theme.font(theme.size, .semibold)).lineLimit(1)
             }
             meta.frame(height: 18)
-            Text(note.preview ?? model.strings.noMoreText).font(theme.font(theme.small)).foregroundColor(theme.muted.ui).lineLimit(1)
+            Text(note.excerpt ?? model.strings.noMoreText).font(theme.font(theme.small)).foregroundColor(theme.muted.ui).lineLimit(1)
         }
         .padding(.horizontal, 20)
         .frame(maxWidth: .infinity, minHeight: 82, maxHeight: 82, alignment: .leading)
@@ -124,7 +124,7 @@ private struct NoteRow: View {
                 Capsule().fill(theme.muted.withAlphaComponent(0.3).ui).frame(width: 36, height: 3)
                     .overlay(alignment: .leading) { Capsule().fill(theme.accent.ui).frame(width: 36 * CGFloat(note.done) / CGFloat(note.tasks)) }
             }
-            ForEach(tags) { TagChip(tag: $0, theme: theme, width: 60) {} }
+            ForEach(tags) { TagChip(tag: $0, theme: theme) }
             if more > 0 { Text("+\(more)") }
         }
         .fixedSize()

@@ -50,11 +50,33 @@ final class NoteTextView: NSTextView {
         return true
     }
 
+    // MARK: Tasks
+
+    /// The task whose `[ ]` is under the pointer.
+    private func task(at event: NSEvent) -> Int? {
+        guard let layoutManager, let textContainer, let controller, string.utf16.count > 0 else { return nil }
+        let point = convert(event.locationInWindow, from: nil), origin = textContainerOrigin
+        let inside = NSPoint(x: point.x - origin.x, y: point.y - origin.y)
+        let glyph = layoutManager.glyphIndex(for: inside, in: textContainer)
+        guard layoutManager.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: textContainer).contains(inside) else { return nil }
+        return controller.task(at: layoutManager.characterIndexForGlyph(at: glyph))
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        let isPlain = event.modifierFlags.intersection([.shift, .command, .option, .control]).isEmpty
+        if isPlain, let task = task(at: event) { controller?.toggle(taskAt: task) } else { super.mouseDown(with: event) }
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        super.mouseMoved(with: event)
+        if task(at: event) != nil { NSCursor.pointingHand.set() }
+    }
+
     override func drawBackground(in rect: NSRect) {
         super.drawBackground(in: rect)
-        controller?.layout.drawPanels(in: rect, inset: textContainerInset, width: bounds.width, caret: selectedRange().location)
+        controller?.layout.drawPanels(in: rect, origin: textContainerOrigin, caret: selectedRange().location)
         if string.isEmpty, let font, let color = controller?.model?.theme.muted {
-            let origin = NSPoint(x: textContainerInset.width, y: textContainerInset.height + (font.pointSize * 1.6 - font.ascender + font.descender) / 2)
+            let origin = NSPoint(x: textContainerOrigin.x, y: textContainerOrigin.y + (font.pointSize * 1.6 - font.ascender + font.descender) / 2)
             (placeholder as NSString).draw(at: origin, withAttributes: [.font: font, .foregroundColor: color])
         }
     }

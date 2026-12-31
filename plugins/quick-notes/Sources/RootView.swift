@@ -19,7 +19,7 @@ struct RootView: View {
                     NoteListView().frame(width: listWidth(space.size.width))
                     edge(space.size.width)
                 }
-                EditorPane(isNarrow: !model.listCollapsed && editor < 344, width: editor).frame(maxWidth: .infinity, maxHeight: .infinity)
+                EditorPane(width: editor).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .clipped()
             .animation(.easeOut(duration: 0.16), value: model.navCollapsed)

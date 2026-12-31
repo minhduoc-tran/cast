@@ -41,6 +41,7 @@ struct Strings {
     let yesterday: String
     let daysAgo: String
     let tasksProgress: String
+    let words: [String]
     let allNotes: String
     let notebooks: String
     let inbox: String
@@ -147,6 +148,7 @@ extension Strings {
         yesterday: "Yesterday",
         daysAgo: "{} days ago",
         tasksProgress: "{} of {}",
+        words: ["{} word", "{} words"],
         allNotes: "All Notes",
         notebooks: "Notebooks",
         inbox: "Inbox",
@@ -244,6 +246,7 @@ extension Strings {
         yesterday: "Hôm qua",
         daysAgo: "{} ngày trước",
         tasksProgress: "{} trên {}",
+        words: ["{} chữ", "{} chữ"],
         allNotes: "Tất cả ghi chú",
         notebooks: "Sổ tay",
         inbox: "Hộp thư đến",

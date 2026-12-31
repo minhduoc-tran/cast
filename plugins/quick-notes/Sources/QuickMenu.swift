@@ -100,7 +100,7 @@ extension EditorController {
         } else {
             rect = layout.extraLineFragmentRect
         }
-        rect = rect.offsetBy(dx: view.textContainerInset.width, dy: view.textContainerInset.height)
+        rect = rect.offsetBy(dx: view.textContainerOrigin.x, dy: view.textContainerOrigin.y)
         rect = view.convert(rect, to: nil)
         return NSRect(x: rect.minX, y: content.bounds.height - rect.maxY, width: rect.width, height: rect.height)
     }

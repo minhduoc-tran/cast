@@ -79,8 +79,9 @@ final class PreviewController: NSObject, NSTextViewDelegate {
     }
 
     func toggle(taskAt offset: Int) {
-        guard let model, model.isEditable, let edit = Core.edit("toggleTask", model.editor.text, NSRange(location: offset, length: 0)) else { return }
-        write(edit)
+        guard let model, model.isEditable else { return }
+        model.editor.toggle(taskAt: offset)
+        show(model.editor.text)
     }
 
     func move(_ cell: DiagramCell, node: String, by share: NSPoint) {
@@ -96,9 +97,7 @@ final class PreviewController: NSObject, NSTextViewDelegate {
     /// The caret stays where it was; the preview follows at once.
     private func write(_ edit: TextEdit) {
         guard let model else { return }
-        let caret = model.editor.view.selectedRange()
-        let moved = caret.location > edit.at ? max(edit.at, caret.location + (edit.text as NSString).length - edit.len) : caret.location
-        model.editor.apply(TextEdit(at: edit.at, len: edit.len, text: edit.text, sel: [moved, 0]))
+        model.editor.applyAside(edit)
         show(model.editor.text)
     }
 }
@@ -109,12 +108,12 @@ final class PreviewTextView: NSTextView {
     /// The character under `event`, only where one is drawn.
     private func character(at event: NSEvent) -> (index: Int, rect: NSRect, point: NSPoint)? {
         guard let layoutManager, let textContainer, let textStorage, textStorage.length > 0 else { return nil }
-        let point = convert(event.locationInWindow, from: nil), inset = textContainerInset
-        let inside = NSPoint(x: point.x - inset.width, y: point.y - inset.height)
+        let point = convert(event.locationInWindow, from: nil), inset = textContainerOrigin
+        let inside = NSPoint(x: point.x - inset.x, y: point.y - inset.y)
         let glyph = layoutManager.glyphIndex(for: inside, in: textContainer)
         let rect = layoutManager.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: textContainer)
         guard rect.contains(inside) else { return nil }
-        return (layoutManager.characterIndexForGlyph(at: glyph), rect.offsetBy(dx: inset.width, dy: inset.height), point)
+        return (layoutManager.characterIndexForGlyph(at: glyph), rect.offsetBy(dx: inset.x, dy: inset.y), point)
     }
 
     private func diagram(at event: NSEvent) -> (cell: DiagramCell, rect: NSRect, share: NSPoint)? {

@@ -1,7 +1,7 @@
 {
   "description": "Write notes in Markdown, with notebooks, tags, diagrams and code.",
   "description_vi": "Viết ghi chú bằng Markdown, có sổ tay, thẻ, sơ đồ và mã nguồn.",
-  "changes": "Long notes are smooth: hiding a column, resizing, typing and opening no longer stutter.\nThe line you are reading stays in place when a column is hidden or the preview updates.",
-  "changes_vi": "Ghi chú dài mượt hẳn: ẩn cột, đổi kích thước, gõ chữ và mở ghi chú không còn giật.\nDòng đang đọc đứng yên khi ẩn cột hay khi phần xem trước cập nhật.",
-  "impact": "patch"
+  "changes": "Easier to read: larger headings as you type, faint Markdown marks, and quiet tags.\nClick a [ ] in the text to tick it.",
+  "changes_vi": "Dễ đọc hơn: tiêu đề to theo cấp ngay khi gõ, dấu Markdown mờ đi, thẻ bớt màu.\nBấm thẳng vào [ ] trong lúc gõ để đánh dấu xong.",
+  "impact": "minor"
 }

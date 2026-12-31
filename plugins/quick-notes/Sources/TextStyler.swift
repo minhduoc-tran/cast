@@ -3,6 +3,9 @@ import AppKit
 /// The attributes of each style the core names (`Bridge/src/highlight_runs.rs`).
 @MainActor
 final class TextStyler {
+    /// Colours with a meaning: markup that is faint away from the caret, a task's box, and a ticked one.
+    static let mark = 6, task = 7, done = 8
+
     let plain: [NSAttributedString.Key: Any]
     let base: NSFont
     private let theme: Theme
@@ -19,7 +22,7 @@ final class TextStyler {
         func has(_ bit: Int) -> Bool { style & 1 << bit != 0 }
         let color = color(style & 255)
         var attributes: [NSAttributedString.Key: Any] = [
-            .font: theme.nsFont(theme.size, bold: has(8), italic: has(9), mono: has(13)),
+            .font: theme.nsFont(theme.heading(style >> 14 & 3), bold: has(8), italic: has(9), mono: has(13)),
             .foregroundColor: color,
         ]
         if has(10) { attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue; attributes[.strikethroughColor] = theme.muted }
@@ -33,10 +36,12 @@ final class TextStyler {
         switch index {
         case 0: return theme.text
         case 1: return theme.accent
-        case 2: return theme.accent.faded(0.6)
         case 3: return theme.danger
         case 4: return theme.muted
         case 5: return theme.text.faded(0.85)
+        case Self.mark: return theme.muted.faded(0.5)
+        case Self.task: return theme.accent
+        case Self.done: return theme.muted
         default: return theme.tokenColor(index - 16)
         }
     }

@@ -34,6 +34,8 @@ struct Theme: Equatable {
     var small: CGFloat { size - 2 }
     var tiny: CGFloat { max(size - 4, 9) }
     var large: CGFloat { size + 4 }
+    /// Headings in the text, by level; 0 and past 3 are as large as the text.
+    func heading(_ level: Int) -> CGFloat { (size * [1, 1.5, 1.28, 1.12][level < 4 ? level : 0]).rounded() }
 
     /// The faint grey under the navigation, code blocks and inline code.
     func shade(_ alpha: CGFloat = 0.04) -> NSColor { NSColor(white: isDark ? 1 : 0, alpha: alpha) }

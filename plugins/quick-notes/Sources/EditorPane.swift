@@ -3,18 +3,16 @@ import SwiftUI
 /// The right column: the open note's toolbar, title, place and tags, and its text, preview or both.
 struct EditorPane: View {
     @EnvironmentObject var model: NotesModel
-    /// The list has the same new-note button: it goes first when there is little room.
-    let isNarrow: Bool
     /// Its width once the columns beside it are still.
     let width: CGFloat
 
     var body: some View {
         let theme = model.theme, half = model.mode == .split ? (width - 1) / 2 : width
         VStack(spacing: 0) {
-            EditorToolbar(isNarrow: isNarrow)
+            EditorToolbar()
             if let problem = model.problem { Text(problem).foregroundColor(theme.danger.ui).padding(.horizontal, 32).padding(.bottom, 6).frame(maxWidth: .infinity, alignment: .leading) }
             if let note = model.open {
-                if note.deleted != nil { TrashBanner(note: note) }
+                if note.deleted != nil { TrashBanner(note: note).padding(.horizontal, 26) }
                 PlainField(text: Binding(get: { model.title }, set: { model.title = $0; model.edited() }), placeholder: model.strings.untitled,
                            font: theme.nsFont(theme.size + 8, bold: true), theme: theme, anchors: model.anchors, key: .title,
                            isEnabled: note.deleted == nil) { command in
@@ -27,13 +25,14 @@ struct EditorPane: View {
                     return true
                 }
                 .padding(.horizontal, 32).padding(.bottom, 6)
-                MetaRow(note: note)
-                FindBar(find: model.find)
+                MetaRow(note: note).padding(.horizontal, 26)
+                FindBar(find: model.find).padding(.horizontal, 32)
                 HStack(spacing: 0) {
                     if model.mode.showsText { Kept(view: model.editor.scroll, width: half) }
                     if model.mode == .split { Rectangle().fill(theme.border.ui).frame(width: 1) }
                     if model.mode.showsPreview { Kept(view: model.preview.scroll, width: half) }
                 }
+                Footer(note: note).padding(.horizontal, 32)
             } else {
                 Text(model.notes.isEmpty ? model.strings.noNotes : model.strings.noResults).foregroundColor(theme.muted.ui)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -43,30 +42,40 @@ struct EditorPane: View {
     }
 }
 
+/// When the note was last written and how long it is.
+private struct Footer: View {
+    @EnvironmentObject var model: NotesModel
+    let note: Note
+    var body: some View {
+        let strings = model.strings, words = note.words
+        HStack(spacing: 12) {
+            Text(Dates.full(note.updated, strings))
+            Spacer(minLength: 0)
+            Text(strings.fill(strings.words[words == 1 ? 0 : 1], words)).monospacedDigit()
+        }
+        .lineLimit(1).font(model.theme.font(model.theme.small)).foregroundColor(model.theme.muted.ui).frame(height: 32)
+    }
+}
+
 private struct EditorToolbar: View {
     @EnvironmentObject var model: NotesModel
-    let isNarrow: Bool
 
     var body: some View {
-        let theme = model.theme, strings = model.strings, note = model.open, isEditable = model.isEditable
+        let strings = model.strings, note = model.open, isEditable = model.isEditable
         HStack(spacing: 4) {
             HStack(spacing: 2) {
                 GlyphButton(glyph: model.listCollapsed ? .collapse : .expand, tip: (model.listCollapsed ? strings.showListTooltip : strings.hideListTooltip) + " ⌘\\") { model.toggleList() }
                 GlyphButton(glyph: .arrowLeft, isEnabled: !model.history.back.isEmpty, tip: strings.backTooltip + " ⌘[") { model.stepHistory(back: true) }
                 GlyphButton(glyph: .arrowRight, isEnabled: !model.history.forward.isEmpty, tip: strings.forwardTooltip + " ⌘]") { model.stepHistory(back: false) }
             }
-            ZStack {
-                WindowDragArea()
-                if let note {
-                    Text(Dates.full(note.updated, strings)).font(theme.font(theme.small)).foregroundColor(theme.muted.ui).lineLimit(1).allowsHitTesting(false).opacity(isNarrow ? 0 : 1).frame(maxWidth: isNarrow ? 0 : nil)
-                }
-            }
+            WindowDragArea()
             if note != nil { ModeControl() }
             if let note, isEditable {
                 GlyphButton(glyph: .pin, isOn: note.pinned, tip: (note.pinned ? strings.unpinTooltip : strings.pinTooltip) + " ⌘⇧P") { model.togglePin() }
                 GlyphButton(glyph: .trash, tip: strings.deleteTooltip + " ⌘⌫") { model.deleteOpen() }
             }
-            if model.filter != .trash, !isNarrow { GlyphButton(glyph: .compose, tip: strings.newNoteTooltip + " ⌘N") { model.newNote() } }
+            // The list has the same button.
+            if model.filter != .trash, model.listCollapsed { GlyphButton(glyph: .compose, tip: strings.newNoteTooltip + " ⌘N") { model.newNote() } }
         }
         .padding(.leading, model.listCollapsed ? NotesPanel.lightsWidth : 14).padding(.trailing, 14).frame(height: 52)
     }
@@ -107,7 +116,7 @@ private struct TrashBanner: View {
         }
         .font(theme.font(theme.small)).padding(.horizontal, 10).padding(.vertical, 6)
         .background(RoundedRectangle(cornerRadius: 8).fill(theme.shade(0.07).ui))
-        .padding(.horizontal, 26).padding(.bottom, 10)
+        .padding(.bottom, 10)
     }
 }
 
@@ -133,12 +142,7 @@ private struct MetaRow: View {
             }
             .background(Anchor(anchors: model.anchors, key: .status))
             ForEach(model.tags.filter { note.tags.contains($0.id) }) { tag in
-                TagChip(tag: tag, theme: theme) {
-                    if isEditable {
-                        Button { model.toggleTag(tag.id) } label: { Icon(.close, 11, .white).contentShape(Rectangle()) }
-                            .buttonStyle(.plain).focusable(false).help(strings.removeTagTooltip)
-                    }
-                }
+                TagLabel(tag: tag, remove: isEditable ? { model.toggleTag(tag.id) } : nil).padding(.horizontal, 6).padding(.vertical, 3)
             }
             if isEditable {
                 FlatButton(isOn: model.popup == .tags, tip: strings.addTagsTooltip + " ⌘⇧T") { model.popup = .tags } label: {
@@ -149,7 +153,7 @@ private struct MetaRow: View {
             }
         }
         .font(theme.font(theme.small)).foregroundColor(theme.muted.ui).disabled(!isEditable)
-        .padding(.horizontal, 26).padding(.bottom, 8)
+        .padding(.bottom, 8)
     }
 }
 

@@ -10,10 +10,14 @@ use crate::offsets::Offsets;
 /// The low byte of a style: which colour (0 is the text's own; see `TextStyle` in the Swift app).
 const COLOR: u16 = 0xff;
 const ACCENT: u16 = 1;
-const FAINT_ACCENT: u16 = 2;
 const STRONG: u16 = 3;
 const MUTED: u16 = 4;
 const CODE_TEXT: u16 = 5;
+/// Markup that steps back until the caret is on its line.
+const MARK: u16 = 6;
+/// A task's `[ ]`, which can be clicked, and its `[x]`.
+const TASK: u16 = 7;
+const DONE: u16 = 8;
 /// Code tokens: this plus [`token_index`].
 const TOKEN: u16 = 16;
 
@@ -23,6 +27,8 @@ const STRIKE: u16 = 1 << 10;
 const UNDERLINE: u16 = 1 << 11;
 const CODE_BACKGROUND: u16 = 1 << 12;
 const MONO: u16 = 1 << 13;
+/// The two top bits: a heading of level 1 to 3, set larger.
+const LEVEL: u32 = 14;
 
 /// A token kind's place in the Swift app's colour table.
 pub fn token_index(kind: CodeTokenKind) -> u16 {
@@ -42,16 +48,22 @@ pub fn token_index(kind: CodeTokenKind) -> u16 {
     }
 }
 
+/// Levels past the third are as large as the text.
+fn size(level: usize) -> u16 {
+    if level <= 3 { (level as u16) << LEVEL } else { 0 }
+}
+
 fn style(kind: MarkdownSpanKind) -> u16 {
     use MarkdownSpanKind::*;
     match kind {
-        Heading(_) | ListMarker | TaskMarker { .. } => ACCENT | BOLD,
-        HeadingMarker => FAINT_ACCENT,
+        Heading(level) => BOLD | size(level.into()),
+        TaskMarker { checked } => if checked { DONE } else { TASK },
         Strong => STRONG | BOLD,
         Emphasis => ITALIC,
         Strike => MUTED | STRIKE,
         InlineCode => ACCENT | CODE_BACKGROUND,
-        Delimiter | LinkUrl | QuoteMarker | CodeFence | Rule => MUTED,
+        HeadingMarker | Delimiter | LinkUrl | ListMarker | QuoteMarker => MARK,
+        CodeFence | Rule => MUTED,
         LinkText => ACCENT | UNDERLINE,
         CodeBlock => CODE_TEXT,
         Code(token) => TOKEN + token_index(token) | if token == CodeTokenKind::Comment { ITALIC } else { 0 },
@@ -74,6 +86,9 @@ pub fn pack(text: &str) -> Vec<i32> {
     }
     for span in &spans {
         paint(&span.range, style(span.kind));
+        if span.kind == MarkdownSpanKind::HeadingMarker {
+            paint(&span.range, size(span.range.len()));
+        }
     }
 
     let offsets = Offsets::new(text);
@@ -114,11 +129,21 @@ mod tests {
     fn overlapping_spans_become_one_style_each() {
         let bold = i32::from(STRONG | BOLD);
         assert_eq!(runs("👋 **é**"), [
-            ("**".into(), i32::from(MUTED | BOLD)),
+            ("**".into(), i32::from(MARK | BOLD)),
             ("é".into(), bold),
-            ("**".into(), i32::from(MUTED | BOLD)),
+            ("**".into(), i32::from(MARK | BOLD)),
         ]);
         assert_eq!(runs("plain"), []);
+    }
+
+    #[test]
+    fn headings_have_a_size_to_their_ends() {
+        for (text, level) in [("# a **b**", 1), ("## a **b**", 2), ("### a **b**", 3), ("#### a **b**", 0)] {
+            let found = runs(text);
+            assert!(found.iter().all(|(_, style)| style >> LEVEL == level), "{found:?}");
+            assert_eq!(found[0].1 & 0xff, i32::from(MARK));
+        }
+        assert_eq!(runs("- [ ] a\n- [x] b").iter().filter(|(_, style)| [7, 8].contains(&(style & 0xff))).count(), 2);
     }
 
     #[test]

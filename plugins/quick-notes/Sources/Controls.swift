@@ -183,18 +183,44 @@ struct FlatButton<Label: View>: View {
     }
 }
 
-struct TagChip<Trailing: View>: View {
+/// A tag in the list.
+struct TagChip: View {
     let tag: Tag
     let theme: Theme
-    var width: CGFloat = 120
-    @ViewBuilder var trailing: Trailing
+    private let width: CGFloat = 60
     private var isLong: Bool { (tag.name as NSString).size(withAttributes: [.font: theme.nsFont(theme.small)]).width + 14 > width }
     var body: some View {
-        HStack(spacing: 3) { Text(tag.name).lineLimit(1); trailing }
-            .font(theme.font(theme.small)).foregroundColor(.white)
+        Text(tag.name).lineLimit(1).font(theme.font(theme.small)).foregroundColor(.white)
             .padding(.horizontal, 7).padding(.vertical, 1)
             .background(Capsule().fill(Theme.tagColor(tag.color).ui))
             .frame(width: isLong ? width : nil).fixedSize()
+    }
+}
+
+/// A tag of the open note, as in the left column: its colour in a dot, its name in grey.
+struct TagLabel: View {
+    @EnvironmentObject var model: NotesModel
+    let tag: Tag
+    private let width: CGFloat = 120
+    /// Under the pointer the dot becomes the button for it.
+    var remove: (() -> Void)?
+    @State private var isHovered = false
+    private var isLong: Bool { (tag.name as NSString).size(withAttributes: [.font: model.theme.nsFont(model.theme.small)]).width + 12 > width }
+    var body: some View {
+        let theme = model.theme
+        HStack(spacing: 5) {
+            Circle().fill(Theme.tagColor(tag.color).ui).frame(width: 7, height: 7).opacity(isHovered && remove != nil ? 0 : 1)
+                .overlay {
+                    if isHovered, let remove {
+                        Button(action: remove) { Icon(.close, 11, theme.text.ui).frame(width: 16, height: 16).contentShape(Rectangle()) }
+                            .buttonStyle(.plain).focusable(false).help(model.strings.removeTagTooltip)
+                    }
+                }
+            Text(tag.name).lineLimit(1)
+        }
+        .font(theme.font(theme.small)).foregroundColor(theme.muted.ui)
+        .frame(width: isLong ? width : nil, alignment: .leading).fixedSize()
+        .contentShape(Rectangle()).onHover { isHovered = $0 }
     }
 }
 

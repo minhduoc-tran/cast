@@ -22,7 +22,7 @@ save as you type.
   a notebook onto another to put it inside, or onto the "Notebooks" header to
   bring it back to the top.
 - **Status and tags**: give a note a status (`⌘⇧S`: active, on hold,
-  completed, dropped, or your own) and tags (`⌘⇧T`). The left column lists
+  completed, dropped, or your own) and tags (`⌘⇧T`; point at a tag for its ×). The left column lists
   them; click one to see its notes. Pin a note to the top with `⌘⇧P`.
 - **Search**: `⌘⇧F` (or `⌘F` from the list) searches your notes.
 - The left column's Notebooks, Status and Tags sections each scroll on their
@@ -33,7 +33,9 @@ save as you type.
 ## Writing
 
 Notes are Markdown. `⌘E` cycles between Edit, Split (text and preview side by
-side) and Preview.
+side) and Preview. The note's date and word count are under it.
+
+Headings are set larger as you type, and Markdown's marks are faint except on the line you are on.
 
 Use `⌘V` in Edit or Split to paste text or a copied image: a Markdown image goes in at the cursor
 and shows in Split and Preview. `Enter` on a clip in Cast's Clipboard History pastes it too, once
@@ -51,7 +53,7 @@ Cast has the Accessibility permission.
   line to replace them; one `⌘Z` undoes Replace All.
 - **Lines**: `⌥↑` / `⌥↓` move the line (or selected lines), `⌘⇧D` doubles it.
 - **Lists**: `⌘Enter` ticks a to-do, or makes the line one. `Tab` / `⇧Tab` nest and un-nest list items (or indent lines).
-  Todo items (`- [ ]`) show as checkboxes in the preview; click one to tick it,
+  Todo items (`- [ ]`) show as checkboxes in the preview; click one there, or its `[ ]` in the text, to tick it,
   and the note list shows how many are done.
 - **Diagrams**: a ```` ```mermaid ```` block renders as a flowchart or
   sequence diagram in the preview, its lines in the accent colour. Drag a

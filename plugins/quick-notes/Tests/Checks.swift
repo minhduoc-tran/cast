@@ -59,6 +59,27 @@ struct Checks {
         press(enter)
         same(view.string, "👩‍💻 x\n- a\n- ")
 
+        // Headings are larger, to their last mark; the line after is not, even before anything is typed.
+        fresh("# Lớn **đậm**\nchữ\n> ## Vừa\n- [ ] việc\n- [x] xong", caret: 13)
+        func size(_ at: Int) -> CGFloat { (view.textStorage!.attribute(.font, at: at, effectiveRange: nil) as! NSFont).pointSize }
+        precondition(size(0) == model.theme.heading(1) && size(12) == model.theme.heading(1) && size(14) == model.theme.size && size(23) == model.theme.heading(2))
+        press(enter)
+        precondition((view.typingAttributes[.font] as? NSFont)?.pointSize == model.theme.size)
+        view.insertText("", replacementRange: NSRange(location: 13, length: 1))
+
+        // Marks are lit on the caret's line only.
+        func isLit(_ at: Int) -> Bool { editor.layout.temporaryAttribute(.foregroundColor, atCharacterIndex: at, effectiveRange: nil) != nil }
+        view.setSelectedRange(NSRange(location: 3, length: 0))
+        precondition(isLit(0) && isLit(6) && !isLit(18))
+        view.setSelectedRange(NSRange(location: 19, length: 0))
+        precondition(!isLit(0) && !isLit(6) && isLit(18))
+
+        // A task's box is ticked where it stands; the caret stays too.
+        let box = (view.string as NSString).range(of: "[ ]").location
+        precondition(editor.task(at: box + 1) == box && editor.task(at: box - 1) == nil && editor.task(at: box + 3) == nil)
+        editor.toggle(taskAt: box)
+        precondition(view.string.contains("- [x] việc") && view.selectedRange().location == 19 && editor.task(at: box) == box)
+
         // Find and replace.
         fresh("Một một MỘT")
         model.find.open()
@@ -117,6 +138,13 @@ struct Checks {
         precondition(Dates.age(at - 30, .english, now: now) == Strings.english.justNow)
         precondition(Dates.age(at - 26 * 3600, .english, now: now) == Strings.english.yesterday)
 
+        // What the list shows of a note.
+        var day = model.note(first)!
+        (day.title, day.body, day.preview) = ("Đi chợ", "\n# Đi chợ\n- [ ] sữa 2 hộp", "Đi chợ sữa 2 hộp")
+        precondition(day.excerpt == "sữa 2 hộp" && day.words == 5)
+        (day.title, day.body, day.preview) = ("Đi", "Đi chợ", "Đi chợ")
+        precondition(day.excerpt == "Đi chợ")
+
         // The window can be made and drawn at its smallest.
         model.show(.all)
         let window = NotesPanel(model)
@@ -125,6 +153,18 @@ struct Checks {
             window.setContentSize(window.minSize)
             window.contentView?.layoutSubtreeIfNeeded()
         }
+
+        // A click on a task's box in the text ticks it, and does not take the caret there.
+        model.setMode(.edit)
+        window.setContentSize(NSSize(width: 1500, height: 680))
+        fresh("# Việc\n- [ ] sữa", caret: 2)
+        window.contentView?.layoutSubtreeIfNeeded()
+        let mark = view.layoutManager!.boundingRect(forGlyphRange: NSRange(location: 10, length: 1), in: view.textContainer!)
+        let spot = view.convert(NSPoint(x: mark.midX + view.textContainerOrigin.x, y: mark.midY + view.textContainerOrigin.y), to: nil)
+        view.mouseDown(with: NSEvent.mouseEvent(with: .leftMouseDown, location: spot, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+                                                context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!)
+        same(view.string, "# Việc\n- [x] sữa")
+        precondition(view.selectedRange().location == 2)
 
         // Clicks reach the rows, and the buttons beside the traffic lights.
         model.setMode(.edit)
@@ -169,9 +209,9 @@ struct Checks {
             precondition(model.navCollapsed, "the sidebar button works in the title bar")
             try click(108, 26)
             precondition(!model.navCollapsed)
-            try click(955, 26)
+            try click(989, 26)
             precondition(model.mode == .split, "so does the mode control")
-            try click(922, 26)
+            try click(956, 26)
             precondition(model.mode == .edit)
 
             // In the preview: a checkbox ticks its line, a box of a diagram moves.
@@ -185,7 +225,7 @@ struct Checks {
                     if wanted(value) { found = NSRange(location: range.location, length: 1); stop.pointee = true }
                 }
                 let rect = page.layoutManager!.boundingRect(forGlyphRange: page.layoutManager!.glyphRange(forCharacterRange: found, actualCharacterRange: nil), in: page.textContainer!)
-                let point = page.convert(NSPoint(x: rect.minX + page.textContainerInset.width + 6, y: rect.midY + page.textContainerInset.height), to: nil)
+                let point = page.convert(NSPoint(x: rect.minX + page.textContainerOrigin.x + 6, y: rect.midY + page.textContainerOrigin.y), to: nil)
                 return NSPoint(x: point.x, y: window.frame.height - point.y)
             }
             let box = place({ $0 != nil }, of: .castTask)
@@ -205,7 +245,7 @@ struct Checks {
             model.setMode(.edit)
             wait()
             let count = model.notes.count
-            try click(1092, 26)
+            try click(489, 70)
             precondition(model.notes.count == count + 1, "and the new note button")
         } catch {
             print("Clicks not all checked: the window could not keep the keys")

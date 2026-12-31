@@ -15,6 +15,8 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
     private var touched: (start: Int, fromEnd: Int)?
     private var styler: TextStyler?
     private var programmatic = false
+    /// The line whose markup is lit (see `lightMarks`).
+    private var lit: NSRange?
     /// Its own, not the window's: that one would outlive the note while only the preview is shown.
     private let undo = UndoManager()
 
@@ -172,7 +174,54 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         runs = new.runs
         layout.panels = new.panels
         layout.styledLength = length
+        // A word an input method starts here looks like what is before it, not like a heading just left.
+        let caret = view.selectedRange().location
+        let isAfterText = caret > 0 && caret <= length && (storage.string as NSString).character(at: caret - 1) != 10
+        view.typingAttributes = isAfterText ? storage.attributes(at: caret - 1, effectiveRange: nil) : styler.plain
+        layout.removeTemporaryAttribute(.foregroundColor, forCharacterRange: NSRange(location: 0, length: length))
+        lit = nil
+        lightMarks()
         view.needsDisplay = true
+    }
+
+    /// The first run that ends after `location`.
+    private func run(after location: Int) -> Int {
+        var low = 0, high = runs.count
+        while low < high {
+            let middle = (low + high) / 2
+            if runs[middle].location + runs[middle].length > location { high = middle } else { low = middle + 1 }
+        }
+        return low
+    }
+
+    /// Markup on the caret's line is plain to see. Only its colour changes: nothing is laid out again.
+    private func lightMarks() {
+        guard let theme = model?.theme, let storage = view.textStorage, storage.length == layout.styledLength else { return }
+        let line = (storage.string as NSString).lineRange(for: NSRange(location: min(view.selectedRange().location, storage.length), length: 0))
+        guard line != lit else { return }
+        if let lit { layout.removeTemporaryAttribute(.foregroundColor, forCharacterRange: NSIntersectionRange(lit, NSRange(location: 0, length: storage.length))) }
+        lit = line
+        guard view.isEditable else { return }
+        var at = run(after: line.location)
+        while at < runs.count, runs[at].location < line.upperBound {
+            if runs[at].style & 255 == TextStyler.mark {
+                layout.addTemporaryAttribute(.foregroundColor, value: theme.muted, forCharacterRange: NSRange(location: runs[at].location, length: runs[at].length))
+            }
+            at += 1
+        }
+    }
+
+    /// Where the `[ ]` or `[x]` that `character` is part of starts.
+    func task(at character: Int) -> Int? {
+        let at = run(after: character)
+        guard at < runs.count, runs[at].location <= character, [TextStyler.task, TextStyler.done].contains(runs[at].style & 255),
+              view.isEditable, !view.hasMarkedText() else { return nil }
+        return runs[at].location
+    }
+
+    /// Ticks or unticks a task; the caret and the scroll stay where they are.
+    func toggle(taskAt offset: Int) {
+        if let edit = Core.edit("toggleTask", text, NSRange(location: offset, length: 0)) { applyAside(edit) }
     }
 
     /// Marks what the find bar looks for.
@@ -195,14 +244,22 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
 
     func textViewDidChangeSelection(_ notification: Notification) {
         guard !programmatic else { return }
+        lightMarks()
         view.needsDisplay = true
         menu.textChanged(self, typed: false)
     }
 
     // MARK: Editing
 
+    /// An edit made elsewhere than at the caret, which stays where it was.
+    func applyAside(_ edit: TextEdit) {
+        let caret = view.selectedRange()
+        let moved = caret.location > edit.at ? max(edit.at, caret.location + (edit.text as NSString).length - edit.len) : caret.location
+        apply(TextEdit(at: edit.at, len: edit.len, text: edit.text, sel: [moved, 0]), reveals: false)
+    }
+
     /// One undoable step.
-    @discardableResult func apply(_ edit: TextEdit?) -> Bool {
+    @discardableResult func apply(_ edit: TextEdit?, reveals: Bool = true) -> Bool {
         guard let edit, view.isEditable else { return false }
         let moves = edit.len == 0 && edit.text.isEmpty
         if !moves {
@@ -213,7 +270,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
             view.breakUndoCoalescing()
         }
         view.setSelectedRange(edit.selection)
-        view.scrollRangeToVisible(edit.selection)
+        if reveals { view.scrollRangeToVisible(edit.selection) }
         return true
     }
 
