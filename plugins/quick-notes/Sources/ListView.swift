@@ -82,6 +82,7 @@ private struct NoteRow: View {
     var body: some View {
         let theme = model.theme, title = note.title.trimmingCharacters(in: .whitespaces)
         VStack(alignment: .leading, spacing: 3) {
+            NotebookLink(note: note)
             HStack(spacing: 5) {
                 if note.pinned { Icon(.pin, 12, theme.muted.ui) }
                 if let status = model.status(note.status) { StatusMark(status: status, size: 12) }
@@ -91,9 +92,9 @@ private struct NoteRow: View {
             Text(note.excerpt ?? model.strings.noMoreText).font(theme.font(theme.small)).foregroundColor(theme.muted.ui).lineLimit(1)
         }
         .padding(.horizontal, 20)
-        .frame(maxWidth: .infinity, minHeight: 82, maxHeight: 82, alignment: .leading)
-        .background((isOpen ? theme.accent.faded(model.listHasKeys ? 0.18 : 0.12) : .clear).ui)
-        .overlay(alignment: .leading) { if isOpen { Rectangle().fill(theme.accent.faded(model.listHasKeys ? 1 : 0.7).ui).frame(width: 3) } }
+        .frame(maxWidth: .infinity, minHeight: 102, maxHeight: 102, alignment: .leading)
+        .background((isOpen ? theme.accent.faded(model.listHasKeys && !model.navHasKeys ? 0.18 : 0.12) : .clear).ui)
+        .overlay(alignment: .leading) { if isOpen { Rectangle().fill(theme.accent.faded(model.listHasKeys && !model.navHasKeys ? 1 : 0.7).ui).frame(width: 3) } }
         .overlay(alignment: .bottom) { if hasLine { Rectangle().fill(theme.border.ui).frame(height: 1) } }
         .contentShape(Rectangle())
         .onTapGesture { model.popup = nil; model.select(note.id); model.focusList() }
@@ -124,7 +125,10 @@ private struct NoteRow: View {
                 Capsule().fill(theme.muted.withAlphaComponent(0.3).ui).frame(width: 36, height: 3)
                     .overlay(alignment: .leading) { Capsule().fill(theme.accent.ui).frame(width: 36 * CGFloat(note.done) / CGFloat(note.tasks)) }
             }
-            ForEach(tags) { TagChip(tag: $0, theme: theme) }
+            ForEach(tags) { tag in
+                Button { model.toggleFilter(.tag(tag.id), from: note.id) } label: { TagChip(tag: tag, theme: theme).contentShape(Capsule()) }
+                    .buttonStyle(.plain).focusable(false).allowsHitTesting(note.deleted == nil).help(model.filterTip(.tag(tag.id), tag.name))
+            }
             if more > 0 { Text("+\(more)") }
         }
         .fixedSize()

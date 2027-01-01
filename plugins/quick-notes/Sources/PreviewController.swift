@@ -55,6 +55,7 @@ final class PreviewController: NSObject, NSTextViewDelegate {
         guard let model, let shown, isShown else { return }
         let blocks = (try? Core.ask("blocks", ["text": shown], as: [PreviewBlock].self)) ?? nil
         let place = TextPlace(view)
+        view.tools.hide()
         (view.layoutManager as? PreviewLayoutManager)?.codeColor = PreviewBuilder.codeColor(model.theme)
         (view.layoutManager as? PreviewLayoutManager)?.numberAttributes = [
             .font: model.theme.nsFont(model.theme.small, mono: true), .foregroundColor: model.theme.muted.faded(0.6),
@@ -104,6 +105,20 @@ final class PreviewController: NSObject, NSTextViewDelegate {
 
 final class PreviewTextView: NSTextView {
     weak var controller: PreviewController?
+
+    // MARK: Copying a block
+
+    lazy var tools = BlockTools(self)
+    private func followPointer(_ event: NSEvent) -> Bool {
+        let point = convert(event.locationInWindow, from: nil)
+        if !tools.isHidden, tools.frame.contains(point) { NSCursor.pointingHand.set(); return true }
+        tools.show(visibleRect.contains(point) ? block(at: point) : nil, controller?.model)
+        return false
+    }
+    override func mouseExited(with event: NSEvent) {
+        super.mouseExited(with: event)
+        if !visibleRect.contains(convert(event.locationInWindow, from: nil)) { tools.hide() }
+    }
 
     /// The character under `event`, only where one is drawn.
     private func character(at event: NSEvent) -> (index: Int, rect: NSRect, point: NSPoint)? {
@@ -158,6 +173,7 @@ final class PreviewTextView: NSTextView {
     }
 
     override func mouseMoved(with event: NSEvent) {
+        if followPointer(event) { return }
         super.mouseMoved(with: event)
         if let (cell, _, share) = diagram(at: event), cell.node(at: share) != nil { NSCursor.openHand.set() }
         else if let hit = character(at: event), textStorage?.attribute(.castTask, at: hit.index, effectiveRange: nil) != nil { NSCursor.pointingHand.set() }

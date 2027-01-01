@@ -238,6 +238,7 @@ struct PreviewBuilder {
         block.setWidth(place.indent, type: .absoluteValueType, for: .margin, edge: .minX)
         var inner = place
         inner.panels.append(block)
+        let whole = out.length
         if let header = top {
             block.setWidth(5, type: .absoluteValueType, for: .padding, edge: .minY)
             let height = ceil(theme.nsFont(theme.tiny).boundingRectForFont.height)
@@ -268,6 +269,7 @@ struct PreviewBuilder {
         style.defaultTabInterval = digit * 4
         body.addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: body.length))
         out.append(body)
+        out.addAttribute(.castCode, value: text, range: NSRange(location: whole, length: out.length - whole))
         if isNumbered {
             var at = start
             for (index, line) in lines.enumerated() {

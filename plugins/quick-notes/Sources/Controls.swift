@@ -197,11 +197,34 @@ struct TagChip: View {
     }
 }
 
+/// Where a note in the list is, from the top notebook down; a click lists that notebook's notes.
+struct NotebookLink: View {
+    @EnvironmentObject var model: NotesModel
+    let note: Note
+    @State private var isHovered = false
+
+    var body: some View {
+        let theme = model.theme, place = note.notebook.map(Filter.notebook) ?? .inbox, path = model.path(ofNotebook: note.notebook)
+        Button { model.toggleFilter(place, from: note.id) } label: {
+            HStack(spacing: 5) {
+                Icon(model.glyph(ofNotebook: note.notebook), 12, theme.muted.ui)
+                Text(path).underline(isHovered).lineLimit(1).truncationMode(.head)
+            }
+            .font(theme.font(theme.small)).foregroundColor(theme.muted.ui).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).focusable(false).onHover { isHovered = $0 }
+        // In the Trash it only tells where the note was.
+        .allowsHitTesting(note.deleted == nil)
+        .help(model.filterTip(place, path))
+    }
+}
+
 /// A tag of the open note, as in the left column: its colour in a dot, its name in grey.
 struct TagLabel: View {
     @EnvironmentObject var model: NotesModel
     let tag: Tag
     private let width: CGFloat = 120
+    let filter: () -> Void
     /// Under the pointer the dot becomes the button for it.
     var remove: (() -> Void)?
     @State private var isHovered = false
@@ -216,7 +239,8 @@ struct TagLabel: View {
                             .buttonStyle(.plain).focusable(false).help(model.strings.removeTagTooltip)
                     }
                 }
-            Text(tag.name).lineLimit(1)
+            Button(action: filter) { Text(tag.name).lineLimit(1).foregroundColor((isHovered ? theme.text : theme.muted).ui).contentShape(Rectangle()) }
+                .buttonStyle(.plain).focusable(false).help(model.filterTip(.tag(tag.id), tag.name))
         }
         .font(theme.font(theme.small)).foregroundColor(theme.muted.ui)
         .frame(width: isLong ? width : nil, alignment: .leading).fixedSize()

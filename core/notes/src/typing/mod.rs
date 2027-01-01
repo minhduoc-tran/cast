@@ -4,13 +4,19 @@
 
 mod inline_format;
 mod line_commands;
+mod line_format;
+mod table_edit;
 mod typed_pairs;
 mod typed_tags;
 
 use std::ops::Range;
 
+use crate::code_syntax::FencedBlock;
+
 pub use inline_format::{InlineFormat, paste_link, toggle_format, wrap_link};
 pub use line_commands::{duplicate_lines, move_lines, open_code_line_below, toggle_comment, toggle_tasks};
+pub use line_format::{LineFormat, has_line_format, toggle_line_format};
+pub use table_edit::{TableEdit, TableState, edit_table, table_state};
 pub use typed_pairs::{backspace_edit, typed_edit};
 
 /// What a key does: replace `range` with `text`, then select `selection` (a caret when empty), in byte
@@ -31,6 +37,11 @@ impl TextEdit {
 /// Whether `selection` can be used to slice `text`.
 fn is_valid(text: &str, selection: &Range<usize>) -> bool {
     selection.start <= selection.end && text.is_char_boundary(selection.start) && text.is_char_boundary(selection.end)
+}
+
+/// Whether the line at `at` is code or one of its fences.
+fn in_fence(blocks: &[FencedBlock], at: usize) -> bool {
+    blocks.iter().any(|block| block.start <= at && at <= block.body.end)
 }
 
 /// The whole lines `selection` touches, without the last one's newline. A selection ending at a

@@ -5,8 +5,8 @@
     <key>CFBundleDisplayName</key><string>Quick Notes</string>
     <key>CFBundleExecutable</key><string>QuickNotes</string>
     <key>CFBundleIdentifier</key><string>io.github.minhduoc-tran.cast.quick-notes</string>
-    <key>CFBundleShortVersionString</key><string>1.1.0</string>
-    <key>CFBundleVersion</key><string>3</string>
+    <key>CFBundleShortVersionString</key><string>1.2.0</string>
+    <key>CFBundleVersion</key><string>4</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleIconFile</key><string>QuickNotes.icns</string>
     <key>LSMinimumSystemVersion</key><string>13.0</string>

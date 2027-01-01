@@ -105,11 +105,17 @@ final class NotesApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuI
     @objc func findNext() { act { $0.find.step() } }
     @objc func findPrevious() { act { $0.find.step(back: true) } }
     @objc func searchNotes() { act { $0.focusSearch() } }
-    @objc func bold() { act { $0.editor.key("format", ["format": "bold"]) } }
-    @objc func italic() { act { $0.editor.key("format", ["format": "italic"]) } }
-    @objc func strike() { act { $0.editor.key("format", ["format": "strike"]) } }
-    @objc func inlineCode() { act { $0.editor.key("format", ["format": "code"]) } }
-    @objc func link() { act { $0.editor.key("link") } }
+    /// The preview's under the pointer, when that is what is pointed at; else the editor's.
+    @objc func copyBlock() {
+        act { model in
+            let tools = model.preview.view.tools
+            if model.mode == .edit || model.mode == .split && tools.isHidden { model.editor.view.copyBlock() } else if !tools.copySource() { NSSound.beep() }
+        }
+    }
+    @objc func format(_ item: NSMenuItem) {
+        guard let command = (item.representedObject as? String).flatMap(FormatCommand.init) else { return }
+        act { $0.editor.format(command) }
+    }
     @objc func linesUp() { act { $0.editor.key("moveLines") } }
     @objc func linesDown() { act { $0.editor.key("moveLines", ["down": true]) } }
     @objc func duplicateLines() { act { $0.editor.key("duplicate") } }
@@ -117,7 +123,7 @@ final class NotesApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuI
     @objc func task() { act { $0.editor.key("task") } }
 
     private static let editing: Set<Selector> = [
-        #selector(bold), #selector(italic), #selector(strike), #selector(inlineCode), #selector(link), #selector(linesUp),
+        #selector(format(_:)), #selector(linesUp),
         #selector(linesDown), #selector(duplicateLines), #selector(comment), #selector(task),
     ]
     /// A key whose item is off goes on to the text: ⌘⌫ deletes a line there, and a note in the list.

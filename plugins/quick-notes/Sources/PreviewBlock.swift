@@ -33,6 +33,8 @@ extension NSAttributedString.Key {
     static let castTask = NSAttributedString.Key("castTask")
     /// A code line's number, drawn beside it (so it is not copied with the code).
     static let castLine = NSAttributedString.Key("castLine")
+    /// The whole code of the block this is in.
+    static let castCode = NSAttributedString.Key("castCode")
 }
 
 /// A stretch of the preview with its own background or edge: code, a quote, a heading's rule.

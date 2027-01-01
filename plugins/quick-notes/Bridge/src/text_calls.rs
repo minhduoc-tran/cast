@@ -5,14 +5,15 @@
 use std::ops::Range;
 
 use cast_notes::{
-    InlineFormat, TextEdit, backspace_edit, continue_code_indent, continue_list, duplicate_lines, indent_lines,
-    move_lines, open_code_line_below, paste_link, toggle_comment, toggle_format, toggle_task, toggle_tasks, typed_edit,
-    wrap_link,
+    TextEdit, backspace_edit, continue_code_indent, continue_list, duplicate_lines, edit_table, indent_lines,
+    move_lines, open_code_line_below, paste_link, toggle_comment, toggle_format, toggle_line_format, toggle_task,
+    toggle_tasks, typed_edit, wrap_link,
 };
 use serde_json::{Value, json};
 
 use crate::diagram_node_shifts::{mermaid_block_start, node_shifts, with_node_shifts};
 use crate::find_matches::{find_matches, replace_all};
+use crate::format_names::{format_named, format_state, line_named, table_named};
 use crate::offsets::Offsets;
 use crate::{Answer, string};
 
@@ -33,6 +34,12 @@ pub fn call(op: &str, request: &Value) -> Option<Answer> {
         },
         "tab" => |text, sel, request| indent_lines(text, sel, request["out"] == true),
         "format" => |text, sel, request| toggle_format(text, sel, format_named(request["format"].as_str()?)?),
+        "line" => |text, sel, request| toggle_line_format(text, sel, line_named(request["format"].as_str()?)?),
+        "table" => |text, sel, request| edit_table(text, sel, table_named(request["do"].as_str()?)?),
+        "formatState" => return Some(string(request, "text").map(|text| {
+            let offsets = Offsets::new(text);
+            format_state(text, &offsets, offsets.byte_range(&request["sel"]))
+        })),
         "link" => |text, sel, _| wrap_link(text, sel),
         "pasteLink" => |text, sel, request| paste_link(text, sel, request["clip"].as_str()?),
         "moveLines" => |text, sel, request| move_lines(text, sel, request["down"] == true),
@@ -62,16 +69,6 @@ fn replacing((range, with): (Range<usize>, impl Into<String>)) -> Option<TextEdi
     let text = with.into();
     let caret = range.start + text.len();
     Some(TextEdit { range, text, selection: caret..caret })
-}
-
-fn format_named(name: &str) -> Option<InlineFormat> {
-    Some(match name {
-        "bold" => InlineFormat::Bold,
-        "italic" => InlineFormat::Italic,
-        "strike" => InlineFormat::Strike,
-        "code" => InlineFormat::Code,
-        _ => return None,
-    })
 }
 
 /// Drags a diagram's node: its shift is kept in the block's `%% cast-layout` line.
@@ -113,6 +110,20 @@ mod tests {
         assert_eq!((edit["at"].clone(), edit["text"].clone(), edit["sel"].clone()), (json!(7), json!("\n- "), json!([10, 0])));
         assert_eq!(run("format", json!({ "text": "👋 đá", "sel": [3, 2], "format": "bold" }))["sel"], json!([5, 2]));
         assert_eq!(run("find", json!({ "text": "👋 Đá đá", "query": "da" })), json!([[3, 2], [6, 2]]));
+    }
+
+    #[test]
+    fn the_format_bar_asks_what_the_selection_is_and_changes_it() {
+        let text = "👋 **đá**\n\n| a | b |\n| --- | :-: |\n| c | d |";
+        let state = run("formatState", json!({ "text": text, "sel": [5, 2] }));
+        assert_eq!(state, json!({ "on": ["bold"], "table": null }));
+        let at = text.encode_utf16().count() - 3;
+        let state = run("formatState", json!({ "text": text, "sel": [at, 1] }));
+        assert_eq!(state, json!({ "on": ["center"], "table": { "at": 11, "body": true, "columns": 2 } }));
+        assert_eq!(run("formatState", json!({ "text": "```\na\n```", "sel": [4, 1] })), Value::Null);
+        let edit = run("table", json!({ "text": text, "sel": [at, 1], "do": "rowBelow" }));
+        assert_eq!((&edit["at"], &edit["text"]), (&json!(at + 3), &json!("\n|  |  |")));
+        assert_eq!(run("line", json!({ "text": "a", "sel": [0, 1], "format": "heading2" }))["text"], json!("## a"));
     }
 
     #[test]

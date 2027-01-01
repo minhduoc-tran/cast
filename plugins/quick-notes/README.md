@@ -18,17 +18,19 @@ save as you type.
   notebook for `+` (a notebook inside it), move and delete. Notebooks nest as
   deep as you like and can have an icon (click it). The Inbox holds notes
   without a notebook.
-- **Drag and drop**: drag a note onto a notebook or the Inbox to move it. Drag
-  a notebook onto another to put it inside, or onto the "Notebooks" header to
+- **Drag and drop**: drag a note onto a notebook or the Inbox to move it, onto a
+  tag or status to give it that, or onto the Trash. Drag a notebook onto another to put it inside, or onto the "Notebooks" header to
   bring it back to the top.
 - **Status and tags**: give a note a status (`⌘⇧S`: active, on hold,
   completed, dropped, or your own) and tags (`⌘⇧T`; point at a tag for its ×). The left column lists
-  them; click one to see its notes. Pin a note to the top with `⌘⇧P`.
+  them; click one to see its notes. A note in the list has its notebook over its title: click that, or a tag, to
+  list only its notes, and again for all. Pin a note to the top with `⌘⇧P`.
 - **Search**: `⌘⇧F` (or `⌘F` from the list) searches your notes.
-- The left column's Notebooks, Status and Tags sections each scroll on their
-  own; click the Status or Tags title to fold it.
+- **The left column**: right-click a row to rename, colour, move or delete it. Click
+  a section's title to fold it; drag the column's edge to widen it (double click
+  to put it back). `←` from the list goes there, `↑` `↓` walk it, `→` comes back.
 - **Trash**: `⌘⌫` moves a note to the Trash, where you can restore it or delete
-  it for good. Every delete asks first.
+  it for good. Every delete asks first, except a note dropped on the Trash.
 
 ## Writing
 
@@ -44,6 +46,11 @@ Cast has the Accessibility permission.
 - **`/` commands**: type `/` for headings 1–4, bulleted, numbered and todo
   lists, code, quote, divider, table, alerts, a Mermaid diagram, a link, a
   link to another note (`[[`) and today's date.
+- **The bar over selected text**: bold, italic, strikethrough, code, link, headings,
+  lists and quotes. In a table it aligns columns and adds or deletes rows and columns
+  (right-click in the table for the same). Esc hides it.
+- **Copying a block**: point at a code block, in the text or the preview, and press the button in
+  its corner. A diagram in the preview has two: its picture and its Mermaid source.
 - **Formatting**: `⌘B` bold, `⌘I` italic, `⌘⇧X` strikethrough, `⌘⇧C` inline code, on
   the selection or the word at the caret; the same key takes it off. `⌘K` makes
   a link, and an address pasted over selected words links them. Typing `*`, `` ` ``,
@@ -103,10 +110,17 @@ numbers.
 | `⌘G` / `⌘⇧G` | Next / previous match |
 | `⌘B` / `⌘I` / `⌘⇧X` / `⌘⇧C` | Bold / italic / strikethrough / inline code |
 | `⌘K` | Link |
+| `⌥⌘1` / `⌥⌘2` / `⌥⌘3` | Heading 1 / 2 / 3 |
+| `⌥⌘4` / `⌥⌘5` / `⌥⌘6` / `⌥⌘7` | Bulleted list / numbered list / to-do / quote |
+| `⌃⌘↑` / `⌃⌘↓`, `⌃⌘←` / `⌃⌘→` | In a table: add a row above / below, a column before / after |
+| `⌃⌘⌫` / `⌃⌘⇧⌫` | In a table: delete the row / the column |
+| `⌥⌘L` / `⌥⌘E` / `⌥⌘R` | In a table: align the column left / center / right |
 | `⌥↑` / `⌥↓`, `⌘⇧D` | Move / double the line |
 | `⌘Enter` | Tick a to-do; in code, a line below |
 | `⌘/` | Comment code |
+| `⌥⌘C` | Copy the whole code block (the caret's, or the one under the pointer) |
 | `↑` `↓`, `Enter` | Pick a note, edit it |
+| `←` / `→` | From the list to the left column / back; on a notebook: close / open it |
 | `⌘E` | Cycle Edit, Split, Preview |
 | `⌘⇧P` | Pin or unpin |
 | `⌘⇧S` | Status |

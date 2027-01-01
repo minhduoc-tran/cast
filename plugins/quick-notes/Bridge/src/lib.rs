@@ -12,6 +12,7 @@ mod diagram_node_moves;
 mod diagram_node_shifts;
 mod diagram_render;
 mod find_matches;
+mod format_names;
 mod highlight_runs;
 mod menu_calls;
 mod offsets;

@@ -6,7 +6,9 @@ struct WindowState: Codable {
     var navCollapsed = false, listCollapsed = false
     var mode = EditorMode.edit.rawValue
     var collapsed: [Int] = []
-    var listWidth: Double?
+    var listWidth: Double?, navWidth: Double?
+    /// Sections of the left column that are closed.
+    var closed: [String]?
 
     private static func file(_ model: NotesModel) -> URL { model.folder.appendingPathComponent("notes-window.json") }
 
@@ -15,6 +17,11 @@ struct WindowState: Codable {
         model.navCollapsed = state.navCollapsed
         model.listCollapsed = state.listCollapsed
         model.collapsed = Set(state.collapsed)
+        model.navWidth = state.navWidth.map { CGFloat($0) }
+        let closed = state.closed ?? []
+        model.notebooksOpen = !closed.contains("notebooks")
+        model.statusOpen = !closed.contains("statuses")
+        model.tagsOpen = !closed.contains("tags")
         model.listWidth = state.listWidth.map { CGFloat($0) }
         model.mode = EditorMode(rawValue: state.mode) ?? .edit
         if model.mode.showsPreview { model.preview.show(model.editor.text, fresh: true) }
@@ -36,6 +43,8 @@ struct WindowState: Codable {
         state.listCollapsed = model.listCollapsed
         state.mode = model.mode.rawValue
         state.collapsed = model.collapsed.sorted()
+        state.navWidth = model.navWidth.map { Double($0) }
+        state.closed = [(model.notebooksOpen, "notebooks"), (model.statusOpen, "statuses"), (model.tagsOpen, "tags")].filter { !$0.0 }.map(\.1)
         state.listWidth = model.listWidth.map { Double($0) }
         try? JSONEncoder().encode(state).write(to: file(model), options: .atomic)
     }

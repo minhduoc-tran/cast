@@ -6,7 +6,7 @@ final class QuickMenu: ObservableObject {
     struct Row: Decodable, Equatable {
         var name: String?, hint: String?
         var section: Int?, plain: Int?, alert: Int?, attribute: Int?, kind: Int?
-        var note: Int?
+        var note: Int?, diagram: Int?
     }
     private struct Answer: Decodable { let source: String, at: Int, query: String, rows: [Row] }
 
@@ -45,7 +45,7 @@ final class QuickMenu: ObservableObject {
         if answer.source == "note" { answer = Answer(source: answer.source, at: answer.at, query: answer.query, rows: notes(answer.query, model)) }
         // Moving through code is not asking for words; typing in it is.
         let wasOpen = isOpen && source == answer.source && at == answer.at
-        guard !answer.rows.isEmpty, dismissed != answer.at, typed || wasOpen || ["slash", "note"].contains(answer.source) else {
+        guard !answer.rows.isEmpty, dismissed != answer.at, typed || wasOpen || ["slash", "note", "diagram"].contains(answer.source) else {
             if dismissed != answer.at { dismissed = nil }
             return close()
         }

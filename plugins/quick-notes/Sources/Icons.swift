@@ -42,6 +42,14 @@ struct Icon: View {
 }
 
 extension Glyph {
+    static let addColumn = Glyph(#"<rect x="3" y="3" width="7" height="18" rx="1.5"/><path d="M18 8v8M14 12h8"/>"#)
+    static let addRow = Glyph(#"<rect x="3" y="3" width="18" height="7" rx="1.5"/><path d="M12 14v8M8 18h8"/>"#)
+    static let alignCenter = Glyph(#"<path d="M21 6H3M17 12H7M19 18H5"/>"#)
+    static let alignLeft = Glyph(#"<path d="M21 6H3M15 12H3M17 18H3"/>"#)
+    static let alignRight = Glyph(#"<path d="M21 6H3M21 12H9M21 18H7"/>"#)
+    static let copy = Glyph(#"<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>"#)
+    static let deleteColumn = Glyph(#"<rect x="3" y="3" width="7" height="18" rx="1.5"/><path d="m15 9 6 6M21 9l-6 6"/>"#)
+    static let deleteRow = Glyph(#"<rect x="3" y="3" width="18" height="7" rx="1.5"/><path d="m9 15 6 6M15 15l-6 6"/>"#)
     static let active = Glyph(#"<path d="M7 4l13 8-13 8z"/>"#)
     static let allNotes = Glyph(#"<rect x="6" y="3" width="13" height="15" rx="2"/><path d="M3 7v11a3 3 0 0 0 3 3h10"/>"#)
     static let arrowLeft = Glyph(#"<path d="M19 12H5M11 6l-6 6 6 6"/>"#)

@@ -128,10 +128,13 @@ private struct MetaRow: View {
     var body: some View {
         let theme = model.theme, strings = model.strings, isEditable = note.deleted == nil
         FlowRow(spacing: 6) {
-            FlatButton(tip: strings.moveToNotebookTooltip + " ⌘⇧M") { model.chooseNotebook() } label: {
-                Icon(model.glyph(ofNotebook: note.notebook), 14, theme.muted.ui)
-                Text(model.notebooks.first { $0.id == note.notebook }?.name ?? strings.inbox).lineLimit(1)
-                Icon(.chevronDown, 12, theme.muted.ui)
+            let place = note.notebook.map(Filter.notebook) ?? .inbox, name = model.notebooks.first { $0.id == note.notebook }?.name ?? strings.inbox
+            HStack(spacing: 0) {
+                FlatButton(tip: model.filterTip(place, name)) { model.toggleFilter(place, from: note.id) } label: {
+                    Icon(model.glyph(ofNotebook: note.notebook), 14, theme.muted.ui)
+                    Text(name).lineLimit(1)
+                }
+                FlatButton(tip: strings.moveToNotebookTooltip + " ⌘⇧M") { model.chooseNotebook() } label: { Icon(.chevronDown, 12, theme.muted.ui).frame(height: 16) }
             }
             .background(Anchor(anchors: model.anchors, key: .notebook)).frame(maxWidth: 200)
             FlatButton(tip: strings.statusTooltip + " ⌘⇧S") { model.chooseStatus() } label: {
@@ -142,7 +145,7 @@ private struct MetaRow: View {
             }
             .background(Anchor(anchors: model.anchors, key: .status))
             ForEach(model.tags.filter { note.tags.contains($0.id) }) { tag in
-                TagLabel(tag: tag, remove: isEditable ? { model.toggleTag(tag.id) } : nil).padding(.horizontal, 6).padding(.vertical, 3)
+                TagLabel(tag: tag, filter: { model.toggleFilter(.tag(tag.id), from: note.id) }, remove: isEditable ? { model.toggleTag(tag.id) } : nil).padding(.horizontal, 6).padding(.vertical, 3)
             }
             if isEditable {
                 FlatButton(isOn: model.popup == .tags, tip: strings.addTagsTooltip + " ⌘⇧T") { model.popup = .tags } label: {

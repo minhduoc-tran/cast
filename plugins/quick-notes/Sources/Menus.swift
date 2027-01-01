@@ -1,7 +1,7 @@
 import AppKit
 
 /// A menu item that carries its own work.
-private final class WorkItem: NSMenuItem {
+final class WorkItem: NSMenuItem {
     private let work: @MainActor () -> Void
     init(_ title: String, _ image: NSImage?, depth: Int = 0, isOn: Bool = false, _ work: @escaping @MainActor () -> Void) {
         self.work = work
@@ -71,5 +71,19 @@ extension NotesModel {
             item.isEnabled = notebooks.canMove(notebook.id, to: row.id)
             return item
         }, under: .row(notebook.id))
+    }
+}
+
+extension EditorController {
+    /// What the caret's table can have done to it; `nil` outside one.
+    func tableItems() -> [NSMenuItem]? {
+        let caret = view.selectedRange()
+        guard let model, view.isEditable, !view.hasMarkedText(),
+              let table = ((try? Core.ask("formatState", ["text": text, "sel": [caret.location, caret.length]], as: FormatBar.State.self)) ?? nil)?.table else { return nil }
+        return FormatCommand.cells.filter { $0.isPossible(in: table) }.map { command in
+            let item = WorkItem(command.title(model.strings), nil) { [weak self] in self?.format(command) }
+            (item.keyEquivalent, item.keyEquivalentModifierMask) = command.key
+            return item
+        }
     }
 }

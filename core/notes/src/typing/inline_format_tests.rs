@@ -46,6 +46,24 @@ fn code_blocks_and_blanks_are_left_alone() {
 }
 
 #[test]
+fn a_heading_keeps_its_mark_and_code_in_between_stays() {
+    assert_eq!(toggle("|## a|", Bold).unwrap(), "|## **a**|");
+    assert_eq!(toggle("|a\n```\nx\n```\nb|", Bold).unwrap(), "|**a**\n```\nx\n```\n**b**|");
+}
+
+#[test]
+fn in_a_table_every_cell_gets_its_own_marks() {
+    let text = "| a | b |\n| --- | --- |\n| c | |";
+    let edit = toggle_format(text, 0..text.len(), Bold).unwrap();
+    assert_eq!(edit.text, "| **a** | **b** |\n| --- | --- |\n| **c** | |");
+    let back = toggle_format(&edit.text, 0..edit.text.len(), Bold).unwrap();
+    assert_eq!(back.text, text);
+    assert_eq!(toggle_format(text, 2..7, Italic).unwrap().text, "*a* | *b*");
+    assert_eq!(wrap_link(text, 2..7), None);
+    assert_eq!(wrap_link(text, 2..3).unwrap().text, "[a]()");
+}
+
+#[test]
 fn links_put_the_caret_where_something_is_missing() {
     let link = |marked: &str| apply_marked(marked, wrap_link);
     assert_eq!(link("xem |đây|").unwrap(), "xem [đây](|)");

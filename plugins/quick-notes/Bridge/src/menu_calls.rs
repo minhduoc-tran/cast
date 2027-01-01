@@ -5,8 +5,8 @@
 use std::ops::Range;
 
 use cast_notes::{
-    Completion, CompletionKind, ExpansionContext, FenceAttribute, FenceChoice, QuickInsert, TextEdit, Token,
-    code_completions, expand, fence_attribute_choices, fence_choices, fence_insertion, find_code_word,
+    Completion, CompletionKind, DiagramStarter, ExpansionContext, FenceAttribute, FenceChoice, QuickInsert, TextEdit, Token,
+    code_completions, diagram_insertion, expand, fence_attribute_choices, fence_choices, fence_insertion, find_code_word, find_diagram_token,
     find_fence_attribute_token, find_fence_token, find_note_link_token, find_token, matching, note_link,
 };
 use serde_json::{Value, json};
@@ -18,6 +18,7 @@ use crate::{Answer, number, string};
 enum Entry {
     Insert(QuickInsert),
     Fence(FenceChoice),
+    Diagram(DiagramStarter),
     Attribute(FenceAttribute),
     Completion(Completion),
 }
@@ -33,6 +34,10 @@ fn menu_at(text: &str, caret: usize) -> Option<Menu> {
     if let Some(word) = find_code_word(text, caret) {
         let entries = code_completions(text, &word).into_iter().map(Entry::Completion).collect();
         return Some(Menu { source: "word", token: word.token, entries });
+    }
+    if let Some(token) = find_diagram_token(text, caret) {
+        let entries = DiagramStarter::matching(&token.query).into_iter().map(Entry::Diagram).collect();
+        return Some(Menu { source: "diagram", token, entries });
     }
     if let Some(token) = find_fence_token(text, caret) {
         let entries = fence_choices(&token.query).into_iter().map(Entry::Fence).collect();
@@ -70,6 +75,9 @@ fn row(entry: &Entry) -> Value {
         }
         Entry::Fence(FenceChoice::Framework(framework)) => {
             json!({ "name": framework.label(), "hint": framework.info(), "section": 5 })
+        }
+        Entry::Diagram(starter) | Entry::Fence(FenceChoice::Diagram(starter)) => {
+            json!({ "diagram": *starter as usize, "hint": starter.keyword(), "section": 6 })
         }
         Entry::Attribute(attribute) => json!({ "name": attribute.template().0, "attribute": *attribute as usize }),
         Entry::Completion(completion) => {
@@ -127,6 +135,7 @@ fn insertion(text: &str, token: &Token, entry: &Entry, today: &str) -> (Range<us
             let expansion = expand(*entry, &ExpansionContext::after(&text[..token.range.start], today));
             (expansion.text, expansion.caret)
         }
+        Entry::Diagram(starter) => return diagram_insertion(text, token, *starter),
         Entry::Fence(choice) => return fence_insertion(text, token, *choice),
         Entry::Attribute(attribute) => {
             let (template, caret) = attribute.template();
@@ -160,6 +169,20 @@ mod tests {
         let edit = picked("👋\n/h2", 0);
         assert_eq!((&edit["at"], &edit["len"], &edit["text"], &edit["sel"]), (&json!(3), &json!(3), &json!("## "), &json!([6, 0])));
         assert_eq!(picked("/date", 0)["text"], "2026-12-31");
+    }
+
+    #[test]
+    fn a_mermaid_fence_offers_diagrams_that_draw() {
+        let menu = list("```mermaid");
+        assert_eq!((&menu["source"], menu["rows"].as_array().unwrap().len(), &menu["rows"][0]["diagram"]), (&json!("fence"), 8, &json!(0)));
+        assert!(picked("```mermaid", 5)["text"].as_str().unwrap().starts_with("```mermaid\npie"));
+        assert_eq!(list("```mermaid\n")["source"], "diagram");
+        assert!(picked("```mermaid\nseq", 0)["text"].as_str().unwrap().starts_with("sequenceDiagram\n"));
+        for starter in DiagramStarter::ALL {
+            let source = starter.lines().join("\n");
+            let drawn = crate::diagram_render::diagram(&json!({ "source": source, "dark": false, "line": 0 }));
+            assert!(drawn.is_ok(), "{starter:?}: {drawn:?}");
+        }
     }
 
     #[test]

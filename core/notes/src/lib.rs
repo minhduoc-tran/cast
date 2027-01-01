@@ -36,6 +36,7 @@ mod typing;
 mod utf16_offsets;
 
 pub use code_syntax::{
+    DiagramStarter, diagram_insertion, find_diagram_token,
     CodeBlockInfo, CodeFramework, CodeLanguage, CodeToken, CodeTokenKind, CodeWord, Completion, CompletionKind,
     FenceAttribute, FenceChoice, code_block_info, code_completions, code_indent_at, code_tokens, continue_code_indent,
     fence_attribute_choices, fence_choices, fence_insertion, find_code_word, find_fence_attribute_token, find_fence_token,
@@ -43,8 +44,9 @@ pub use code_syntax::{
 pub use line_indent::indent_lines;
 pub use mono_text::{CodePanel, code_panels, mono_ranges};
 pub use typing::{
-    InlineFormat, TextEdit, backspace_edit, duplicate_lines, move_lines, open_code_line_below, paste_link, toggle_comment,
-    toggle_format, toggle_tasks, typed_edit, wrap_link,
+    InlineFormat, LineFormat, TableEdit, TableState, TextEdit, backspace_edit, duplicate_lines, edit_table, has_line_format,
+    move_lines, open_code_line_below, paste_link, table_state, toggle_comment, toggle_format, toggle_line_format,
+    toggle_tasks, typed_edit, wrap_link,
 };
 pub use list_continuation::{ListEdit, continue_list};
 pub use markdown_blocks::{AlertKind, Align, Block, InlineSpan, ListItem, SpanStyle, TaskMarker};

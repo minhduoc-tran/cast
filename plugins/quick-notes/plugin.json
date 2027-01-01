@@ -1,7 +1,7 @@
 {
   "description": "Write notes in Markdown, with notebooks, tags, diagrams and code.",
   "description_vi": "Viết ghi chú bằng Markdown, có sổ tay, thẻ, sơ đồ và mã nguồn.",
-  "changes": "Easier to read: larger headings as you type, faint Markdown marks, and quiet tags.\nClick a [ ] in the text to tick it.",
-  "changes_vi": "Dễ đọc hơn: tiêu đề to theo cấp ngay khi gõ, dấu Markdown mờ đi, thẻ bớt màu.\nBấm thẳng vào [ ] trong lúc gõ để đánh dấu xong.",
+  "changes": "Select text for a formatting bar, in tables too.\nCopy a code block or diagram with one click, and pick a diagram after ```mermaid.\nNotes show their notebook; click it or a tag to filter.",
+  "changes_vi": "Bôi đen chữ để hiện thanh định dạng, dùng được cả trong bảng.\nSao chép khối mã hoặc sơ đồ bằng một cú bấm, và chọn mẫu sơ đồ sau ```mermaid.\nGhi chú hiện sổ tay của nó; bấm vào sổ tay hoặc thẻ để lọc.",
   "impact": "minor"
 }

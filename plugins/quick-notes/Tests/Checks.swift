@@ -107,6 +107,49 @@ struct Checks {
         model.show(.notebook(work.id))
         precondition(model.visible.map(\.id) == [first])
 
+        // The column at the left: kept to what is open, walked with the keys; notes dropped on its rows.
+        model.show(.all)
+        model.goLeft()
+        precondition(model.navHasKeys && model.navPlaces.first == .all && model.navPlaces.last == .trash)
+        model.stepNav(1); model.stepNav(1)
+        precondition(model.filter == .notebook(work.id))
+        model.goLeft()
+        precondition(model.collapsed.contains(work.id) && !model.navPlaces.contains(.notebook(child.id)))
+        model.goRight()
+        precondition(model.navHasKeys && !model.collapsed.contains(work.id))
+        model.notebooksOpen = false
+        precondition(!model.navPlaces.contains(.inbox))
+        model.show(.notebook(child.id))
+        precondition(model.notebooksOpen)
+        model.goRight()
+        precondition(!model.navHasKeys)
+        model.show(.all)
+        fresh("thả")
+        model.flush()
+        let dropped = model.openID!, label = model.tags[0].id
+        func letGo(_ place: DropPlace) -> Bool {
+            _ = model.drag(.note(dropped, from: model.note(dropped)?.notebook))
+            guard model.canDrop(place) else { return false }
+            model.drop(on: place)
+            return true
+        }
+        precondition(letGo(.tag(label)) && model.note(dropped)?.tags == [label] && !letGo(.tag(label)))
+        precondition(letGo(.status(1)) && model.note(dropped)?.status == 1 && !letGo(.status(1)) && !letGo(.top))
+        model.show(.status(1))
+        model.select(dropped)
+        precondition(letGo(.status(2)) && model.openID != dropped, "a note dropped elsewhere leaves the list it was in")
+        precondition(letGo(.trash) && model.note(dropped)?.deleted != nil)
+        model.show(.all)
+
+        // A notebook or tag clicked on a note lists its notes; again, all of them.
+        same(model.path(ofNotebook: child.id), "Việc/Con")
+        model.toggleFilter(.notebook(child.id), from: first)
+        precondition(model.filter == .notebook(child.id) && model.openID == first && model.visible.map(\.id) == [first])
+        model.toggleFilter(.tag(label), from: first)
+        precondition(model.filter == .tag(label) && model.openID == first)
+        model.toggleFilter(.tag(label), from: first)
+        precondition(model.filter == .all && model.openID == first)
+
         // Search without accents, then out of the way.
         model.show(.all)
         model.query = "dau tien"
@@ -165,6 +208,50 @@ struct Checks {
                                                 context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!)
         same(view.string, "# Việc\n- [x] sữa")
         precondition(view.selectedRange().location == 2)
+
+        // The bar over selected text: what it has, and a table's rows.
+        func settle() { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05)) }
+        fresh("một **hai**\n\n| a | b |\n| --- | --- |\n| c | d |")
+        settle()
+        _ = window.makeFirstResponder(view)
+        precondition(!editor.bar.isOpen)
+        view.setSelectedRange(NSRange(location: 6, length: 3)); settle()
+        precondition(editor.bar.state?.on == ["bold"] && editor.bar.state?.table == nil)
+        editor.bar.run(.heading2); settle()
+        precondition(view.string.hasPrefix("## một **hai**") && editor.bar.state?.on == ["bold", "heading2"])
+        precondition(editor.textView(view, doCommandBy: #selector(NSResponder.cancelOperation(_:))) && !editor.bar.isOpen && editor.hasKeys)
+        view.setSelectedRange(NSRange(location: (view.string as NSString).range(of: "d |").location, length: 1)); settle()
+        precondition(editor.bar.state?.table?.body == true && editor.bar.state?.table?.columns == 2)
+        editor.bar.run(.rowBelow); settle()
+        precondition(view.string.hasSuffix("| c | d |\n|  |  |") && editor.bar.isOpen, "it stays for the next row")
+        editor.bar.run(.deleteRow); settle()
+        precondition(view.string.hasSuffix("| c | d |") && editor.tableItems()?.count == 6)
+        type("x"); settle()
+        precondition(!editor.bar.isOpen)
+
+        // A code block is copied whole, without its quote's marks; a diagram has a picture too.
+        fresh("> ```swift\n> let a = 1\n>\n>   b\n> ```\nchữ\n\n```mermaid\nflowchart LR\n  A --> B\n```")
+        window.contentView?.layoutSubtreeIfNeeded()
+        same(view.block(holding: 12)!.source(), "let a = 1\n\n  b")
+        precondition(view.block(holding: (view.string as NSString).range(of: "chữ").location + 1) == nil)
+        let codeFrame = view.block(holding: 12)!.frame
+        precondition(view.block(at: NSPoint(x: codeFrame.midX, y: codeFrame.midY))?.frame == codeFrame)
+        model.setMode(.preview)
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.6))
+        window.contentView?.layoutSubtreeIfNeeded()
+        let reading = model.preview.view
+        let blocks = stride(from: CGFloat(0), to: reading.bounds.height, by: 6).compactMap { reading.block(at: NSPoint(x: reading.bounds.midX, y: $0)) }
+        same(blocks.first!.source(), "let a = 1\n\n  b")
+        precondition(blocks.last!.picture.flatMap { BlockTools.png($0, on: .white) } != nil && blocks.last!.source().contains("A --> B"))
+        model.setMode(.edit)
+
+        // Every format has a key of its own, which its tooltip tells, in both languages.
+        precondition(Set(FormatCommand.allCases.map(\.keyLabel)).count == FormatCommand.allCases.count)
+        for strings in [Strings.english, .vietnamese] {
+            precondition(Set(FormatCommand.allCases.map { $0.title(strings) }).count == FormatCommand.allCases.count)
+        }
+        same(FormatCommand.deleteColumn.tip(.vietnamese), "Xoá cột ⌃⌘⇧⌫")
+        same(FormatCommand.strike.keyLabel + FormatCommand.heading1.keyLabel, "⌘⇧X⌥⌘1")
 
         // Clicks reach the rows, and the buttons beside the traffic lights.
         model.setMode(.edit)

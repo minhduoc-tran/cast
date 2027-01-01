@@ -9,6 +9,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
     let view: NoteTextView
     let layout = NoteLayoutManager()
     let menu = QuickMenu()
+    let bar = FormatBar()
 
     private var runs: [Highlights.Run] = []
     /// The part of the text changed since it was last coloured, from its two ends.
@@ -84,6 +85,8 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
 
     func open(_ text: String, editable: Bool) {
         menu.close()
+        bar.close()
+        view.tools.hide()
         programmatic = true
         view.string = text
         programmatic = false
@@ -236,6 +239,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
 
     func textDidChange(_ notification: Notification) {
         guard !programmatic else { return }
+        view.tools.hide()
         restyle()
         model?.edited()
         model?.find.refresh()
@@ -247,6 +251,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         lightMarks()
         view.needsDisplay = true
         menu.textChanged(self, typed: false)
+        bar.selectionChanged(self)
     }
 
     // MARK: Editing
@@ -282,6 +287,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
 
     func textView(_ view: NSTextView, doCommandBy command: Selector) -> Bool {
         if menu.handle(command) { return true }
+        if command == #selector(NSResponder.cancelOperation(_:)), bar.dismiss() { return true }
         switch command {
         case #selector(NSResponder.insertNewline(_:)): return key("enter")
         case #selector(NSResponder.insertTab(_:)): key("tab"); return true

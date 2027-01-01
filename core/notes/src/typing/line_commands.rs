@@ -133,15 +133,17 @@ fn indent(line: &str) -> usize {
 }
 
 /// A rewritten line: `removed` bytes at `at` gave way to `inserted` ones.
-struct LineChange {
-    at: usize,
-    removed: usize,
-    inserted: usize,
-    line: String,
+pub(super) struct LineChange {
+    pub at: usize,
+    pub removed: usize,
+    pub inserted: usize,
+    pub line: String,
 }
 
 /// Rewrites each selected line (`None`: it stays); the selection keeps to the same letters.
-fn map_lines(text: &str, selection: Range<usize>, edit: impl Fn(&str) -> Option<LineChange>) -> Option<TextEdit> {
+pub(super) fn map_lines(
+    text: &str, selection: Range<usize>, mut edit: impl FnMut(&str) -> Option<LineChange>,
+) -> Option<TextEdit> {
     let lines = lines_of(text, &selection);
     let mut new = String::new();
     let (mut start, mut end) = (selection.start, selection.end);

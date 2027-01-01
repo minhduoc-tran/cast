@@ -66,13 +66,14 @@ struct QuickMenuView: View {
             Text(letter).font(.custom("Menlo-Bold", size: 11)).foregroundColor(color.ui).frame(width: 16, height: 16)
                 .background(RoundedRectangle(cornerRadius: 3).fill(color.faded(0.18).ui))
         } else if let alert = row.alert { Icon(Glyph.alerts[alert], 16, model.theme.alertColor(alert).ui) }
+        else if row.diagram != nil { Icon(Glyph.inserts[19], 16, model.theme.accent.ui) }
         else if row.note != nil { Icon(.document, 16, model.theme.muted.ui) }
         else if let plain = row.plain { Icon(Glyph.inserts[plain], 16, model.theme.accent.ui) }
         else { Icon(Glyph.code, 16, (row.name == nil ? model.theme.muted : model.theme.accent).ui) }
     }
 
     private func name(_ row: QuickMenu.Row) -> String {
-        row.name ?? row.alert.map { model.strings.alertTitles[$0] } ?? row.plain.map { model.strings.quickInsertNames[$0] } ?? model.strings.plainTextBlock
+        row.name ?? row.diagram.map { model.strings.diagramNames[$0] } ?? row.alert.map { model.strings.alertTitles[$0] } ?? row.plain.map { model.strings.quickInsertNames[$0] } ?? model.strings.plainTextBlock
     }
     private func hint(_ row: QuickMenu.Row) -> String {
         row.hint ?? row.attribute.map { model.strings.fenceAttributeHints[$0] }

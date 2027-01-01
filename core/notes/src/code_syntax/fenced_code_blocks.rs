@@ -3,7 +3,7 @@
 
 use std::ops::Range;
 
-use super::{CodeFramework, CodeLanguage, code_block_info};
+use super::{CodeFramework, DiagramStarter, CodeLanguage, code_block_info};
 use crate::list_continuation::list_marker;
 use crate::quick_insert::Token;
 
@@ -135,6 +135,8 @@ pub enum FenceChoice {
     Plain,
     Language(CodeLanguage),
     Framework(CodeFramework),
+    /// A Mermaid block with a diagram to go on from.
+    Diagram(DiagramStarter),
 }
 
 /// The choices for a fence with `query` typed after it: plain text first when nothing is typed yet
@@ -143,14 +145,15 @@ pub enum FenceChoice {
 pub fn fence_choices(query: &str) -> Vec<FenceChoice> {
     let languages = CodeLanguage::matching(query).into_iter().map(FenceChoice::Language);
     let frameworks = CodeFramework::matching(query).into_iter().map(FenceChoice::Framework);
+    let diagrams = DiagramStarter::matching(query).into_iter().map(FenceChoice::Diagram);
     let lower = query.to_ascii_lowercase();
     let exact_framework = CodeFramework::ALL.iter().any(|framework| framework.aliases().contains(&lower.as_str()));
     let exact_language = CodeLanguage::ALL.iter().any(|language| language.aliases().contains(&lower.as_str()));
     let plain = query.is_empty().then_some(FenceChoice::Plain);
     if exact_framework && !exact_language {
-        plain.into_iter().chain(frameworks).chain(languages).collect()
+        plain.into_iter().chain(frameworks).chain(languages).chain(diagrams).collect()
     } else {
-        plain.into_iter().chain(languages).chain(frameworks).collect()
+        plain.into_iter().chain(languages).chain(frameworks).chain(diagrams).collect()
     }
 }
 
@@ -172,6 +175,7 @@ pub fn fence_insertion(text: &str, token: &Token, choice: FenceChoice) -> (Range
         FenceChoice::Language(language) if language.aliases().contains(&typed.as_str()) => token.query.clone(),
         FenceChoice::Language(language) => language.tag().to_owned(),
         FenceChoice::Framework(framework) => framework.info(),
+        FenceChoice::Diagram(_) => "mermaid".to_owned(),
         FenceChoice::Plain => String::new(),
     };
     let rest = text[token.range.end..].split_once('\n').map_or("", |(_, rest)| rest);
@@ -179,6 +183,13 @@ pub fn fence_insertion(text: &str, token: &Token, choice: FenceChoice) -> (Range
     let closed = fenced_blocks(rest).last().is_some_and(|below| !below.closed);
     let opening = format!("{fence}{tag}\n{prefix}");
     let caret = token.range.start + opening.len();
+    if let FenceChoice::Diagram(starter) = choice
+        && !closed
+    {
+        let body = starter.lines().join(&format!("\n{prefix}"));
+        let caret = caret + body.len();
+        return (token.range.clone(), format!("{opening}{body}\n{prefix}{fence}"), caret);
+    }
     let text = if closed { opening } else { format!("{opening}\n{prefix}{fence}") };
     (token.range.clone(), text, caret)
 }

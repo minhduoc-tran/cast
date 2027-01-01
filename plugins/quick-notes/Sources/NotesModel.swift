@@ -32,7 +32,9 @@ final class NotesModel: ObservableObject {
     @Published var navCollapsed = false
     @Published var listCollapsed = false
     @Published var listWidth: CGFloat?
+    @Published var navWidth: CGFloat?
     @Published var collapsed: Set<Int> = []
+    @Published var notebooksOpen = true
     @Published var statusOpen = true
     @Published var tagsOpen = true
     @Published var mode = EditorMode.edit
@@ -40,6 +42,8 @@ final class NotesModel: ObservableObject {
     @Published var draft: Draft?
     /// No text or field has the keys, so ↑↓, Enter and ⌘⌫ act on the list.
     @Published var listHasKeys = false
+    /// Of those, the ones the left column has taken (see `goLeft`).
+    @Published var navHasKeys = false
     @Published var problem: String?
     var dragged: Dragged?
     /// Where it would land.
@@ -301,7 +305,10 @@ final class NotesModel: ObservableObject {
 
     // MARK: - The keys
 
-    func focusList() { window?.makeFirstResponder(nil) }
+    func focusList() {
+        navHasKeys = false
+        window?.makeFirstResponder(nil)
+    }
     func focusTitle() { focusSoon(.title) }
     func focusSearch() {
         popup = nil
@@ -322,6 +329,7 @@ final class NotesModel: ObservableObject {
     func setMode(_ new: EditorMode) {
         mode = new
         editor.menu.close()
+        editor.bar.close()
         if new.showsPreview { flush(); preview.show(editor.text) }
         if new.showsText { focusEditor() } else { focusList() }
     }

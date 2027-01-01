@@ -3,9 +3,10 @@
 
 use std::ops::Range;
 
-use super::{TextEdit, is_valid};
-use crate::code_syntax::block_at;
-use crate::list_continuation::prefix_len;
+use super::line_format::marks_len;
+use super::table_edit::word_cells;
+use super::{TextEdit, in_fence, is_valid, line_start};
+use crate::code_syntax::{block_at, fenced_blocks};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InlineFormat {
@@ -67,17 +68,27 @@ pub fn toggle_format(text: &str, selection: Range<usize>, format: InlineFormat) 
     if format.ends(&text[..inner.start]) && format.starts(&text[inner.end..]) {
         return Some(unwrap(text, inner.clone(), inner, mark));
     }
-    // Each line takes its own marks, after its list or quote marker.
+    // Each line takes its own marks, after its list, quote or heading marker; in a table, each cell.
+    let blocks = fenced_blocks(text);
     let mut parts = Vec::new();
     let mut start = inner.start;
     for line in text[inner.clone()].split('\n') {
-        let at_line_start = start == 0 || text[..start].ends_with('\n');
-        let skip = if at_line_start { prefix_len(line) } else { 0 };
-        let part = trimmed(text, start + skip..start + line.len());
-        if !part.is_empty() {
-            parts.push(part);
+        let end = start + line.len();
+        if !in_fence(&blocks, start) {
+            let skip = if line_start(text, start) == start { marks_len(line) } else { 0 };
+            let whole = vec![start + skip..end];
+            for cell in word_cells(text, start).unwrap_or(whole) {
+                let (from, to) = (cell.start.max(start), cell.end.min(end));
+                let part = if from < to { trimmed(text, from..to) } else { from..from };
+                if !part.is_empty() {
+                    parts.push(part);
+                }
+            }
         }
-        start += line.len() + 1;
+        start = end + 1;
+    }
+    if parts.is_empty() {
+        return None;
     }
     let remove = parts.iter().all(|part| format.wraps(&text[part.clone()]));
     let mut new = String::new();
@@ -151,6 +162,10 @@ pub fn wrap_link(text: &str, selection: Range<usize>) -> Option<TextEdit> {
         return None;
     }
     let inner = trimmed(text, selection);
+    // Not over the line between two cells.
+    if word_cells(text, inner.start).is_some_and(|cells| !cells.iter().any(|cell| cell.start <= inner.start && inner.end <= cell.end)) {
+        return None;
+    }
     let chosen = &text[inner.clone()];
     let (link, caret) = if chosen.is_empty() || is_address(chosen) {
         (format!("[]({chosen})"), 1)

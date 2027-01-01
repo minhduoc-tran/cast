@@ -43,6 +43,7 @@ func mainMenu(_ strings: Strings, target: NotesApp) -> NSMenu {
         nil,
         item(say("Cut", "Cắt"), #selector(NSText.cut(_:)), "x", own: false),
         item(say("Copy", "Sao chép"), #selector(NSText.copy(_:)), "c", own: false),
+        item(say("Copy Code Block", "Sao chép khối mã"), #selector(NotesApp.copyBlock), "c", [.command, .option]),
         item(say("Paste", "Dán"), #selector(NotesApp.pasteAnything), "v"),
         item(say("Select All", "Chọn tất cả"), #selector(NSText.selectAll(_:)), "a", own: false),
         nil,
@@ -52,19 +53,21 @@ func mainMenu(_ strings: Strings, target: NotesApp) -> NSMenu {
         item(strings.findPrevious, #selector(NotesApp.findPrevious), "g", [.command, .shift]),
         item(say("Search All Notes", "Tìm mọi ghi chú"), #selector(NotesApp.searchNotes), "f", [.command, .shift]),
     ])
-    add(say("Format", "Định dạng"), [
-        item(strings.quickInsertNames[13], #selector(NotesApp.bold), "b"),
-        item(strings.quickInsertNames[14], #selector(NotesApp.italic), "i"),
-        item(strings.quickInsertNames[15], #selector(NotesApp.strike), "x", [.command, .shift]),
-        item(strings.quickInsertNames[16], #selector(NotesApp.inlineCode), "c", [.command, .shift]),
-        item(strings.quickInsertNames[10], #selector(NotesApp.link), "k"),
-        nil,
+    func format(_ commands: [FormatCommand]) -> [NSMenuItem?] {
+        commands.map { command in
+            let entry = item(command.title(strings), #selector(NotesApp.format(_:)), command.key.0, command.key.1)
+            entry.representedObject = command.rawValue
+            return entry
+        } + [nil]
+    }
+    add(say("Format", "Định dạng"), format(FormatCommand.words) + format(FormatCommand.headings) + format(FormatCommand.lists) + [
         item(say("Toggle To-do", "Đánh dấu việc"), #selector(NotesApp.task), "\r"),
         item(say("Toggle Comment", "Bật/tắt chú thích"), #selector(NotesApp.comment), "/"),
         item(say("Move Line Up", "Chuyển dòng lên"), #selector(NotesApp.linesUp), up, .option),
         item(say("Move Line Down", "Chuyển dòng xuống"), #selector(NotesApp.linesDown), down, .option),
         item(say("Duplicate Line", "Nhân đôi dòng"), #selector(NotesApp.duplicateLines), "d", [.command, .shift]),
     ])
+    add(say("Table", "Bảng"), format(FormatCommand.cells) + format(FormatCommand.aligns).dropLast())
     add(say("View", "Hiển thị"), [
         item(strings.toggleSidebarTooltip, #selector(NotesApp.toggleSidebar), "l", [.command, .shift]),
         item(strings.hideListTooltip, #selector(NotesApp.toggleList), "\\"),

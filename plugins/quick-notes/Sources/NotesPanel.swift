@@ -57,7 +57,10 @@ final class NotesPanel: NSWindow {
         let done = super.makeFirstResponder(responder)
         let has = !(firstResponder is NSText)
         // Not while SwiftUI is drawing.
-        DispatchQueue.main.async { [model] in if model.listHasKeys != has { model.listHasKeys = has } }
+        DispatchQueue.main.async { [model] in 
+            if model.listHasKeys != has { model.listHasKeys = has }
+            if !has, model.navHasKeys { model.navHasKeys = false }
+        }
         return done
     }
 
@@ -66,8 +69,11 @@ final class NotesPanel: NSWindow {
         let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
         guard modifiers.isEmpty else { return super.keyDown(with: event) }
         switch event.keyCode {
-        case 126: model.step(-1)
-        case 125: model.step(1)
+        case 126: if model.navHasKeys { model.stepNav(-1) } else { model.step(-1) }
+        case 125: if model.navHasKeys { model.stepNav(1) } else { model.step(1) }
+        case 123: model.goLeft()
+        case 124: model.goRight()
+        case 36 where model.navHasKeys, 76 where model.navHasKeys, 53 where model.navHasKeys: model.navHasKeys = false
         case 36, 76: if model.mode.showsText { model.focusEditor() } else { model.setMode(.edit) }
         case 53: (NSApp.delegate as? NotesApp)?.backToCast()
         default: super.keyDown(with: event)

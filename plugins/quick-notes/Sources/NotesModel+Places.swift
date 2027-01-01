@@ -19,9 +19,19 @@ extension NotesModel {
         draft = nil
         popup = nil
         filter = new
-        if case .notebook(let id) = new { collapsed.subtract(notebooks.ancestors(id)) }
+        if case .notebook(let id) = new { notebooksOpen = true; collapsed.subtract(notebooks.ancestors(id)) }
         refresh()
         reselect()
+    }
+
+    /// A notebook or tag clicked on a note: only its notes are listed; clicked again, all of them.
+    func toggleFilter(_ place: Filter, from id: Int) {
+        select(id)
+        show(filter == place ? .all : place)
+        focusList()
+    }
+    func filterTip(_ place: Filter, _ name: String) -> String {
+        filter == place ? strings.clearFilter : strings.fill(strings.filterBy, name)
     }
 
     var filterTitle: String {
@@ -49,6 +59,12 @@ extension NotesModel {
     func glyph(ofNotebook id: Int?) -> Glyph {
         guard let id else { return .inbox }
         return NotebookIcons.glyph(notebooks.first { $0.id == id }?.icon)
+    }
+
+    /// `Work/Cast`.
+    func path(ofNotebook id: Int?) -> String {
+        guard let id else { return strings.inbox }
+        return ([id] + notebooks.ancestors(id)).reversed().compactMap { id in notebooks.first { $0.id == id }?.name }.joined(separator: "/")
     }
 
     func stepHistory(back: Bool) {
@@ -98,24 +114,45 @@ extension NotesModel {
     }
 
     func move(note id: Int, to notebook: Int?) {
+        keepPlace(of: id) {
+            guard attempt({ try Core.run("file", ["id": id, "notebook": notebook]) }) != nil else { return }
+            patch(id) { $0.notebook = notebook }
+        }
+    }
+
+    /// When `change` takes the open note off the list, the one after it opens.
+    private func keepPlace(of id: Int, _ change: () -> Void) {
         let listed = visible.map(\.id)
-        guard attempt({ try Core.run("file", ["id": id, "notebook": notebook]) }) != nil else { return }
-        patch(id) { $0.notebook = notebook }
-        guard openID == id, !visible.contains(where: { $0.id == id }) else { return }
+        change()
+        guard openID == id, listed.contains(id), !visible.contains(where: { $0.id == id }) else { return }
         if let next = neighbour(of: id, in: listed) { select(next, .auto) } else { reselect() }
     }
 
-    func setStatus(_ status: Int) {
-        guard let note = open, note.deleted == nil else { return }
-        guard attempt({ try Core.run("status", ["id": note.id, "status": status]) }) != nil else { return }
-        patch(note.id) { $0.status = status }
+    func setStatus(_ status: Int) { if let openID { set(status, of: openID) } }
+    /// Dropped on a status: the list it was dragged from is looked at, so it may leave it.
+    func setStatus(_ status: Int, of id: Int) { keepPlace(of: id) { set(status, of: id) } }
+    private func set(_ status: Int, of id: Int) {
+        guard let note = note(id), note.deleted == nil else { return }
+        guard attempt({ try Core.run("status", ["id": id, "status": status]) }) != nil else { return }
+        patch(id) { $0.status = status }
     }
 
-    func toggleTag(_ tag: Int) {
-        guard let note = open, note.deleted == nil else { return }
+    func toggleTag(_ tag: Int) { if let openID { toggleTag(tag, of: openID) } }
+    func toggleTag(_ tag: Int, of id: Int) {
+        guard let note = note(id), note.deleted == nil else { return }
         let on = !note.tags.contains(tag)
-        guard attempt({ try Core.run("tag", ["id": note.id, "tag": tag, "on": on]) }) != nil else { return }
-        patch(note.id) { if on { $0.tags.append(tag) } else { $0.tags.removeAll { $0 == tag } } }
+        guard attempt({ try Core.run("tag", ["id": id, "tag": tag, "on": on]) }) != nil else { return }
+        patch(id) { if on { $0.tags.append(tag) } else { $0.tags.removeAll { $0 == tag } } }
+    }
+
+    /// Dropped on the Trash, where it can be restored from: no question.
+    func trash(note id: Int) {
+        flush()
+        guard !isDirty, note(id)?.deleted == nil else { return }
+        if id == openID { return remove(id, "trash") }
+        guard attempt({ try Core.run("trash", ["id": id]) }) != nil else { return }
+        history.forget(id)
+        reload()
     }
 
     /// Tags the open note with `name`, made if there is no such tag.
@@ -149,7 +186,9 @@ extension NotesModel {
         navCollapsed = false
         listCollapsed = false
         switch target {
-        case .newNotebook(let parent?): collapsed.remove(parent)
+        case .newNotebook(let parent):
+            notebooksOpen = true
+            if let parent { collapsed.remove(parent) }
         case .newTag: tagsOpen = true
         case .newStatus: statusOpen = true
         default: break

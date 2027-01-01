@@ -81,6 +81,22 @@ struct Strings {
     let tagNamePlaceholder: String
     let renameStatusTooltip: String
     let deleteStatusTooltip: String
+    let alignLeft: String
+    let alignCenter: String
+    let alignRight: String
+    let addRow: String
+    let addColumn: String
+    let addRowAbove: String
+    let addColumnBefore: String
+    let deleteRow: String
+    let deleteColumn: String
+    let renameNotebook: String
+    let filterBy: String
+    let copyCode: String
+    let copySource: String
+    let copyPicture: String
+    let diagramNames: [String]
+    let clearFilter: String
     let months: [String]?
     let openFailed: String
     let deleteButton: String
@@ -133,7 +149,7 @@ extension Strings {
         modePreview: "Preview",
         previewEmpty: "Nothing to preview yet",
         quickInsertNames: ["Heading 1", "Heading 2", "Heading 3", "Heading 4", "Bulleted list", "Numbered list", "To-do list", "Quote", "Horizontal rule", "Table", "Link", "Note link", "Image", "Bold", "Italic", "Strikethrough", "Inline code", "Today's date", "Code block", "Mermaid diagram"],
-        quickInsertSections: ["Basic formatting", "Code blocks", "Alerts", "Link to a note", "Language", "Framework"],
+        quickInsertSections: ["Basic formatting", "Code blocks", "Alerts", "Link to a note", "Language", "Framework", "Mermaid diagrams"],
         plainTextBlock: "Plain text",
         completionKinds: ["keyword", "type", "constant", "function", "name"],
         fenceAttributeHints: ["File name in the header", "First line number"],
@@ -188,6 +204,22 @@ extension Strings {
         tagNamePlaceholder: "Tag name",
         renameStatusTooltip: "Rename Status",
         deleteStatusTooltip: "Delete Status",
+        alignLeft: "Align Left",
+        alignCenter: "Center",
+        alignRight: "Align Right",
+        addRow: "Add Row Below",
+        addColumn: "Add Column After",
+        addRowAbove: "Add Row Above",
+        addColumnBefore: "Add Column Before",
+        deleteRow: "Delete Row",
+        deleteColumn: "Delete Column",
+        renameNotebook: "Rename Notebook",
+        filterBy: "Show Only “{}”",
+        copyCode: "Copy Code",
+        copySource: "Copy Mermaid Source",
+        copyPicture: "Copy Picture",
+        diagramNames: ["Flowchart", "Sequence diagram", "Class diagram", "State diagram", "Entity relationship diagram", "Pie chart", "Gantt chart", "Mind map"],
+        clearFilter: "Show All Notes",
         months: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
         openFailed: "Couldn't open the notes",
         deleteButton: "Delete",
@@ -231,7 +263,7 @@ extension Strings {
         modePreview: "Xem trước",
         previewEmpty: "Chưa có gì để xem trước",
         quickInsertNames: ["Tiêu đề 1", "Tiêu đề 2", "Tiêu đề 3", "Tiêu đề 4", "Danh sách dấu đầu dòng", "Danh sách đánh số", "Danh sách việc cần làm", "Trích dẫn", "Đường kẻ ngang", "Bảng", "Liên kết", "Liên kết tới note", "Hình ảnh", "In đậm", "In nghiêng", "Gạch ngang", "Mã trong dòng", "Ngày hôm nay", "Khối mã", "Sơ đồ Mermaid"],
-        quickInsertSections: ["Định dạng cơ bản", "Khối mã", "Cảnh báo", "Liên kết tới note", "Ngôn ngữ", "Framework"],
+        quickInsertSections: ["Định dạng cơ bản", "Khối mã", "Cảnh báo", "Liên kết tới note", "Ngôn ngữ", "Framework", "Sơ đồ Mermaid"],
         plainTextBlock: "Văn bản thường",
         completionKinds: ["từ khóa", "kiểu", "hằng", "hàm", "tên"],
         fenceAttributeHints: ["Tên file trên header", "Số dòng bắt đầu"],
@@ -286,6 +318,22 @@ extension Strings {
         tagNamePlaceholder: "Tên thẻ",
         renameStatusTooltip: "Đổi tên trạng thái",
         deleteStatusTooltip: "Xoá trạng thái",
+        alignLeft: "Căn trái",
+        alignCenter: "Căn giữa",
+        alignRight: "Căn phải",
+        addRow: "Thêm hàng bên dưới",
+        addColumn: "Thêm cột bên phải",
+        addRowAbove: "Thêm hàng bên trên",
+        addColumnBefore: "Thêm cột bên trái",
+        deleteRow: "Xoá hàng",
+        deleteColumn: "Xoá cột",
+        renameNotebook: "Đổi tên sổ tay",
+        filterBy: "Lọc theo “{}”",
+        copyCode: "Sao chép mã",
+        copySource: "Sao chép mã Mermaid",
+        copyPicture: "Sao chép ảnh",
+        diagramNames: ["Lưu đồ", "Sơ đồ tuần tự", "Sơ đồ lớp", "Sơ đồ trạng thái", "Sơ đồ quan hệ dữ liệu", "Biểu đồ tròn", "Biểu đồ Gantt", "Sơ đồ tư duy"],
+        clearFilter: "Bỏ lọc",
         months: nil,
         openFailed: "Không mở được ghi chú",
         deleteButton: "Xoá",

@@ -50,6 +50,20 @@ final class NoteTextView: NSTextView {
         return true
     }
 
+    // MARK: Copying a block
+
+    lazy var tools = BlockTools(self)
+    private func followPointer(_ event: NSEvent) -> Bool {
+        let point = convert(event.locationInWindow, from: nil)
+        if !tools.isHidden, tools.frame.contains(point) { NSCursor.pointingHand.set(); return true }
+        tools.show(visibleRect.contains(point) ? block(at: point) : nil, controller?.model)
+        return false
+    }
+    override func mouseExited(with event: NSEvent) {
+        super.mouseExited(with: event)
+        if !visibleRect.contains(convert(event.locationInWindow, from: nil)) { tools.hide() }
+    }
+
     // MARK: Tasks
 
     /// The task whose `[ ]` is under the pointer.
@@ -65,9 +79,25 @@ final class NoteTextView: NSTextView {
     override func mouseDown(with event: NSEvent) {
         let isPlain = event.modifierFlags.intersection([.shift, .command, .option, .control]).isEmpty
         if isPlain, let task = task(at: event) { controller?.toggle(taskAt: task) } else { super.mouseDown(with: event) }
+        // It comes back once the mouse is let go.
+        if let controller { controller.bar.selectionChanged(controller) }
+    }
+
+    override func resignFirstResponder() -> Bool {
+        controller?.bar.close()
+        return super.resignFirstResponder()
+    }
+
+    /// In a table, its rows and columns come first.
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let menu = super.menu(for: event)
+        guard let menu, let controller, let items = controller.tableItems() else { return menu }
+        (items + [.separator()]).reversed().forEach { menu.insertItem($0, at: 0) }
+        return menu
     }
 
     override func mouseMoved(with event: NSEvent) {
+        if followPointer(event) { return }
         super.mouseMoved(with: event)
         if task(at: event) != nil { NSCursor.pointingHand.set() }
     }

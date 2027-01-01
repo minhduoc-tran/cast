@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Where a dragged note or notebook can be let go.
 enum DropPlace: Hashable {
-    case notebook(Int), inbox, top
+    case notebook(Int), inbox, top, status(Int), tag(Int), trash
     var parent: Int? { if case .notebook(let id) = self { return id }; return nil }
 }
 
@@ -14,16 +14,38 @@ extension NotesModel {
 
     func canDrop(_ place: DropPlace) -> Bool {
         switch dragged {
-        case .note(_, let from): return place != .top && from != place.parent
-        case .notebook(let id): return place != .inbox && notebooks.canMove(id, to: place.parent)
+        case .note(let id, let from):
+            switch place {
+            case .top: return false
+            case .notebook, .inbox: return from != place.parent
+            case .status(let status): return note(id).map { $0.status != status } ?? false
+            case .tag(let tag): return note(id).map { !$0.tags.contains(tag) } ?? false
+            case .trash: return true
+            }
+        case .notebook(let id):
+            switch place {
+            case .notebook, .top: return notebooks.canMove(id, to: place.parent)
+            case .trash: return true
+            default: return false
+            }
         case nil: return false
         }
     }
 
     func drop(on place: DropPlace) {
         switch dragged {
-        case .note(let id, _): move(note: id, to: place.parent)
-        case .notebook(let id): move(notebook: id, to: place.parent)
+        case .note(let id, _):
+            switch place {
+            case .status(let status): setStatus(status, of: id)
+            case .tag(let tag): toggleTag(tag, of: id)
+            case .trash: trash(note: id)
+            default: move(note: id, to: place.parent)
+            }
+        case .notebook(let id):
+            // Its notes go with it: that is asked first, once the drag is over.
+            if place == .trash, let notebook = notebooks.first(where: { $0.id == id }) {
+                DispatchQueue.main.async { self.ask(.notebook(notebook)) }
+            } else { move(notebook: id, to: place.parent) }
         case nil: break
         }
         dragged = nil
