@@ -271,8 +271,8 @@ pub fn render_shortcut_footer(
     strings: &'static UiStrings,
 ) -> impl IntoElement {
     let icon_size = theme.text_small();
-    // Leave room for the actions near the rounded edge of the Glass sheet.
-    let compact = theme.is_glass && theme.geometry.result_panel_width(theme.inner_gap) < 30. * (theme.font_size - 2.);
+    // Leave room for the actions near the rounded edge of the launcher.
+    let compact = theme.geometry.result_panel_width(theme.inner_gap) < 30. * (theme.font_size - 2.);
     let counter = if compact {
         result_count.to_string()
     } else {
@@ -292,9 +292,10 @@ pub fn render_shortcut_footer(
         .items_center()
         .justify_between()
         .gap_3()
-        .px_3()
+        .ml(px(12.))
+        .pl(px(6.))
+        .pr(px(8.))
         .py_2()
-        .when(theme.is_glass, |footer| footer.ml(px(12.)).pl(px(6.)).pr(px(8.)))
         .border_t_1()
         .border_color(theme.panel_border)
         // Big or wide fonts: clip the hints inside the card rather than overflow it.

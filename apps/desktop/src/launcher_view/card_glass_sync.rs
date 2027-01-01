@@ -1,17 +1,11 @@
 //! Keeps the native glass (AppKit) in step with the cards GPUI draws (Metal).
-//!
-//! The window never resizes while in use (only for a new launcher size): it
-//! is always full size and transparent, and only the visible cards are drawn. (Resizing per keystroke flashed squashed and
-//! stretched frames while typing fast.) Glass and cards are separate layers,
-//! so for separate cards we avoid showing empty glass: hide the panel glass
-//! right away, and show the new glass from a next-frame callback, which runs
-//! just before the frame that draws its cards (verified frame by frame in a
-//! screen recording: at worst a card shows one frame before its glass).
+//! The search pill expands into a single sheet. Only Home adds separate
+//! backdrops, revealed once the corresponding tiles are ready to draw.
 
 use gpui::{Context, Window};
 
 use super::LauncherView;
-use crate::launcher_layout::{CardRect, CardSurface, card_rects, home_tile_rect};
+use crate::launcher_layout::{CardRect, CardSurface, home_tile_rect};
 
 impl LauncherView {
     pub(super) fn card_surface(&self) -> CardSurface {
@@ -30,22 +24,13 @@ impl LauncherView {
     /// pool lays out). Same geometry the GPUI layout uses.
     pub(super) fn card_rects_for(&self, surface: CardSurface) -> Vec<CardRect> {
         let theme = self.theme();
-        let (gap, geometry) = (theme.inner_gap, theme.geometry);
-        if theme.is_glass && surface != CardSurface::Home {
-            return vec![geometry.glass_frame(surface)];
-        }
-        let rects = card_rects(&geometry, gap);
-        let mut cards = vec![rects.search_bar];
-        match surface {
-            CardSurface::BarOnly => {}
-            CardSurface::ResultPanels => cards.extend(rects.panels.into_iter().flatten()),
-            CardSurface::FullPanel => cards.extend(rects.settings_panel),
-            CardSurface::Home => {
-                let layout = self.home_layout().visible;
-                cards.extend(layout.tiles.iter().map(|tile| {
-                    home_tile_rect(layout.columns, (tile.col, tile.row, tile.col_span, tile.row_span), &geometry, gap)
-                }));
-            }
+        let mut cards = vec![theme.geometry.glass_frame(surface)];
+        if surface == CardSurface::Home {
+            let layout = self.home_layout().visible;
+            cards.extend(layout.tiles.iter().map(|tile| {
+                let cells = (tile.col, tile.row, tile.col_span, tile.row_span);
+                home_tile_rect(layout.columns, cells, &theme.geometry, theme.inner_gap)
+            }));
         }
         cards
     }
@@ -83,14 +68,11 @@ impl LauncherView {
             };
             // Glass reuses the search view. Do not collapse it for a frame
             // when moving between results, settings and the emoji picker.
-            if self.theme().is_glass && target != CardSurface::Home {
+            if target != CardSurface::Home {
                 glass_cards.layout(&self.card_rects_for(target));
                 return;
             }
             glass_cards.layout(&self.card_rects_for(CardSurface::BarOnly));
-            if target == CardSurface::BarOnly {
-                return;
-            }
             let view = cx.weak_entity();
             window.on_next_frame(move |_, cx| {
                 // Typing fast can change the surface again before this frame; re-check.

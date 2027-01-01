@@ -182,7 +182,7 @@ pub enum ThemeId {
     /// `tokyo-night` in config.toml: Neovim's tokyonight, "moon" style (LazyVim's default).
     TokyoNight,
     Light,
-    /// A single translucent search surface over native macOS Liquid Glass.
+    /// A dark, translucent tint over neutral macOS Liquid Glass.
     Glass,
     /// `glass-light` in config.toml: Glass with a white veil and dark text.
     GlassLight,
@@ -199,7 +199,7 @@ impl ThemeId {
         ThemeId::GlassLight,
     ];
 
-    /// The Liquid Glass themes: one pill-shaped search surface instead of cards.
+    /// The two neutral Glass palettes share the same shortcut badge colours.
     pub fn is_glass(self) -> bool {
         matches!(self, ThemeId::Glass | ThemeId::GlassLight)
     }

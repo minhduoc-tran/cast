@@ -51,7 +51,6 @@ impl LauncherTheme {
         // desktop: the presets' see-through is capped there.
         let palette = ThemePalette::resolve(settings, has_native_glass());
         let overrides = &settings.appearance;
-        let geometry = LauncherGeometry::for_size(overrides.size.unwrap_or_default());
         let [red, green, blue, tint_opacity] = palette.panel_bg;
         let [text_red, text_green, text_blue, _] = palette.text_primary;
         let [glass_red, glass_green, glass_blue, glass_alpha] = palette.glass_tint.map(f64::from);
@@ -76,7 +75,7 @@ impl LauncherTheme {
                 .clamp(*INNER_GAP_RANGE.start(), *INNER_GAP_RANGE.end()),
             font_family: palette.font_family.map(SharedString::from),
             font_size: palette.font_size,
-            geometry: if palette.is_glass { geometry.with_glass_bar() } else { geometry },
+            geometry: LauncherGeometry::for_size(overrides.size.unwrap_or_default()),
         }
     }
 
@@ -159,7 +158,7 @@ mod tests {
     }
 
     #[test]
-    fn glass_preserves_custom_tint_and_uses_a_pill_only_for_glass() {
+    fn every_preset_preserves_custom_tint() {
         for id in ThemeId::ALL {
             let settings = LauncherSettings {
                 theme: id,
@@ -172,12 +171,34 @@ mod tests {
             };
             let theme = LauncherTheme::resolve(&settings);
             assert_eq!(theme.panel_bg, Rgba::new(0.1, 0.3, 0.5, 0.65));
-            if id.is_glass() {
-                assert_eq!(theme.search_radius() * 2., theme.geometry.bar_height);
-                assert_eq!(theme.geometry.running_app_icon_size, 32.);
-            } else {
-                assert_eq!(theme.geometry, LauncherGeometry::MEDIUM);
-                assert_eq!(theme.search_radius(), crate::launcher_layout::CARD_CORNER_RADIUS);
+        }
+    }
+
+    #[test]
+    fn switching_presets_keeps_the_glass_layout_at_every_launcher_size() {
+        for size in cast_config::LauncherSize::ALL {
+            let mut settings = LauncherSettings {
+                theme: ThemeId::Glass,
+                appearance: AppearanceOverrides {
+                    size: Some(size),
+                    font_size: Some(16.),
+                    font_name: Some("Menlo".into()),
+                    inner_gap: Some(14.),
+                    ..Default::default()
+                },
+                ..Default::default()
+            };
+            let glass = LauncherTheme::resolve(&settings);
+            for id in ThemeId::ALL {
+                settings.theme = id;
+                settings.appearance.clear_colors();
+                let theme = LauncherTheme::resolve(&settings);
+                assert_eq!(theme.tint, theme_preset(id).tint);
+                assert_eq!(theme.geometry, glass.geometry);
+                assert_eq!(theme.search_radius() * 2., glass.geometry.bar_height);
+                assert_eq!(theme.text_query(), glass.text_query());
+                assert_eq!(theme.font_family, glass.font_family);
+                assert_eq!(theme.inner_gap, glass.inner_gap);
             }
         }
     }

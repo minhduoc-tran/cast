@@ -16,7 +16,7 @@ use crate::ui_strings::UiStrings;
 pub const SEARCH_ICON_SVG: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M10.5 3a7.5 7.5 0 0 1 5.96 12.05l4.25 4.24-1.42 1.42-4.24-4.25A7.5 7.5 0 1 1 10.5 3Zm0 2a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11Z"/></svg>"#;
 /// Three slider tracks with knobs: the "settings" glyph.
 const SETTINGS_ICON_SVG: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 5h9v2H3zm13 0h5v2h-5zM12 3h4v6h-4zM3 11h3v2H3zm7 0h11v2H10zM6 9h4v6H6zM3 17h11v2H3zm15 0h3v2h-3zM14 15h4v6h-4z"/></svg>"#;
-const ICON_SIZE: f32 = 20.;
+const ICON_SIZE: f32 = 26.;
 
 /// A prefix in use (`@app`), or the app an alias is being typed for,
 /// drawn before the input as a tag of its own.
@@ -59,7 +59,6 @@ pub fn render_search_bar(
         trailing,
     } = props;
     let is_settings_open = settings_title.is_some();
-    let icon_size = if theme.is_glass { 26. } else { ICON_SIZE };
     let (leading_icon, placeholder) = if is_settings_open {
         (SETTINGS_ICON_SVG, strings.search_placeholder)
     } else if is_emoji_mode {
@@ -107,10 +106,10 @@ pub fn render_search_bar(
     let settings_button = div()
         .id("toggle-settings")
         .flex_none()
-        .p_1()
-        .rounded_md()
+        .p(px(6.))
+        .rounded_full()
+        .bg(theme.badge_bg)
         .cursor_pointer()
-        .when(theme.is_glass, |button| button.p(px(6.)).rounded_full().bg(theme.badge_bg))
         .when(is_settings_open, |button| button.bg(theme.row_selected_bg))
         .hover(|button| button.bg(theme.row_selected_bg))
         .on_click(on_toggle_settings)
@@ -128,13 +127,13 @@ pub fn render_search_bar(
         .gap_3()
         .flex_none()
         .h(px(theme.geometry.bar_height))
-        .px_4()
-        .when(theme.is_glass, |bar| bar.pl(px(19.)).pr(px(14.)))
+        .pl(px(19.))
+        .pr(px(14.))
         .child(
             svg()
                 .data(leading_icon)
                 .flex_none()
-                .size(px(icon_size))
+                .size(px(ICON_SIZE))
                 .text_color(theme.text_muted),
         )
         .children(chip)

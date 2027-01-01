@@ -356,7 +356,7 @@ impl Render for LauncherView {
             .on_action(cx.listener(|this, _: &SetAlias, _, cx| this.start_alias_edit(cx)))
             .on_action(cx.listener(|this, _: &ToggleBookmark, window, cx| this.toggle_selected_bookmark(window, cx)))
             .on_action(cx.listener(|this, _: &NameBookmark, _, cx| this.start_bookmark_rename(cx)))
-            .when(theme.is_glass, |root| root.child(theme.glass_background(self.card_surface())))
+            .child(theme.glass_background(self.card_surface()))
             .child(search_bar)
             .children(body);
         // macOS animates the entire native content layer, including the glass.

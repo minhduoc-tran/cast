@@ -1,9 +1,8 @@
 //! Native macOS Liquid Glass under each launcher card, following look's
 //! GlassEffectBackdrop.swift (`NSGlassEffectView`, macOS 26+).
 //!
-//! One glass view per visible card (search bar, results, settings, home tiles) sits *below* GPUI's
-//! Metal view; GPUI draws the card contents on top. The gaps between cards stay
-//! fully transparent: the window itself has no background.
+//! One glass view backs the launcher sheet below GPUI's Metal view. Home
+//! tiles have individual backdrops with transparent gaps between them.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -27,9 +26,8 @@ pub fn is_liquid_glass_supported() -> bool {
     glass_effect_view_class().is_some()
 }
 
-/// A pool of glass views: the first always sits under the search bar, the
-/// rest under whichever cards are on screen (2 result panels, the settings
-/// card, or N home tiles); spare views are hidden. Views are created on demand
+/// The first view backs the search pill or expanded sheet. Additional
+/// views back the home tiles. Spare views are hidden. Views are created on demand
 /// and kept, so switching surfaces never allocates after warm-up.
 ///
 /// The pointers are unretained: the container view retains them and lives as
@@ -88,8 +86,7 @@ impl GlassCards {
         }
     }
 
-    /// The first keystroke swaps in the result cards. Bring their glass in
-    /// with the GPUI panel, leaving the search bar at full strength.
+    /// Reveal the home tiles, leaving the search bar at full strength.
     pub fn reveal_panels(&self, rects: &[CardRect], reduced: bool) {
         self.layout(rects);
         for view in self.views.borrow().iter().take(rects.len()).skip(1) {
@@ -101,7 +98,7 @@ impl GlassCards {
         }
     }
 
-    /// The first view is reused for the entire sheet in Glass. Update its
+    /// The first view is reused for the entire sheet. Update its
     /// native contour and clipping layer together on size and theme changes.
     pub fn set_style(&self, tint: (f64, f64, f64, f64), radius: f64) {
         if self.search_radius.replace(radius) != radius

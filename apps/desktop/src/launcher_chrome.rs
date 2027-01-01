@@ -1,22 +1,21 @@
-//! The launcher panels share one background in Glass. Keep the same border
-//! insets for layout in every theme, including panels with transparent edges.
+//! The launcher panels share one background. Transparent panel borders
+//! reserve the same insets for content in every palette.
 
 use gpui::{Div, MouseButton, div, linear_color_stop, linear_gradient, prelude::*, px, rgba};
 
-use crate::launcher_layout::{CARD_CORNER_RADIUS, CardSurface};
+use crate::launcher_layout::CardSurface;
 use crate::launcher_theme::LauncherTheme;
 
 impl LauncherTheme {
     pub fn launcher_panel(&self) -> Div {
         div()
             .border_1()
-            .border_color(if self.is_glass { rgba(0) } else { self.panel_border })
-            .when(!self.is_glass, |panel| panel.rounded(px(CARD_CORNER_RADIUS)).bg(self.panel_bg))
+            .border_color(rgba(0))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
     }
 
     pub fn search_radius(&self) -> f32 {
-        if self.is_glass { self.geometry.bar_height / 2. } else { CARD_CORNER_RADIUS }
+        self.geometry.bar_height / 2.
     }
 
     /// Draw directly above the native glass, behind the query and results.

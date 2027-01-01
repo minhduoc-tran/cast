@@ -1,8 +1,7 @@
 //! Launcher geometry, shared by the GPUI layout and the native glass behind it.
 //!
-//! The window itself is transparent. The Glass theme shares a single native
-//! backdrop across the search field and panels. Other themes place separate
-//! cards with transparent gaps at `card_rects`.
+//! All palettes share the same pill and expanded sheet. The window itself
+//! stays transparent outside that frame and the individual home tiles.
 
 use cast_config::LauncherSize;
 
@@ -17,7 +16,6 @@ pub struct LauncherGeometry {
     pub width: f32,
     pub height: f32,
     pub bar_height: f32,
-    /// Independent of the extra vertical padding in the Glass search field.
     pub running_app_icon_size: f32,
     /// Added to the query's text size, to fill the taller or shorter bar.
     pub query_text_boost: f32,
@@ -25,29 +23,20 @@ pub struct LauncherGeometry {
 
 impl LauncherGeometry {
     pub const MEDIUM: Self = Self {
-        width: 760., height: 500., bar_height: 46., running_app_icon_size: 32., query_text_boost: 0.,
+        width: 760., height: 512., bar_height: 58., running_app_icon_size: 32., query_text_boost: 4.,
     };
 
     pub fn for_size(size: LauncherSize) -> Self {
         match size {
             // Tall enough for the home grid's 4 rows at the widest card gap.
             LauncherSize::Small => Self {
-                width: 660., height: 470., bar_height: 40., running_app_icon_size: 24., query_text_boost: -1.,
+                width: 660., height: 482., bar_height: 52., running_app_icon_size: 24., query_text_boost: 3.,
             },
             LauncherSize::Medium => Self::MEDIUM,
             LauncherSize::Large => Self {
-                width: 880., height: 580., bar_height: 56., running_app_icon_size: 40., query_text_boost: 4.,
+                width: 880., height: 592., bar_height: 68., running_app_icon_size: 40., query_text_boost: 8.,
             },
         }
-    }
-
-    /// Give Glass a taller search field while preserving the space below
-    /// it for the home grid, settings and keyboard-navigable results.
-    pub fn with_glass_bar(mut self) -> Self {
-        self.bar_height += 12.;
-        self.height += 12.;
-        self.query_text_boost += 4.;
-        self
     }
 
     /// The search pill becomes one sheet when results or settings open.
@@ -78,7 +67,7 @@ impl LauncherGeometry {
     /// Each of the two result panels, for the user's `inner_gap` between
     /// cards. Set explicitly instead of `flex_1`: flex-basis 0 is floored at
     /// a card's padding + border, so a padded card would end up wider than an
-    /// unpadded one and drift off its glass.
+    /// unpadded one and drift off the centre divider.
     pub fn result_panel_width(&self, inner_gap: f32) -> f32 {
         (self.width - 2. * LAUNCHER_PADDING - inner_gap) / 2.
     }
@@ -130,45 +119,6 @@ pub fn home_tile_rect(
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct CardRects {
-    pub search_bar: CardRect,
-    /// `[results, detail]`, or `None` when the window is too short to show them.
-    pub panels: Option<[CardRect; 2]>,
-    /// The settings card: the same area as both panels plus the gap between them.
-    pub settings_panel: Option<CardRect>,
-}
-
-/// Mirrors the GPUI layout in `launcher_view`: padding around everything, the
-/// bar on top, then two equal-width panels filling the remaining height, with
-/// `inner_gap` between cards.
-pub fn card_rects(geometry: &LauncherGeometry, inner_gap: f32) -> CardRects {
-    let inner_width = geometry.width - 2. * LAUNCHER_PADDING;
-    let search_bar = CardRect {
-        x: LAUNCHER_PADDING,
-        y: LAUNCHER_PADDING,
-        width: inner_width,
-        height: geometry.bar_height,
-    };
-
-    let panels_top = geometry.content_top(inner_gap);
-    let panels_height = geometry.content_height(inner_gap);
-    let has_room = panels_height > 0.;
-    let panels = has_room.then(|| {
-        let panel_width = (inner_width - inner_gap) / 2.;
-        let panel = |x| CardRect { x, y: panels_top, width: panel_width, height: panels_height };
-        [panel(LAUNCHER_PADDING), panel(LAUNCHER_PADDING + panel_width + inner_gap)]
-    });
-    let settings_panel = has_room.then_some(CardRect {
-        x: LAUNCHER_PADDING,
-        y: panels_top,
-        width: inner_width,
-        height: panels_height,
-    });
-
-    CardRects { search_bar, panels, settings_panel }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -177,34 +127,31 @@ mod tests {
 
     #[test]
     fn glass_pill_and_sheet_match_the_visible_content_at_every_size() {
-        for size in LauncherSize::ALL {
-            let base = LauncherGeometry::for_size(size);
-            let glass = base.with_glass_bar();
-            assert_eq!(glass.running_app_icon_size, base.running_app_icon_size);
-            let pill = glass.glass_frame(CardSurface::BarOnly);
-            let sheet = glass.glass_frame(CardSurface::ResultPanels);
-            assert_eq!(pill, glass.glass_frame(CardSurface::Home));
-            assert_eq!(sheet, glass.glass_frame(CardSurface::FullPanel));
+        for (size, bar_height, icon_size, boost, content_height) in [
+            (LauncherSize::Small, 52., 24., 3., 414.),
+            (LauncherSize::Medium, 58., 32., 4., 438.),
+            (LauncherSize::Large, 68., 40., 8., 508.),
+        ] {
+            let geometry = LauncherGeometry::for_size(size);
+            let pill = geometry.glass_frame(CardSurface::BarOnly);
+            let sheet = geometry.glass_frame(CardSurface::ResultPanels);
+            assert_eq!(pill.height, bar_height);
+            assert_eq!(geometry.running_app_icon_size, icon_size);
+            assert_eq!(geometry.query_text_boost, boost);
+            assert_eq!(pill, geometry.glass_frame(CardSurface::Home));
+            assert_eq!(sheet, geometry.glass_frame(CardSurface::FullPanel));
+            assert_eq!(pill, CardRect { height: bar_height, ..sheet });
+            assert_eq!(sheet.x, LAUNCHER_PADDING);
+            assert_eq!(sheet.y, LAUNCHER_PADDING);
+            assert_eq!(sheet.width, geometry.width - 2. * LAUNCHER_PADDING);
+            assert_eq!(sheet.height, geometry.height - 2. * LAUNCHER_PADDING);
             for gap in [0., 8., 24.] {
-                let rects = card_rects(&glass, gap);
-                assert_eq!(pill, rects.search_bar);
-                assert_eq!(base.content_height(gap), glass.content_height(gap));
-                let [left, right] = rects.panels.unwrap();
-                assert_eq!(sheet.x, left.x);
-                assert_eq!(sheet.y, pill.y);
-                assert_eq!(sheet.x + sheet.width, right.x + right.width);
-                assert_eq!(sheet.y + sheet.height, right.y + right.height);
+                assert_eq!(geometry.content_top(gap), pill.y + pill.height + gap);
+                assert_eq!(geometry.content_height(gap), content_height - gap);
+                assert_eq!(sheet.width, 2. * geometry.result_panel_width(gap) + gap);
+                assert_eq!(sheet.y + sheet.height, geometry.content_top(gap) + geometry.content_height(gap));
             }
         }
-    }
-
-    #[test]
-    fn window_too_short_for_panels_has_only_the_search_bar() {
-        let short = LauncherGeometry { height: MEDIUM.bar_height + 2. * LAUNCHER_PADDING, ..MEDIUM };
-        let rects = card_rects(&short, 8.);
-        assert_eq!(rects.search_bar, CardRect { x: 8., y: 8., width: 744., height: 46. });
-        assert_eq!(rects.panels, None);
-        assert_eq!(rects.settings_panel, None);
     }
 
     #[test]
@@ -221,42 +168,11 @@ mod tests {
     }
 
     #[test]
-    fn settings_panel_spans_both_result_panels() {
-        let rects = card_rects(&MEDIUM, 8.);
-        let [results, detail] = rects.panels.unwrap();
-        let settings = rects.settings_panel.unwrap();
-        assert_eq!(settings.x, results.x);
-        assert_eq!(settings.x + settings.width, detail.x + detail.width);
-        assert_eq!((settings.y, settings.height), (results.y, results.height));
-    }
-
-    #[test]
     fn expanded_window_splits_two_equal_panels_below_the_bar() {
-        let rects = card_rects(&MEDIUM, 8.);
-        let [results, detail] = rects.panels.expect("panels visible when expanded");
-        assert_eq!(results, CardRect { x: 8., y: 62., width: 368., height: 430. });
-        assert_eq!(detail, CardRect { x: 384., y: 62., width: 368., height: 430. });
-    }
-
-    #[test]
-    fn gpui_panel_width_matches_glass_panel_width() {
-        let [results, detail] = card_rects(&MEDIUM, 8.).panels.unwrap();
-        assert_eq!(results.width, MEDIUM.result_panel_width(8.));
-        assert_eq!(detail.width, MEDIUM.result_panel_width(8.));
-    }
-
-    #[test]
-    fn a_wider_gap_narrows_both_panels_and_lowers_them() {
-        let [results, detail] = card_rects(&MEDIUM, 20.).panels.unwrap();
-        assert_eq!(results.width, MEDIUM.result_panel_width(20.));
-        assert_eq!(detail.x - (results.x + results.width), 20.);
-        assert_eq!(results.y, LAUNCHER_PADDING + MEDIUM.bar_height + 20.);
-    }
-
-    #[test]
-    fn panels_end_at_the_bottom_padding() {
-        let [results, _] = card_rects(&MEDIUM, 8.).panels.unwrap();
-        assert_eq!(results.y + results.height, MEDIUM.height - LAUNCHER_PADDING);
+        assert_eq!(MEDIUM.content_top(8.), 74.);
+        assert_eq!(MEDIUM.content_height(8.), 430.);
+        assert_eq!(MEDIUM.result_panel_width(8.), 368.);
+        assert_eq!(MEDIUM.result_panel_width(20.), 362.);
     }
 
     #[test]
@@ -273,8 +189,5 @@ mod tests {
             let bottom_row = home_tile_rect(4, (0, 3, 1, 1), &geometry, gap);
             assert!(bottom_row.y + bottom_row.height <= geometry.height - LAUNCHER_PADDING, "{geometry:?}");
         }
-        let [results, detail] = card_rects(&large, 8.).panels.unwrap();
-        assert_eq!(results.width, large.result_panel_width(8.));
-        assert_eq!(detail.y + detail.height, large.height - LAUNCHER_PADDING);
     }
 }
