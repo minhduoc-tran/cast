@@ -1,0 +1,7 @@
+{
+  "description": "Plan projects, tasks and subtasks as a board, a list or a Gantt chart. Assistants can use it over MCP.",
+  "description_vi": "Lên kế hoạch dự án, việc và việc con trên bảng Kanban, danh sách hoặc Gantt. Trợ lý AI dùng được qua MCP.",
+  "changes": "First version: Kanban, List and Gantt with drag and drop, columns of your own, subtasks, files, comments, undo and MCP.",
+  "changes_vi": "Bản đầu tiên: Kanban, danh sách và Gantt kéo thả được, tự đặt cột, có việc con, tệp, bình luận, hoàn tác và MCP.",
+  "impact": "major"
+}

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+    <key>new</key><string>New Task</string>
+    <key>board</key><string>Task Manager · Kanban</string>
+    <key>list</key><string>Task Manager · List</string>
+    <key>gantt</key><string>Task Manager · Gantt</string>
+    <key>today</key><string>Tasks Due Today</string>
+    <key>project</key><string>New Task Project</string>
+</dict></plist>
